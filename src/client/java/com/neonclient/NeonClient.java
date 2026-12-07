@@ -7,15 +7,28 @@ import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.friend.FriendManager;
 import com.neonclient.input.KeybindManager;
 import com.neonclient.module.ModuleManager;
+import com.neonclient.module.impl.combat.AutoTotemModule;
+import com.neonclient.module.impl.combat.KillAuraModule;
+import com.neonclient.module.impl.combat.ReachModule;
 import com.neonclient.module.impl.misc.ClickGuiModule;
 import com.neonclient.module.impl.misc.FakePlayerModule;
 import com.neonclient.module.impl.misc.PacketLoggerModule;
+import com.neonclient.module.impl.movement.FlightModule;
+import com.neonclient.module.impl.movement.SpeedModule;
+import com.neonclient.module.impl.movement.StepModule;
+import com.neonclient.module.impl.movement.TimerModule;
 import com.neonclient.module.impl.player.AutoSprintModule;
+import com.neonclient.module.impl.player.AutoToolModule;
+import com.neonclient.module.impl.player.FastPlaceModule;
+import com.neonclient.module.impl.player.NoFallModule;
 import com.neonclient.module.impl.player.SafeWalkModule;
 import com.neonclient.module.impl.render.EspModule;
 import com.neonclient.module.impl.render.FullbrightModule;
 import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.module.impl.render.ZoomModule;
+import com.neonclient.module.impl.world.NukerModule;
+import com.neonclient.module.impl.world.ScaffoldModule;
+import com.neonclient.module.impl.world.XrayModule;
 import com.neonclient.ui.hud.HudRenderer;
 import com.neonclient.util.TpsTracker;
 import net.fabricmc.api.ClientModInitializer;
@@ -99,6 +112,25 @@ public class NeonClient implements ClientModInitializer {
         // Tier 2: Player
         moduleManager.register(new AutoSprintModule());
         moduleManager.register(new SafeWalkModule());
+        moduleManager.register(new FastPlaceModule());
+        moduleManager.register(new AutoToolModule());
+        moduleManager.register(new NoFallModule());
+
+        // Tier 3: Movement
+        moduleManager.register(new StepModule());
+        moduleManager.register(new FlightModule());
+        moduleManager.register(new TimerModule());
+        moduleManager.register(new SpeedModule());
+
+        // Tier 4: Combat
+        moduleManager.register(new AutoTotemModule());
+        moduleManager.register(new ReachModule());
+        moduleManager.register(new KillAuraModule());
+
+        // Tier 5: World
+        moduleManager.register(new XrayModule());
+        moduleManager.register(new NukerModule());
+        moduleManager.register(new ScaffoldModule());
     }
 
     public EventBus getEventBus() {
