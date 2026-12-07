@@ -1,0 +1,25 @@
+# Gradle
+.gradle/
+build/
+out/
+
+# Minecraft / Fabric Loom
+run/
+logs/
+.loom-cache/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+*~

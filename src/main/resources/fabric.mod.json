@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "neon-client",
+  "version": "${version}",
+  "name": "Neon Client",
+  "description": "A modular Fabric utility & anticheat-testing client for Minecraft 1.21.11.",
+  "authors": [
+    "LoyalEurofighter"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.neonclient.NeonClient"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "neon-client.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "com.neonclient.mixin.client",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MinecraftClientMixin",
+    "ClientConnectionMixin",
+    "KeyboardMixin",
+    "MouseMixin",
+    "LightmapTextureManagerMixin",
+    "ClientPlayNetworkHandlerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
