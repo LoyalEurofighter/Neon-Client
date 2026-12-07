@@ -23,8 +23,11 @@ import com.neonclient.module.impl.player.FastPlaceModule;
 import com.neonclient.module.impl.player.NoFallModule;
 import com.neonclient.module.impl.player.SafeWalkModule;
 import com.neonclient.module.impl.render.EspModule;
+import com.neonclient.module.impl.render.FreecamModule;
 import com.neonclient.module.impl.render.FullbrightModule;
 import com.neonclient.module.impl.render.HudModule;
+import com.neonclient.module.impl.render.NametagsModule;
+import com.neonclient.module.impl.render.StorageEspModule;
 import com.neonclient.module.impl.render.ZoomModule;
 import com.neonclient.module.impl.world.NukerModule;
 import com.neonclient.module.impl.world.ScaffoldModule;
@@ -107,7 +110,10 @@ public class NeonClient implements ClientModInitializer {
         hud.setEnabled(true); // Enabled by default unless overridden by saved profile
         moduleManager.register(new FullbrightModule());
         moduleManager.register(new ZoomModule());
+        moduleManager.register(new FreecamModule());
         moduleManager.register(new EspModule());
+        moduleManager.register(new NametagsModule());
+        moduleManager.register(new StorageEspModule());
 
         // Tier 2: Player
         moduleManager.register(new AutoSprintModule());

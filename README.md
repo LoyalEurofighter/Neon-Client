@@ -35,13 +35,14 @@ A modular Fabric utility and local anticheat-testing client for **Minecraft 1.21
   - F1/F3-aware `HUD` + draggable `HudEditorScreen` (`.hud`): Watermark + active profile, sorted ArrayList, XYZ + Overworld/Nether conversion, FPS, Server TPS estimate, and Ping
   - `KeybindManager` (keyboard + mouse, Toggle vs Hold, strict `mc.currentScreen != null` menu guard)
   - `CommandManager` (`.help`, `.toggle`, `.bind`, `.set`, `.config`, `.friend`, `.hud`, `.say`, `.panic`)
-- **Modules (22 Total across Tiers 0–5):**
+- **Modules (25 Total — Full Plan Tiers 0–5):**
   - **Misc:** `ClickGUI`, `FakePlayer`, `PacketLogger`
-  - **Render:** `HUD`, `Fullbright`, `Zoom` (default Hold `C`), `ESP` (Sodium/Iris-safe outlines with friend colors)
+  - **Render:** `HUD`, `Fullbright`, `Zoom` (default Hold `C`), `Freecam`, `ESP` (Sodium/Iris-safe outlines with friend colors), `Nametags`, `StorageESP` (chunk-cached block entities)
   - **Player:** `AutoSprint`, `SafeWalk`, `FastPlace`, `AutoTool`, `NoFall`
   - **Movement:** `Step`, `Flight`, `Timer`, `Speed`
   - **Combat:** `AutoTotem`, `Reach`, `KillAura`
   - **World:** `Xray`, `Nuker`, `Scaffold`
-- **Testing & Anticheat Lab:**
+- **Testing, Docs & Anticheat Lab:**
   - JUnit 5 suite (`EventBusTest`, `SettingsTest`, `ConfigManagerTest`, `FriendManagerTest`, `RotationUtilsTest`, `Milestone2UtilsTest`)
   - Local anticheat benchmarking template in `ANTICHEAT_TEST_MATRIX.md`
+  - Release history in `CHANGELOG.md`

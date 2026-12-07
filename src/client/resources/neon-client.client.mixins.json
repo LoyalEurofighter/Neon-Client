@@ -14,7 +14,8 @@
     "PlayerEntityMixin",
     "EntityMixin",
     "RenderTickCounterMixin",
-    "BlockMixin"
+    "BlockMixin",
+    "CameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1
