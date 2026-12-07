@@ -16,7 +16,8 @@
     "RenderTickCounterMixin",
     "BlockMixin",
     "CameraMixin",
-    "TitleScreenMixin"
+    "TitleScreenMixin",
+    "InGameHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1

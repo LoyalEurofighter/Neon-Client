@@ -19,7 +19,8 @@ import java.util.Objects;
  * Handles keyboard and mouse module binds with Toggle/Hold support and a strict
  * menu guard ({@code mc.currentScreen != null}) so typing in chat/menus never
  * toggles modules accidentally. {@code Right Shift} (or the configured ClickGUI bind)
- * can also open the module UI from the Title Screen for testing.
+ * opens {@link ClickGuiScreen} both in-game and on the Title Screen and cancels
+ * the opening keypress so the newly opened screen never immediately self-closes.
  */
 public class KeybindManager {
     private final ModuleManager moduleManager;
@@ -34,7 +35,10 @@ public class KeybindManager {
         if (event.getKey() == GLFW.GLFW_KEY_UNKNOWN) {
             return;
         }
-        if (event.getAction() == GLFW.GLFW_PRESS && tryToggleClickGuiOnTitleScreen(event.getKey())) {
+        if (event.getAction() == GLFW.GLFW_PRESS && tryOpenClickGui(event.getKey())) {
+            // Cancel the GLFW key event so Keyboard.onKey doesn't immediately forward
+            // the same Right Shift press into ClickGuiScreen.keyPressed and close it!
+            event.cancel();
             return;
         }
         handleInput(KeybindSetting.InputType.KEYBOARD, event.getKey(), event.getAction());
@@ -45,9 +49,14 @@ public class KeybindManager {
         handleInput(KeybindSetting.InputType.MOUSE, event.getButton(), event.getAction());
     }
 
-    private boolean tryToggleClickGuiOnTitleScreen(int keyCode) {
+    private boolean tryOpenClickGui(int keyCode) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || !(mc.currentScreen instanceof TitleScreen)) {
+        if (mc == null) {
+            return false;
+        }
+        boolean canOpenHere = (mc.currentScreen == null && mc.player != null && mc.world != null)
+                || (mc.currentScreen instanceof TitleScreen);
+        if (!canOpenHere) {
             return false;
         }
         ClickGuiModule guiMod = moduleManager.get(ClickGuiModule.class);
@@ -73,6 +82,9 @@ public class KeybindManager {
         }
 
         for (Module module : moduleManager.getAll()) {
+            if (module instanceof ClickGuiModule) {
+                continue;
+            }
             KeybindSetting.Keybind bind = module.getKeybind();
             if (!bind.isBound() || bind.inputType() != inputType || bind.code() != code) {
                 continue;

@@ -3,7 +3,6 @@ package com.neonclient;
 import com.neonclient.command.CommandManager;
 import com.neonclient.config.ConfigManager;
 import com.neonclient.event.EventBus;
-import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.friend.FriendManager;
 import com.neonclient.input.KeybindManager;
 import com.neonclient.module.ModuleManager;
@@ -35,9 +34,7 @@ import com.neonclient.module.impl.world.XrayModule;
 import com.neonclient.ui.hud.HudRenderer;
 import com.neonclient.util.TpsTracker;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,7 +45,7 @@ import java.nio.file.Path;
  */
 public class NeonClient implements ClientModInitializer {
     public static final String MOD_ID = "neon-client";
-    public static final String NAME = "Neon Client";
+    public static final String NAME = "Neon-Client";
     public static final Logger LOGGER = LoggerFactory.getLogger(NAME);
 
     private static NeonClient instance;
@@ -86,15 +83,6 @@ public class NeonClient implements ClientModInitializer {
 
         this.keybindManager = new KeybindManager(eventBus, moduleManager);
         this.commandManager = new CommandManager(moduleManager, configManager, friendManager);
-
-        // Respect F1 (hudHidden) and F3 (debug HUD) when dispatching 2D HUD render events
-        HudRenderCallback.EVENT.register((drawContext, tickCounter) -> {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            if (mc == null || mc.options.hudHidden || mc.getDebugHud().shouldShowDebugHud()) {
-                return;
-            }
-            eventBus.post(new Render2DEvent(drawContext, tickCounter));
-        });
 
         LOGGER.info("{} initialized with {} modules.", NAME, moduleManager.getAll().size());
     }

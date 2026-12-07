@@ -58,6 +58,7 @@ public class ClickGuiScreen extends Screen {
     private static final Set<String> EXPANDED_MODULES = new HashSet<>();
 
     private final Screen parent;
+    private final long openedAtNanos = System.nanoTime();
     private String searchQuery = "";
     private boolean searchFocused = false;
 
@@ -553,7 +554,7 @@ public class ClickGuiScreen extends Screen {
         }
 
         NeonClient neon = NeonClient.getInstance();
-        if (neon != null) {
+        if (neon != null && (System.nanoTime() - openedAtNanos) >= 150_000_000L) {
             ClickGuiModule guiMod = neon.getModuleManager().get(ClickGuiModule.class);
             if ((guiMod != null && guiMod.getKeybind().isBound()
                     && guiMod.getKeybind().inputType() == KeybindSetting.InputType.KEYBOARD
