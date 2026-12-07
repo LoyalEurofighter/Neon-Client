@@ -74,4 +74,9 @@ public abstract class MinecraftClientMixin {
         }
         return false;
     }
+
+    @ModifyReturnValue(method = "getWindowTitle", at = @At("RETURN"))
+    private String neon$windowTitle(String original) {
+        return "Neon-Client";
+    }
 }

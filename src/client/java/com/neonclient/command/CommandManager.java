@@ -65,6 +65,12 @@ public class CommandManager {
                     mc.execute(() -> mc.setScreen(new com.neonclient.ui.hud.HudEditorScreen(null)));
                 }
             }
+            case "gui", "clickgui" -> {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                if (mc != null) {
+                    mc.execute(() -> mc.setScreen(new com.neonclient.ui.clickgui.ClickGuiScreen(null)));
+                }
+            }
             case "say" -> {
                 if (args.length == 0) {
                     ChatUtils.warn("Usage: .say <message>");
@@ -82,7 +88,7 @@ public class CommandManager {
     }
 
     private void handleHelp() {
-        ChatUtils.info("Commands: .help, .toggle <module>, .bind <module> <key|none>, "
+        ChatUtils.info("Commands: .help, .gui, .toggle <module>, .bind <module> <key|none>, "
                 + ".set <module> <setting> <value>, .config <save|load|list|delete> [name], "
                 + ".friend <add|remove|list> [name], .hud, .say <msg>, .panic");
     }

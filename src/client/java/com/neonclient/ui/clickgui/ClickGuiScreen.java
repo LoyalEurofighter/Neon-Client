@@ -4,6 +4,7 @@ import com.neonclient.NeonClient;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
 import com.neonclient.module.impl.misc.ClickGuiModule;
+import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.setting.BlockListSetting;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.ColorSetting;
@@ -31,32 +32,32 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Clean 2D {@link DrawContext} ClickGUI with live search bar, draggable category panels,
- * scissor-clipped scrolling, setting widgets, tooltips, and HUD Editor shortcut.
+ * Liquid Glass 2D {@link DrawContext} ClickGUI with the Neon-Client logo, live search bar,
+ * draggable category panels, ON/OFF toggle pills, scissor-clipped scrolling, setting widgets,
+ * tooltips, Disable All button, and HUD Editor shortcut.
  */
 public class ClickGuiScreen extends Screen {
-    private static final int PANEL_WIDTH = 122;
-    private static final int HEADER_HEIGHT = 16;
-    private static final int ROW_HEIGHT = 15;
+    private static final int PANEL_WIDTH = 132;
+    private static final int HEADER_HEIGHT = 18;
+    private static final int ROW_HEIGHT = 16;
     private static final int MAX_PANEL_BODY_HEIGHT = 240;
 
-    private static final int COLOR_BG = 0xE6111622;
-    private static final int COLOR_HEADER = 0xF0182234;
-    private static final int COLOR_ROW_HOVER = 0xFF1F2C42;
-    private static final int COLOR_ROW_ENABLED = 0xFF163547;
-    private static final int COLOR_SETTING_BG = 0xEE0D121B;
-    private static final int COLOR_BORDER = 0xFF283A52;
-    private static final int COLOR_ACCENT = 0xFF00E5FF;
-    private static final int COLOR_TEXT = 0xFFF2F6FA;
-    private static final int COLOR_TEXT_DIM = 0xFF9FB0C4;
+    private static final int COLOR_ROW_HOVER = 0x55FFFFFF;
+    private static final int COLOR_ROW_ENABLED = 0x44FF3344;
+    private static final int COLOR_SETTING_BG = 0x660A0D14;
+    private static final int COLOR_BORDER = 0x55FFFFFF;
+    private static final int DEFAULT_ACCENT = 0xFFFF3344;
+    private static final int COLOR_TEXT = 0xFFF5F8FC;
+    private static final int COLOR_TEXT_DIM = 0xFFADB8C8;
 
     private static final int[] COLOR_PRESETS = {
-            0xFF00E5FF, 0xFF00FF88, 0xFFFF4444, 0xFFFFAA00, 0xFFBB66FF, 0xFFFFFFFF
+            0xFFFF3344, 0xFF00E5FF, 0xFF00FF88, 0xFFFFAA00, 0xFFBB66FF, 0xFFFFFFFF
     };
 
     private static final Map<Category, PanelState> PANEL_STATES = new EnumMap<>(Category.class);
     private static final Set<String> EXPANDED_MODULES = new HashSet<>();
 
+    private final Screen parent;
     private String searchQuery = "";
     private boolean searchFocused = false;
 
@@ -71,20 +72,25 @@ public class ClickGuiScreen extends Screen {
     private Module listeningBindModule;
 
     public ClickGuiScreen() {
-        super(Text.literal("Neon ClickGUI"));
+        this(null);
+    }
+
+    public ClickGuiScreen(Screen parent) {
+        super(Text.literal("Neon-Client Modules"));
+        this.parent = parent;
     }
 
     @Override
     protected void init() {
         super.init();
         if (PANEL_STATES.isEmpty()) {
-            int startX = 14;
-            int y = 36;
+            int startX = 12;
+            int y = 40;
             int x = startX;
             for (Category cat : Category.values()) {
                 if (x + PANEL_WIDTH > this.width - 10 && x > startX) {
                     x = startX;
-                    y += 140;
+                    y += 148;
                 }
                 PANEL_STATES.put(cat, new PanelState(cat, x, y));
                 x += PANEL_WIDTH + 8;
@@ -97,16 +103,22 @@ public class ClickGuiScreen extends Screen {
         return false;
     }
 
+    private int getAccent(NeonClient neon) {
+        HudModule hud = neon != null ? neon.getModuleManager().get(HudModule.class) : null;
+        return hud != null ? hud.accentColor.get() : DEFAULT_ACCENT;
+    }
+
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fill(0, 0, this.width, this.height, 0x66060910);
+        ctx.fill(0, 0, this.width, this.height, 0x5806080E);
 
         NeonClient neon = NeonClient.getInstance();
         if (neon == null) {
             return;
         }
+        int accent = getAccent(neon);
 
-        renderTopBar(ctx, mouseX, mouseY);
+        renderTopBar(ctx, neon, accent, mouseX, mouseY);
 
         String hoveredTooltip = null;
         for (Category cat : Category.values()) {
@@ -114,67 +126,88 @@ public class ClickGuiScreen extends Screen {
             if (panel == null) {
                 continue;
             }
-            String tip = renderPanel(ctx, neon, panel, mouseX, mouseY);
+            String tip = renderPanel(ctx, neon, panel, accent, mouseX, mouseY);
             if (tip != null) {
                 hoveredTooltip = tip;
             }
         }
 
         if (hoveredTooltip != null && !hoveredTooltip.isBlank()) {
-            renderTooltip(ctx, hoveredTooltip, mouseX, mouseY);
+            renderTooltip(ctx, hoveredTooltip, accent, mouseX, mouseY);
         }
     }
 
-    private void renderTopBar(DrawContext ctx, int mouseX, int mouseY) {
-        int searchW = 190;
-        int searchH = 18;
-        int searchX = (this.width - searchW) / 2;
-        int searchY = 10;
+    private void renderTopBar(DrawContext ctx, NeonClient neon, int accent, int mouseX, int mouseY) {
+        // Left Logo Brand Pill
+        int brandW = 104;
+        RenderUtils.drawLiquidGlassAccent(ctx, 12, 8, brandW, 22, accent, false);
+        RenderUtils.drawLogo(ctx, 17, 11, 16);
+        ctx.drawTextWithShadow(this.textRenderer, "Neon-Client", 38, 15, COLOR_TEXT);
 
-        int borderColor = searchFocused ? COLOR_ACCENT : COLOR_BORDER;
-        RenderUtils.drawBox(ctx, searchX, searchY, searchW, searchH, COLOR_BG, borderColor);
+        // Center Search Bar
+        int searchW = 190;
+        int searchH = 22;
+        int searchX = (this.width - searchW) / 2;
+        int searchY = 8;
+        RenderUtils.drawLiquidGlass(ctx, searchX, searchY, searchW, searchH, searchFocused ? accent : 0x44FFFFFF);
+        if (searchFocused) {
+            RenderUtils.drawBorder(ctx, searchX, searchY, searchW, searchH, accent);
+        }
 
         String display = searchQuery.isEmpty()
                 ? (searchFocused ? "_" : "Search modules...")
                 : searchQuery + (searchFocused ? "_" : "");
         int textColor = searchQuery.isEmpty() && !searchFocused ? COLOR_TEXT_DIM : COLOR_TEXT;
-        ctx.drawTextWithShadow(this.textRenderer, display, searchX + 6, searchY + 5, textColor);
+        ctx.drawTextWithShadow(this.textRenderer, display, searchX + 8, searchY + 7, textColor);
 
-        // HUD Editor shortcut button
-        int btnW = 74;
-        int btnH = 18;
-        int btnX = this.width - btnW - 12;
-        int btnY = 10;
-        boolean btnHover = RenderUtils.isHovered(mouseX, mouseY, btnX, btnY, btnW, btnH);
-        RenderUtils.drawBox(ctx, btnX, btnY, btnW, btnH, btnHover ? COLOR_ROW_HOVER : COLOR_HEADER, btnHover ? COLOR_ACCENT : COLOR_BORDER);
-        ctx.drawTextWithShadow(this.textRenderer, "HUD Editor", btnX + 9, btnY + 5, COLOR_TEXT);
+        // Right Buttons: "Disable All" + "HUD Editor"
+        int hudBtnW = 72;
+        int hudBtnX = this.width - hudBtnW - 12;
+        boolean hudHover = RenderUtils.isHovered(mouseX, mouseY, hudBtnX, 8, hudBtnW, 22);
+        RenderUtils.drawLiquidGlass(ctx, hudBtnX, 8, hudBtnW, 22, hudHover ? accent : 0x33FFFFFF);
+        if (hudHover) {
+            RenderUtils.drawBorder(ctx, hudBtnX, 8, hudBtnW, 22, accent);
+        }
+        ctx.drawTextWithShadow(this.textRenderer, "HUD Editor", hudBtnX + 8, 15, COLOR_TEXT);
+
+        int offBtnW = 68;
+        int offBtnX = hudBtnX - offBtnW - 6;
+        boolean offHover = RenderUtils.isHovered(mouseX, mouseY, offBtnX, 8, offBtnW, 22);
+        RenderUtils.drawLiquidGlass(ctx, offBtnX, 8, offBtnW, 22, offHover ? accent : 0x33FFFFFF);
+        if (offHover) {
+            RenderUtils.drawBorder(ctx, offBtnX, 8, offBtnW, 22, accent);
+        }
+        ctx.drawTextWithShadow(this.textRenderer, "Disable All", offBtnX + 7, 15, COLOR_TEXT);
     }
 
-    private String renderPanel(DrawContext ctx, NeonClient neon, PanelState panel, int mouseX, int mouseY) {
+    private String renderPanel(DrawContext ctx, NeonClient neon, PanelState panel, int accent, int mouseX, int mouseY) {
         List<Module> modules = getFilteredModules(neon, panel.category);
         String tooltip = null;
 
-        // Header
-        RenderUtils.drawBox(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT, COLOR_HEADER, COLOR_BORDER);
-        ctx.fill(panel.x, panel.y, panel.x + PANEL_WIDTH, panel.y + 2, COLOR_ACCENT);
-        ctx.drawTextWithShadow(this.textRenderer, panel.category.getDisplayName(), panel.x + 6, panel.y + 4, COLOR_TEXT);
+        int contentHeight = computeContentHeight(modules);
+        int bodyHeight = panel.collapsed ? 0 : Math.min(MAX_PANEL_BODY_HEIGHT, Math.max(ROW_HEIGHT, contentHeight));
+        int totalHeight = HEADER_HEIGHT + bodyHeight;
+
+        // Unified Liquid Glass backdrop for the panel
+        RenderUtils.drawLiquidGlass(ctx, panel.x, panel.y, PANEL_WIDTH, totalHeight, accent);
+        // Header accent strip
+        ctx.fill(panel.x + 1, panel.y + 1, panel.x + PANEL_WIDTH - 1, panel.y + 3, accent);
+        ctx.drawTextWithShadow(this.textRenderer, panel.category.getDisplayName(), panel.x + 7, panel.y + 6, COLOR_TEXT);
         String indicator = panel.collapsed ? "+" : "-";
-        ctx.drawTextWithShadow(this.textRenderer, indicator, panel.x + PANEL_WIDTH - 10, panel.y + 4, COLOR_TEXT_DIM);
+        ctx.drawTextWithShadow(this.textRenderer, indicator, panel.x + PANEL_WIDTH - 11, panel.y + 6, COLOR_TEXT_DIM);
 
         if (panel.collapsed) {
             return null;
         }
 
-        int contentHeight = computeContentHeight(modules);
-        int bodyHeight = Math.min(MAX_PANEL_BODY_HEIGHT, Math.max(ROW_HEIGHT, contentHeight));
         int maxScroll = Math.max(0, contentHeight - bodyHeight);
         panel.scrollOffset = Math.max(0, Math.min(maxScroll, panel.scrollOffset));
 
         int bodyY = panel.y + HEADER_HEIGHT;
-        RenderUtils.drawBox(ctx, panel.x, bodyY, PANEL_WIDTH, bodyHeight, COLOR_BG, COLOR_BORDER);
+        ctx.drawHorizontalLine(panel.x + 2, panel.x + PANEL_WIDTH - 3, bodyY, 0x38FFFFFF);
 
         if (modules.isEmpty()) {
-            ctx.drawTextWithShadow(this.textRenderer, "No matches", panel.x + 6, bodyY + 4, COLOR_TEXT_DIM);
+            ctx.drawTextWithShadow(this.textRenderer, "No matches", panel.x + 7, bodyY + 4, COLOR_TEXT_DIM);
             return null;
         }
 
@@ -185,17 +218,26 @@ public class ClickGuiScreen extends Screen {
             boolean hovered = RenderUtils.isHovered(mouseX, mouseY, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)
                     && RenderUtils.isHovered(mouseX, mouseY, panel.x, bodyY, PANEL_WIDTH, bodyHeight);
 
-            int rowBg = mod.isEnabled() ? COLOR_ROW_ENABLED : (hovered ? COLOR_ROW_HOVER : COLOR_BG);
-            ctx.fill(panel.x + 1, curY, panel.x + PANEL_WIDTH - 1, curY + ROW_HEIGHT, rowBg);
             if (mod.isEnabled()) {
-                ctx.fill(panel.x + 1, curY, panel.x + 3, curY + ROW_HEIGHT, COLOR_ACCENT);
+                int enabledTint = (accent & 0x00FFFFFF) | 0x38000000;
+                ctx.fill(panel.x + 2, curY + 1, panel.x + PANEL_WIDTH - 2, curY + ROW_HEIGHT - 1, enabledTint);
+                ctx.fill(panel.x + 2, curY + 1, panel.x + 4, curY + ROW_HEIGHT - 1, accent);
+            } else if (hovered) {
+                ctx.fill(panel.x + 2, curY + 1, panel.x + PANEL_WIDTH - 2, curY + ROW_HEIGHT - 1, 0x26FFFFFF);
             }
 
-            ctx.drawTextWithShadow(this.textRenderer, mod.getName(), panel.x + 6, curY + 4, mod.isEnabled() ? COLOR_ACCENT : COLOR_TEXT);
+            ctx.drawTextWithShadow(this.textRenderer, mod.getName(), panel.x + 7, curY + 4, COLOR_TEXT);
+
+            // Clear ON / OFF pill indicator
+            String stateText = mod.isEnabled() ? "ON" : "OFF";
+            int pillW = mod.isEnabled() ? 18 : 22;
+            int pillX = panel.x + PANEL_WIDTH - pillW - 14;
+            int pillBg = mod.isEnabled() ? accent : 0x55202634;
+            ctx.fill(pillX, curY + 3, pillX + pillW, curY + ROW_HEIGHT - 3, pillBg);
+            ctx.drawTextWithShadow(this.textRenderer, stateText, pillX + 3, curY + 4, mod.isEnabled() ? 0xFFFFFFFF : COLOR_TEXT_DIM);
 
             boolean expanded = EXPANDED_MODULES.contains(mod.getName());
-            String suffix = expanded ? "v" : ">";
-            ctx.drawTextWithShadow(this.textRenderer, suffix, panel.x + PANEL_WIDTH - 10, curY + 4, COLOR_TEXT_DIM);
+            ctx.drawTextWithShadow(this.textRenderer, expanded ? "v" : ">", panel.x + PANEL_WIDTH - 10, curY + 4, COLOR_TEXT_DIM);
 
             if (hovered) {
                 tooltip = mod.getDescription();
@@ -203,7 +245,6 @@ public class ClickGuiScreen extends Screen {
             curY += ROW_HEIGHT;
 
             if (expanded) {
-                // Built-in Keybind row
                 String bindTip = renderKeybindRow(ctx, mod, panel.x, curY, bodyY, bodyHeight, mouseX, mouseY);
                 if (bindTip != null) {
                     tooltip = bindTip;
@@ -214,7 +255,7 @@ public class ClickGuiScreen extends Screen {
                     if (!setting.isVisible()) {
                         continue;
                     }
-                    String sTip = renderSettingRow(ctx, setting, panel.x, curY, bodyY, bodyHeight, mouseX, mouseY);
+                    String sTip = renderSettingRow(ctx, setting, panel.x, curY, bodyY, bodyHeight, accent, mouseX, mouseY);
                     if (sTip != null) {
                         tooltip = sTip;
                     }
@@ -230,7 +271,7 @@ public class ClickGuiScreen extends Screen {
     private String renderKeybindRow(DrawContext ctx, Module mod, int x, int y, int bodyY, int bodyH, int mouseX, int mouseY) {
         boolean hovered = RenderUtils.isHovered(mouseX, mouseY, x, y, PANEL_WIDTH, ROW_HEIGHT)
                 && RenderUtils.isHovered(mouseX, mouseY, x, bodyY, PANEL_WIDTH, bodyH);
-        ctx.fill(x + 2, y, x + PANEL_WIDTH - 2, y + ROW_HEIGHT, hovered ? COLOR_ROW_HOVER : COLOR_SETTING_BG);
+        ctx.fill(x + 3, y, x + PANEL_WIDTH - 3, y + ROW_HEIGHT, hovered ? 0x33FFFFFF : COLOR_SETTING_BG);
 
         String label;
         if (listeningBindModule == mod) {
@@ -240,55 +281,55 @@ public class ClickGuiScreen extends Screen {
             String modeTag = kb.mode() == KeybindSetting.BindMode.HOLD ? " (H)" : "";
             label = "Bind: " + KeyNameUtils.formatBind(kb) + modeTag;
         }
-        ctx.drawTextWithShadow(this.textRenderer, label, x + 8, y + 4, COLOR_TEXT_DIM);
+        ctx.drawTextWithShadow(this.textRenderer, label, x + 9, y + 4, COLOR_TEXT_DIM);
         return hovered ? "Left-click to bind (ESC clears) | Right-click to toggle Hold/Toggle" : null;
     }
 
-    private String renderSettingRow(DrawContext ctx, Setting<?> setting, int x, int y, int bodyY, int bodyH, int mouseX, int mouseY) {
+    private String renderSettingRow(DrawContext ctx, Setting<?> setting, int x, int y, int bodyY, int bodyH, int accent, int mouseX, int mouseY) {
         boolean hovered = RenderUtils.isHovered(mouseX, mouseY, x, y, PANEL_WIDTH, ROW_HEIGHT)
                 && RenderUtils.isHovered(mouseX, mouseY, x, bodyY, PANEL_WIDTH, bodyH);
-        ctx.fill(x + 2, y, x + PANEL_WIDTH - 2, y + ROW_HEIGHT, hovered ? COLOR_ROW_HOVER : COLOR_SETTING_BG);
+        ctx.fill(x + 3, y, x + PANEL_WIDTH - 3, y + ROW_HEIGHT, hovered ? 0x33FFFFFF : COLOR_SETTING_BG);
 
         if (setting instanceof BooleanSetting boolSetting) {
-            ctx.drawTextWithShadow(this.textRenderer, boolSetting.getName(), x + 8, y + 4, COLOR_TEXT);
-            int boxX = x + PANEL_WIDTH - 14;
+            ctx.drawTextWithShadow(this.textRenderer, boolSetting.getName(), x + 9, y + 4, COLOR_TEXT);
+            int boxX = x + PANEL_WIDTH - 15;
             int boxY = y + 3;
-            RenderUtils.drawBox(ctx, boxX, boxY, 9, 9, boolSetting.get() ? COLOR_ACCENT : 0xFF1A2230, COLOR_BORDER);
+            RenderUtils.drawBox(ctx, boxX, boxY, 9, 9, boolSetting.get() ? accent : 0x6618202C, COLOR_BORDER);
         } else if (setting instanceof NumberSetting numSetting) {
             double pct = (numSetting.getMax() > numSetting.getMin())
                     ? (numSetting.get() - numSetting.getMin()) / (numSetting.getMax() - numSetting.getMin())
                     : 0.0;
-            int fillW = (int) Math.round((PANEL_WIDTH - 4) * pct);
-            ctx.fill(x + 2, y + ROW_HEIGHT - 3, x + 2 + fillW, y + ROW_HEIGHT - 1, COLOR_ACCENT);
+            int fillW = (int) Math.round((PANEL_WIDTH - 6) * pct);
+            ctx.fill(x + 3, y + ROW_HEIGHT - 3, x + 3 + fillW, y + ROW_HEIGHT - 1, accent);
             String val = String.format(Locale.ROOT, "%.2f", numSetting.get()).replaceAll("\\.?0+$", "");
-            ctx.drawTextWithShadow(this.textRenderer, numSetting.getName(), x + 8, y + 3, COLOR_TEXT);
+            ctx.drawTextWithShadow(this.textRenderer, numSetting.getName(), x + 9, y + 3, COLOR_TEXT);
             int valW = this.textRenderer.getWidth(val);
-            ctx.drawTextWithShadow(this.textRenderer, val, x + PANEL_WIDTH - valW - 6, y + 3, COLOR_TEXT_DIM);
+            ctx.drawTextWithShadow(this.textRenderer, val, x + PANEL_WIDTH - valW - 7, y + 3, COLOR_TEXT_DIM);
         } else if (setting instanceof EnumSetting<?> enumSetting) {
-            ctx.drawTextWithShadow(this.textRenderer, enumSetting.getName(), x + 8, y + 4, COLOR_TEXT);
+            ctx.drawTextWithShadow(this.textRenderer, enumSetting.getName(), x + 9, y + 4, COLOR_TEXT);
             String val = enumSetting.get().name();
             int valW = this.textRenderer.getWidth(val);
-            ctx.drawTextWithShadow(this.textRenderer, val, x + PANEL_WIDTH - valW - 6, y + 4, COLOR_ACCENT);
+            ctx.drawTextWithShadow(this.textRenderer, val, x + PANEL_WIDTH - valW - 7, y + 4, accent);
         } else if (setting instanceof ColorSetting colorSetting) {
-            ctx.drawTextWithShadow(this.textRenderer, colorSetting.getName(), x + 8, y + 4, COLOR_TEXT);
-            int swatchX = x + PANEL_WIDTH - 16;
+            ctx.drawTextWithShadow(this.textRenderer, colorSetting.getName(), x + 9, y + 4, COLOR_TEXT);
+            int swatchX = x + PANEL_WIDTH - 17;
             int swatchY = y + 3;
             RenderUtils.drawBox(ctx, swatchX, swatchY, 11, 9, colorSetting.get(), COLOR_BORDER);
         } else if (setting instanceof BlockListSetting listSetting) {
             String text = listSetting.getName() + " (" + listSetting.get().size() + ")";
-            ctx.drawTextWithShadow(this.textRenderer, text, x + 8, y + 4, COLOR_TEXT_DIM);
+            ctx.drawTextWithShadow(this.textRenderer, text, x + 9, y + 4, COLOR_TEXT_DIM);
         }
 
         return hovered ? setting.getDescription() : null;
     }
 
-    private void renderTooltip(DrawContext ctx, String text, int mouseX, int mouseY) {
-        int pad = 5;
+    private void renderTooltip(DrawContext ctx, String text, int accent, int mouseX, int mouseY) {
+        int pad = 6;
         int w = this.textRenderer.getWidth(text) + pad * 2;
-        int h = 15;
+        int h = 16;
         int tx = Math.min(mouseX + 10, this.width - w - 4);
         int ty = Math.min(mouseY + 12, this.height - h - 4);
-        RenderUtils.drawBox(ctx, tx, ty, w, h, 0xF20C1018, COLOR_ACCENT);
+        RenderUtils.drawLiquidGlass(ctx, tx, ty, w, h, accent);
         ctx.drawTextWithShadow(this.textRenderer, text, tx + pad, ty + 4, COLOR_TEXT);
     }
 
@@ -298,7 +339,6 @@ public class ClickGuiScreen extends Screen {
         double my = click.y();
         int button = click.button();
 
-        // If listening for a bind, capture mouse button (except primary click which cancels if outside)
         if (listeningBindModule != null) {
             if (button > 1) {
                 listeningBindModule.setKeybind(KeybindSetting.Keybind.mouse(button, listeningBindModule.getKeybind().mode()));
@@ -311,25 +351,34 @@ public class ClickGuiScreen extends Screen {
         // Top search bar
         int searchW = 190;
         int searchX = (this.width - searchW) / 2;
-        if (RenderUtils.isHovered(mx, my, searchX, 10, searchW, 18)) {
+        if (RenderUtils.isHovered(mx, my, searchX, 8, searchW, 22)) {
             searchFocused = true;
             return true;
         }
         searchFocused = false;
 
+        NeonClient neon = NeonClient.getInstance();
+        if (neon == null) {
+            return super.mouseClicked(click, doubled);
+        }
+
         // HUD Editor button
-        int btnW = 74;
-        int btnX = this.width - btnW - 12;
-        if (button == 0 && RenderUtils.isHovered(mx, my, btnX, 10, btnW, 18)) {
+        int hudBtnW = 72;
+        int hudBtnX = this.width - hudBtnW - 12;
+        if (button == 0 && RenderUtils.isHovered(mx, my, hudBtnX, 8, hudBtnW, 22)) {
             if (this.client != null) {
                 this.client.setScreen(new HudEditorScreen(this));
             }
             return true;
         }
 
-        NeonClient neon = NeonClient.getInstance();
-        if (neon == null) {
-            return super.mouseClicked(click, doubled);
+        // Disable All button
+        int offBtnW = 68;
+        int offBtnX = hudBtnX - offBtnW - 6;
+        if (button == 0 && RenderUtils.isHovered(mx, my, offBtnX, 8, offBtnW, 22)) {
+            neon.getModuleManager().disableAll();
+            saveSoon();
+            return true;
         }
 
         for (Category cat : Category.values()) {
@@ -337,7 +386,6 @@ public class ClickGuiScreen extends Screen {
             if (panel == null) {
                 continue;
             }
-            // Header click: drag or collapse
             if (RenderUtils.isHovered(mx, my, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT)) {
                 if (button == 0) {
                     draggingPanel = panel;
@@ -378,7 +426,6 @@ public class ClickGuiScreen extends Screen {
                 curY += ROW_HEIGHT;
 
                 if (EXPANDED_MODULES.contains(mod.getName())) {
-                    // Keybind row
                     if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)) {
                         if (button == 0) {
                             listeningBindModule = mod;
@@ -399,7 +446,7 @@ public class ClickGuiScreen extends Screen {
                             continue;
                         }
                         if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)) {
-                            handleSettingClick(setting, panel.x + 2, PANEL_WIDTH - 4, mx, button);
+                            handleSettingClick(setting, panel.x + 3, PANEL_WIDTH - 6, mx, button);
                             return true;
                         }
                         curY += ROW_HEIGHT;
@@ -456,7 +503,7 @@ public class ClickGuiScreen extends Screen {
         }
         if (draggingPanel != null) {
             draggingPanel.x = (int) Math.max(4, Math.min(this.width - PANEL_WIDTH - 4, click.x() - dragOffsetX));
-            draggingPanel.y = (int) Math.max(32, Math.min(this.height - HEADER_HEIGHT - 4, click.y() - dragOffsetY));
+            draggingPanel.y = (int) Math.max(36, Math.min(this.height - HEADER_HEIGHT - 4, click.y() - dragOffsetY));
             return true;
         }
         return super.mouseDragged(click, deltaX, deltaY);
@@ -505,13 +552,13 @@ public class ClickGuiScreen extends Screen {
             return true;
         }
 
-        // Pressing the ClickGUI bind key (default Right Shift) closes the GUI
         NeonClient neon = NeonClient.getInstance();
         if (neon != null) {
             ClickGuiModule guiMod = neon.getModuleManager().get(ClickGuiModule.class);
-            if (guiMod != null && guiMod.getKeybind().isBound()
+            if ((guiMod != null && guiMod.getKeybind().isBound()
                     && guiMod.getKeybind().inputType() == KeybindSetting.InputType.KEYBOARD
-                    && guiMod.getKeybind().code() == key) {
+                    && guiMod.getKeybind().code() == key)
+                    || key == GLFW.GLFW_KEY_RIGHT_SHIFT) {
                 close();
                 return true;
             }
@@ -553,7 +600,9 @@ public class ClickGuiScreen extends Screen {
         if (neon != null) {
             neon.getConfigManager().save();
         }
-        super.close();
+        if (this.client != null) {
+            this.client.setScreen(parent);
+        }
     }
 
     private void saveSoon() {
@@ -584,7 +633,7 @@ public class ClickGuiScreen extends Screen {
         for (Module mod : modules) {
             h += ROW_HEIGHT;
             if (EXPANDED_MODULES.contains(mod.getName())) {
-                h += ROW_HEIGHT; // Keybind row
+                h += ROW_HEIGHT;
                 for (Setting<?> setting : mod.getSettings()) {
                     if (setting.isVisible()) {
                         h += ROW_HEIGHT;

@@ -2,11 +2,12 @@
   "schemaVersion": 1,
   "id": "neon-client",
   "version": "${version}",
-  "name": "Neon Client",
+  "name": "Neon-Client",
   "description": "A modular Fabric utility & anticheat-testing client for Minecraft 1.21.11.",
   "authors": [
     "LoyalEurofighter"
   ],
+  "icon": "assets/neon-client/icon.png",
   "license": "MIT",
   "environment": "client",
   "entrypoints": {

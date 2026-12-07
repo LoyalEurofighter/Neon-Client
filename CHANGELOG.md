@@ -1,6 +1,13 @@
 # Changelog
 
-All notable changes to **Neon Client** (Minecraft 1.21.11, Fabric) are documented in this file.
+All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
+
+## [0.5.0] - 2026-12-07
+### Added & Changed
+- **Mod Logo:** Added the custom `Ne` logo (`assets/neon-client/icon.png`) in `fabric.mod.json`, HUD Watermark, ClickGUI header, and Title Screen badge.
+- **Liquid Glass Main HUD & ClickGUI:** Frosted translucent glass cards with specular sheen gradients, luminous glass rims, ambient shadows, and matching neon red (`#FF3344`) accent glow.
+- **Minecraft Window Title & Title Screen:** Set window title to `Neon-Client` via `MinecraftClientMixin.getWindowTitle` and added a Liquid Glass `Neon-Client` badge on `TitleScreen`.
+- **Toggleable Module UI Enhancements:** `Right Shift` opens `ClickGuiScreen` both in-game and on the Title Screen (also via `.gui`), with clear `ON`/`OFF` pills on every module row and a `Disable All` reset button.
 
 ## [0.4.0] - 2026-12-07
 ### Added

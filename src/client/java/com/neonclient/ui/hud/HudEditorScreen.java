@@ -176,8 +176,8 @@ public class HudEditorScreen extends Screen {
     }
 
     private int[] getWatermarkBox(MinecraftClient mc, NeonClient neon, HudModule hud) {
-        int w = mc.textRenderer.getWidth(HudRenderer.getWatermarkText(neon)) + 8;
-        return new int[]{hud.watermarkX.getInt(), hud.watermarkY.getInt(), w, 13};
+        int w = 14 + mc.textRenderer.getWidth(HudRenderer.getWatermarkText(neon)) + 14;
+        return new int[]{hud.watermarkX.getInt(), hud.watermarkY.getInt(), w, 19};
     }
 
     private int[] getCoordsBox(MinecraftClient mc, HudModule hud) {
@@ -186,12 +186,12 @@ public class HudEditorScreen extends Screen {
         for (String line : lines) {
             maxW = Math.max(maxW, mc.textRenderer.getWidth(line));
         }
-        return new int[]{hud.coordsX.getInt(), hud.coordsY.getInt(), maxW + 8, lines.size() * 11 + 4};
+        return new int[]{hud.coordsX.getInt(), hud.coordsY.getInt(), maxW + 12, lines.size() * 11 + 6};
     }
 
     private int[] getStatsBox(MinecraftClient mc, NeonClient neon, HudModule hud) {
         String text = HudRenderer.getStatsText(mc, neon.getTpsTracker(), hud.fps.get(), hud.tpsAndPing.get());
-        int w = Math.max(40, mc.textRenderer.getWidth(text) + 8);
-        return new int[]{hud.statsX.getInt(), hud.statsY.getInt(), w, 13};
+        int w = Math.max(40, mc.textRenderer.getWidth(text) + 12);
+        return new int[]{hud.statsX.getInt(), hud.statsY.getInt(), w, 16};
     }
 }

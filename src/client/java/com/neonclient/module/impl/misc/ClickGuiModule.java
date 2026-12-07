@@ -8,7 +8,7 @@ import net.minecraft.client.MinecraftClient;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Opens the Neon Client ClickGUI (default keybind: Right Shift).
+ * Opens the Neon-Client Liquid Glass ClickGUI (default keybind: Right Shift).
  */
 public class ClickGuiModule extends Module {
     public ClickGuiModule() {
@@ -20,8 +20,8 @@ public class ClickGuiModule extends Module {
     @Override
     protected void onEnable() {
         MinecraftClient mc = getMc();
-        if (mc != null && mc.player != null) {
-            mc.setScreen(new ClickGuiScreen());
+        if (mc != null) {
+            mc.setScreen(new ClickGuiScreen(mc.currentScreen));
         }
         // Screen-opening action; keep module state false so re-pressing opens cleanly.
         setEnabled(false);

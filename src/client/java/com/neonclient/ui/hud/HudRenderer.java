@@ -6,6 +6,7 @@ import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.module.Module;
 import com.neonclient.module.impl.render.HudModule;
+import com.neonclient.util.RenderUtils;
 import com.neonclient.util.TpsTracker;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -19,13 +20,12 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Renders the F1/F3-aware in-game HUD (Watermark, sorted ArrayList, Coordinates with
- * Overworld/Nether conversion, FPS, Server TPS estimate, Ping, and active profile).
+ * Renders the F1/F3-aware Liquid Glass in-game HUD (Logo Watermark, sorted ArrayList,
+ * Coordinates with Overworld/Nether conversion, FPS, Server TPS estimate, Ping, and active profile).
  */
 public class HudRenderer {
-    private static final int BG_COLOR = 0x9010141C;
-    private static final int TEXT_COLOR = 0xFFF0F4F8;
-    private static final int SUB_TEXT_COLOR = 0xFFAAB4C2;
+    private static final int TEXT_COLOR = 0xFFF5F8FC;
+    private static final int SUB_TEXT_COLOR = 0xFFBAC4D2;
 
     public HudRenderer(EventBus eventBus) {
         eventBus.subscribe(this);
@@ -54,10 +54,12 @@ public class HudRenderer {
             String text = getWatermarkText(client);
             int x = hud.watermarkX.getInt();
             int y = hud.watermarkY.getInt();
-            int w = tr.getWidth(text) + 8;
-            ctx.fill(x, y, x + w, y + 13, BG_COLOR);
-            ctx.fill(x, y, x + 2, y + 13, accent);
-            ctx.drawTextWithShadow(tr, text, x + 5, y + 3, TEXT_COLOR);
+            int logoSize = 14;
+            int w = logoSize + tr.getWidth(text) + 14;
+            int h = 19;
+            RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, accent, false);
+            RenderUtils.drawLogo(ctx, x + 5, y + 2, logoSize);
+            ctx.drawTextWithShadow(tr, text, x + logoSize + 9, y + 6, TEXT_COLOR);
         }
 
         if (hud.coordinates.get()) {
@@ -68,12 +70,12 @@ public class HudRenderer {
             for (String line : lines) {
                 maxW = Math.max(maxW, tr.getWidth(line));
             }
-            int h = lines.size() * 11 + 4;
-            ctx.fill(x, y, x + maxW + 8, y + h, BG_COLOR);
-            ctx.fill(x, y, x + 2, y + h, accent);
+            int w = maxW + 12;
+            int h = lines.size() * 11 + 6;
+            RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, accent, false);
             for (int i = 0; i < lines.size(); i++) {
                 int color = i == 0 ? TEXT_COLOR : SUB_TEXT_COLOR;
-                ctx.drawTextWithShadow(tr, lines.get(i), x + 5, y + 3 + i * 11, color);
+                ctx.drawTextWithShadow(tr, lines.get(i), x + 6, y + 4 + i * 11, color);
             }
         }
 
@@ -82,10 +84,10 @@ public class HudRenderer {
             if (!stats.isEmpty()) {
                 int x = hud.statsX.getInt();
                 int y = hud.statsY.getInt();
-                int w = tr.getWidth(stats) + 8;
-                ctx.fill(x, y, x + w, y + 13, BG_COLOR);
-                ctx.fill(x, y, x + 2, y + 13, accent);
-                ctx.drawTextWithShadow(tr, stats, x + 5, y + 3, TEXT_COLOR);
+                int w = tr.getWidth(stats) + 12;
+                int h = 16;
+                RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, accent, false);
+                ctx.drawTextWithShadow(tr, stats, x + 6, y + 4, TEXT_COLOR);
             }
         }
 
@@ -103,15 +105,14 @@ public class HudRenderer {
         }
         enabled.sort(Comparator.comparingInt((Module m) -> tr.getWidth(formatModuleLabel(m))).reversed());
 
-        int y = 4;
+        int y = 6;
         for (Module mod : enabled) {
             String label = formatModuleLabel(mod);
-            int width = tr.getWidth(label);
-            int x = screenWidth - width - 8;
-            ctx.fill(x - 2, y, screenWidth - 2, y + 11, BG_COLOR);
-            ctx.fill(screenWidth - 4, y, screenWidth - 2, y + 11, accent);
-            ctx.drawTextWithShadow(tr, label, x + 1, y + 2, TEXT_COLOR);
-            y += 11;
+            int width = tr.getWidth(label) + 12;
+            int x = screenWidth - width - 6;
+            RenderUtils.drawLiquidGlassAccent(ctx, x, y, width, 13, accent, true);
+            ctx.drawTextWithShadow(tr, label, x + 5, y + 3, TEXT_COLOR);
+            y += 15;
         }
     }
 
@@ -125,7 +126,7 @@ public class HudRenderer {
 
     public static String getWatermarkText(NeonClient client) {
         String profile = client.getConfigManager() != null ? client.getConfigManager().getActiveProfile() : "default";
-        return "Neon Client | " + profile;
+        return "Neon-Client  |  " + profile;
     }
 
     public static List<String> getCoordLines(MinecraftClient mc, boolean includeConverted) {

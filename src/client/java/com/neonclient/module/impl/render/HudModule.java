@@ -29,7 +29,7 @@ public class HudModule extends Module {
             new BooleanSetting("TpsPing", "Show estimated server TPS and ping", true)
     );
     public final ColorSetting accentColor = addSetting(
-            new ColorSetting("AccentColor", "Primary HUD accent color", 0xFF00E5FF)
+            new ColorSetting("AccentColor", "Primary HUD accent color", 0xFFFF3344)
     );
 
     // Persisted HUD element anchor offsets (edited via HudEditorScreen)
@@ -43,13 +43,13 @@ public class HudModule extends Module {
             new NumberSetting("CoordsX", "Coordinates X offset", 6.0, 0.0, 1920.0, 1.0)
     );
     public final NumberSetting coordsY = addSetting(
-            new NumberSetting("CoordsY", "Coordinates Y offset", 24.0, 0.0, 1080.0, 1.0)
+            new NumberSetting("CoordsY", "Coordinates Y offset", 30.0, 0.0, 1080.0, 1.0)
     );
     public final NumberSetting statsX = addSetting(
             new NumberSetting("StatsX", "Stats (FPS/TPS/Ping) X offset", 6.0, 0.0, 1920.0, 1.0)
     );
     public final NumberSetting statsY = addSetting(
-            new NumberSetting("StatsY", "Stats (FPS/TPS/Ping) Y offset", 48.0, 0.0, 1080.0, 1.0)
+            new NumberSetting("StatsY", "Stats (FPS/TPS/Ping) Y offset", 60.0, 0.0, 1080.0, 1.0)
     );
 
     public HudModule() {
