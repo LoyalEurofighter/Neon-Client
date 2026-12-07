@@ -14,7 +14,7 @@ A modular Fabric utility and local anticheat-testing client for **Minecraft 1.21
 ./gradlew runClient
 ```
 
-## Implemented (Milestone 1 + Controls Foundation)
+## Implemented (Milestone 1 & Milestone 2)
 
 - **Project & Build Ergonomics:**
   - Split `src/main` / `src/client` source sets (`"environment": "client"` in `fabric.mod.json`)
@@ -24,19 +24,20 @@ A modular Fabric utility and local anticheat-testing client for **Minecraft 1.21
   - GitHub Actions CI (`.github/workflows/build.yml`)
 - **Core Architecture:**
   - Thread-safe, priority-ordered `EventBus` with cancellable events and exception isolation
-  - Safe Mixin hooks (`@Inject` + MixinExtras `@ModifyExpressionValue`, zero `@Redirect`)
-  - Utility wrappers (`PlayerUtils`, `RotationUtils`, `InventoryUtils`, `PacketUtils`, `ChatUtils`)
+  - Safe Mixin hooks (`@Inject` + MixinExtras `@ModifyExpressionValue` / `@ModifyReturnValue`, zero `@Redirect`)
+  - Utility wrappers (`PlayerUtils`, `RotationUtils`, `InventoryUtils`, `PacketUtils`, `ChatUtils`, `RenderUtils`, `KeyNameUtils`, `TpsTracker`)
   - `Module` / `ModuleManager` with null-safe `isInGame()` guards, disconnect/death auto-disable, and `.panic`
   - Typed `Setting` system (`BooleanSetting`, `NumberSetting`, `EnumSetting`, `ColorSetting`, `KeybindSetting`, `BlockListSetting`) with `visibleWhen` and `onChanged`
   - Case-insensitive `FriendManager` with entity target filtering
   - Crash-proof `ConfigManager` with `schemaVersion`, named profiles, atomic writes, `.bak` corrupt-file recovery, and debounced auto-save
-- **Controls & Commands:**
+- **UI, Controls & Commands:**
+  - `ClickGUI` (`Right Shift` to open/close): live search bar, draggable category panels, scissor-clipped scrolling, interactive setting widgets, keybind capture (Toggle/Hold), hover tooltips, and HUD Editor shortcut
+  - F1/F3-aware `HUD` + draggable `HudEditorScreen` (`.hud`): Watermark + active profile, sorted ArrayList, XYZ + Overworld/Nether conversion, FPS, Server TPS estimate, and Ping
   - `KeybindManager` (keyboard + mouse, Toggle vs Hold, strict `mc.currentScreen != null` menu guard)
-  - `CommandManager` (`.help`, `.toggle`, `.bind`, `.set`, `.config`, `.friend`, `.say`, `.panic`)
-- **Initial Modules:**
-  - `FakePlayer` (client-side dummy player for local testing)
-  - `PacketLogger` (C2S/S2C packet logger)
-  - `Fullbright` (conflict-free `LightmapTextureManager` gamma override)
-  - `AutoSprint` (vanilla-valid forward sprint)
+  - `CommandManager` (`.help`, `.toggle`, `.bind`, `.set`, `.config`, `.friend`, `.hud`, `.say`, `.panic`)
+- **Modules:**
+  - **Misc:** `ClickGUI`, `FakePlayer`, `PacketLogger`
+  - **Render:** `HUD`, `Fullbright`, `Zoom` (default Hold `C`), `ESP` (Sodium/Iris-safe outlines with friend colors)
+  - **Player:** `AutoSprint`, `SafeWalk`
 - **Automated Unit Tests (JUnit 5):**
-  - `EventBusTest`, `SettingsTest`, `ConfigManagerTest`, `FriendManagerTest`, `RotationUtilsTest`
+  - `EventBusTest`, `SettingsTest`, `ConfigManagerTest`, `FriendManagerTest`, `RotationUtilsTest`, `Milestone2UtilsTest`

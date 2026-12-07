@@ -59,6 +59,12 @@ public class CommandManager {
             case "config", "profile" -> handleConfig(args);
             case "friend" -> handleFriend(args);
             case "panic" -> handlePanic();
+            case "hud" -> {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                if (mc != null) {
+                    mc.execute(() -> mc.setScreen(new com.neonclient.ui.hud.HudEditorScreen(null)));
+                }
+            }
             case "say" -> {
                 if (args.length == 0) {
                     ChatUtils.warn("Usage: .say <message>");
@@ -78,7 +84,7 @@ public class CommandManager {
     private void handleHelp() {
         ChatUtils.info("Commands: .help, .toggle <module>, .bind <module> <key|none>, "
                 + ".set <module> <setting> <value>, .config <save|load|list|delete> [name], "
-                + ".friend <add|remove|list> [name], .say <msg>, .panic");
+                + ".friend <add|remove|list> [name], .hud, .say <msg>, .panic");
     }
 
     private void handleToggle(String[] args) {

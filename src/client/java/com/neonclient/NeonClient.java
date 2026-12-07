@@ -7,10 +7,17 @@ import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.friend.FriendManager;
 import com.neonclient.input.KeybindManager;
 import com.neonclient.module.ModuleManager;
+import com.neonclient.module.impl.misc.ClickGuiModule;
 import com.neonclient.module.impl.misc.FakePlayerModule;
 import com.neonclient.module.impl.misc.PacketLoggerModule;
 import com.neonclient.module.impl.player.AutoSprintModule;
+import com.neonclient.module.impl.player.SafeWalkModule;
+import com.neonclient.module.impl.render.EspModule;
 import com.neonclient.module.impl.render.FullbrightModule;
+import com.neonclient.module.impl.render.HudModule;
+import com.neonclient.module.impl.render.ZoomModule;
+import com.neonclient.ui.hud.HudRenderer;
+import com.neonclient.util.TpsTracker;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.loader.api.FabricLoader;
@@ -36,6 +43,8 @@ public class NeonClient implements ClientModInitializer {
     private ConfigManager configManager;
     private KeybindManager keybindManager;
     private CommandManager commandManager;
+    private TpsTracker tpsTracker;
+    private HudRenderer hudRenderer;
 
     public static NeonClient getInstance() {
         return instance;
@@ -49,6 +58,8 @@ public class NeonClient implements ClientModInitializer {
         this.eventBus = new EventBus();
         this.friendManager = new FriendManager();
         this.moduleManager = new ModuleManager(eventBus);
+        this.tpsTracker = new TpsTracker(eventBus);
+        this.hudRenderer = new HudRenderer(eventBus);
 
         registerModules();
 
@@ -73,15 +84,21 @@ public class NeonClient implements ClientModInitializer {
     }
 
     private void registerModules() {
-        // Tier 0: Solo dev & testing utilities
+        // Tier 0: Solo dev & testing utilities + UI entrypoints
+        moduleManager.register(new ClickGuiModule());
         moduleManager.register(new FakePlayerModule());
         moduleManager.register(new PacketLoggerModule());
 
         // Tier 1: Render
+        HudModule hud = moduleManager.register(new HudModule());
+        hud.setEnabled(true); // Enabled by default unless overridden by saved profile
         moduleManager.register(new FullbrightModule());
+        moduleManager.register(new ZoomModule());
+        moduleManager.register(new EspModule());
 
         // Tier 2: Player
         moduleManager.register(new AutoSprintModule());
+        moduleManager.register(new SafeWalkModule());
     }
 
     public EventBus getEventBus() {
@@ -106,5 +123,13 @@ public class NeonClient implements ClientModInitializer {
 
     public CommandManager getCommandManager() {
         return commandManager;
+    }
+
+    public TpsTracker getTpsTracker() {
+        return tpsTracker;
+    }
+
+    public HudRenderer getHudRenderer() {
+        return hudRenderer;
     }
 }

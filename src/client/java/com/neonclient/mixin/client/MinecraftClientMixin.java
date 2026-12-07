@@ -1,13 +1,16 @@
 package com.neonclient.mixin.client;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.neonclient.NeonClient;
 import com.neonclient.event.events.DisconnectEvent;
 import com.neonclient.event.events.InGameTickEvent;
 import com.neonclient.event.events.WorldChangeEvent;
+import com.neonclient.module.impl.render.EspModule;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -55,5 +58,20 @@ public abstract class MinecraftClientMixin {
         if (client != null) {
             client.getEventBus().post(DisconnectEvent.INSTANCE);
         }
+    }
+
+    @ModifyReturnValue(method = "hasOutline", at = @At("RETURN"))
+    private boolean neon$hasOutline(boolean original, Entity entity) {
+        if (original) {
+            return true;
+        }
+        NeonClient client = NeonClient.getInstance();
+        if (client != null) {
+            EspModule esp = client.getModuleManager().get(EspModule.class);
+            if (esp != null && esp.shouldOutline(entity)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
