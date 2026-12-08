@@ -6,9 +6,14 @@ import com.neonclient.event.EventBus;
 import com.neonclient.friend.FriendManager;
 import com.neonclient.input.KeybindManager;
 import com.neonclient.module.ModuleManager;
+import com.neonclient.module.impl.combat.AimAssistModule;
+import com.neonclient.module.impl.combat.AutoArmorModule;
 import com.neonclient.module.impl.combat.AutoTotemModule;
+import com.neonclient.module.impl.combat.CriticalsModule;
 import com.neonclient.module.impl.combat.KillAuraModule;
 import com.neonclient.module.impl.combat.ReachModule;
+import com.neonclient.module.impl.combat.TriggerBotModule;
+import com.neonclient.module.impl.misc.AutoLogModule;
 import com.neonclient.module.impl.misc.ClickGuiModule;
 import com.neonclient.module.impl.misc.FakePlayerModule;
 import com.neonclient.module.impl.misc.PacketLoggerModule;
@@ -16,6 +21,8 @@ import com.neonclient.module.impl.movement.FlightModule;
 import com.neonclient.module.impl.movement.SpeedModule;
 import com.neonclient.module.impl.movement.StepModule;
 import com.neonclient.module.impl.movement.TimerModule;
+import com.neonclient.module.impl.movement.VelocityModule;
+import com.neonclient.module.impl.player.AutoEatModule;
 import com.neonclient.module.impl.player.AutoSprintModule;
 import com.neonclient.module.impl.player.AutoToolModule;
 import com.neonclient.module.impl.player.FastPlaceModule;
@@ -26,6 +33,7 @@ import com.neonclient.module.impl.render.FreecamModule;
 import com.neonclient.module.impl.render.FullbrightModule;
 import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.module.impl.render.NametagsModule;
+import com.neonclient.module.impl.render.NoRenderModule;
 import com.neonclient.module.impl.render.StorageEspModule;
 import com.neonclient.module.impl.render.ZoomModule;
 import com.neonclient.module.impl.world.NukerModule;
@@ -92,6 +100,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new ClickGuiModule());
         moduleManager.register(new FakePlayerModule());
         moduleManager.register(new PacketLoggerModule());
+        moduleManager.register(new AutoLogModule());
 
         // Tier 1: Render
         HudModule hud = moduleManager.register(new HudModule());
@@ -102,12 +111,14 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new EspModule());
         moduleManager.register(new NametagsModule());
         moduleManager.register(new StorageEspModule());
+        moduleManager.register(new NoRenderModule());
 
         // Tier 2: Player
         moduleManager.register(new AutoSprintModule());
         moduleManager.register(new SafeWalkModule());
         moduleManager.register(new FastPlaceModule());
         moduleManager.register(new AutoToolModule());
+        moduleManager.register(new AutoEatModule());
         moduleManager.register(new NoFallModule());
 
         // Tier 3: Movement
@@ -115,11 +126,16 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new FlightModule());
         moduleManager.register(new TimerModule());
         moduleManager.register(new SpeedModule());
+        moduleManager.register(new VelocityModule());
 
         // Tier 4: Combat
         moduleManager.register(new AutoTotemModule());
+        moduleManager.register(new AutoArmorModule());
         moduleManager.register(new ReachModule());
         moduleManager.register(new KillAuraModule());
+        moduleManager.register(new TriggerBotModule());
+        moduleManager.register(new AimAssistModule());
+        moduleManager.register(new CriticalsModule());
 
         // Tier 5: World
         moduleManager.register(new XrayModule());

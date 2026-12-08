@@ -2,6 +2,11 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.6.0] - 2026-12-08
+### Added & Changed
+- **Meteor-Style ClickGUI:** Centered top navigation tabs (`Modules`, `HUD`, `Profiles`, `Friends`), flat dark-slate category windows with solid accent headers, centered search bar, and a dedicated centered Module Settings modal on right-click (`Active`, `Visible in ArrayList`, `Keybind`, `Reset`, `Back`).
+- **8 New Combat/SMP/Utility Modules (33 Total):** `TriggerBot`, `AimAssist`, `Criticals`, `AutoArmor`, `AutoEat`, `AutoLog`, `NoRender` (`NoFire`, `NoHurtCam`), and `Velocity`.
+
 ## [0.5.0] - 2026-12-07
 ### Added & Changed
 - **Mod Logo:** Added the custom `Ne` logo (`assets/neon-client/icon.png`) in `fabric.mod.json`, HUD Watermark, ClickGUI header, and Title Screen badge.
