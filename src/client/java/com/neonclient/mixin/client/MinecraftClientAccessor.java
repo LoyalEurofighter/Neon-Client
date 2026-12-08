@@ -11,4 +11,7 @@ public interface MinecraftClientAccessor {
 
     @Accessor("itemUseCooldown")
     void neon$setItemUseCooldown(int cooldown);
+
+    @Accessor("attackCooldown")
+    void neon$setAttackCooldown(int cooldown);
 }

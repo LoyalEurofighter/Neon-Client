@@ -2,6 +2,18 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.7.0] - 2026-12-08
+### Added & Changed
+- **Krypton-Inspired Obsidian & Crimson UI (`#0A0E14` + `#FF3344`):**
+  - Centered dashboard with left category sidebar (`All Modules` + category counts), live search bar, scrollable 2/3-column module card grid with status dots & keybind pills, and centered Module Settings modal.
+  - Built-in `HUD`, `Profiles`, `Friends`, and `Disable All` header controls.
+- **14 New Krypton-Inspired Modules (47 Total):**
+  - **Combat:** `AutoClicker`, `AutoJumpReset`, `AutoDoubleHand`, `NoHitDelay`, `ShieldBreaker`, `MaceSwap`, `ElytraSwap`
+  - **Render:** `TargetHUD` (Liquid Glass target card), `HoleESP`
+  - **Movement:** `AutoWalk`
+  - **World:** `AutoMine`
+  - **Misc:** `KeyPearl`, `KeyWindCharge`, `WeatherNotifier`
+
 ## [0.6.0] - 2026-12-08
 ### Added & Changed
 - **Meteor-Style ClickGUI:** Centered top navigation tabs (`Modules`, `HUD`, `Profiles`, `Friends`), flat dark-slate category windows with solid accent headers, centered search bar, and a dedicated centered Module Settings modal on right-click (`Active`, `Visible in ArrayList`, `Keybind`, `Reset`, `Back`).

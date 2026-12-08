@@ -8,15 +8,26 @@ import com.neonclient.input.KeybindManager;
 import com.neonclient.module.ModuleManager;
 import com.neonclient.module.impl.combat.AimAssistModule;
 import com.neonclient.module.impl.combat.AutoArmorModule;
+import com.neonclient.module.impl.combat.AutoClickerModule;
+import com.neonclient.module.impl.combat.AutoDoubleHandModule;
+import com.neonclient.module.impl.combat.AutoJumpResetModule;
 import com.neonclient.module.impl.combat.AutoTotemModule;
 import com.neonclient.module.impl.combat.CriticalsModule;
+import com.neonclient.module.impl.combat.ElytraSwapModule;
 import com.neonclient.module.impl.combat.KillAuraModule;
+import com.neonclient.module.impl.combat.MaceSwapModule;
+import com.neonclient.module.impl.combat.NoHitDelayModule;
 import com.neonclient.module.impl.combat.ReachModule;
+import com.neonclient.module.impl.combat.ShieldBreakerModule;
 import com.neonclient.module.impl.combat.TriggerBotModule;
 import com.neonclient.module.impl.misc.AutoLogModule;
 import com.neonclient.module.impl.misc.ClickGuiModule;
 import com.neonclient.module.impl.misc.FakePlayerModule;
+import com.neonclient.module.impl.misc.KeyPearlModule;
+import com.neonclient.module.impl.misc.KeyWindChargeModule;
 import com.neonclient.module.impl.misc.PacketLoggerModule;
+import com.neonclient.module.impl.misc.WeatherNotifierModule;
+import com.neonclient.module.impl.movement.AutoWalkModule;
 import com.neonclient.module.impl.movement.FlightModule;
 import com.neonclient.module.impl.movement.SpeedModule;
 import com.neonclient.module.impl.movement.StepModule;
@@ -31,11 +42,14 @@ import com.neonclient.module.impl.player.SafeWalkModule;
 import com.neonclient.module.impl.render.EspModule;
 import com.neonclient.module.impl.render.FreecamModule;
 import com.neonclient.module.impl.render.FullbrightModule;
+import com.neonclient.module.impl.render.HoleEspModule;
 import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.module.impl.render.NametagsModule;
 import com.neonclient.module.impl.render.NoRenderModule;
 import com.neonclient.module.impl.render.StorageEspModule;
+import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.module.impl.render.ZoomModule;
+import com.neonclient.module.impl.world.AutoMineModule;
 import com.neonclient.module.impl.world.NukerModule;
 import com.neonclient.module.impl.world.ScaffoldModule;
 import com.neonclient.module.impl.world.XrayModule;
@@ -49,7 +63,7 @@ import org.slf4j.LoggerFactory;
 import java.nio.file.Path;
 
 /**
- * Main Fabric client entrypoint for Neon Client.
+ * Main Fabric client entrypoint for Neon-Client.
  */
 public class NeonClient implements ClientModInitializer {
     public static final String MOD_ID = "neon-client";
@@ -96,13 +110,16 @@ public class NeonClient implements ClientModInitializer {
     }
 
     private void registerModules() {
-        // Tier 0: Solo dev & testing utilities + UI entrypoints
+        // Misc
         moduleManager.register(new ClickGuiModule());
         moduleManager.register(new FakePlayerModule());
         moduleManager.register(new PacketLoggerModule());
         moduleManager.register(new AutoLogModule());
+        moduleManager.register(new KeyPearlModule());
+        moduleManager.register(new KeyWindChargeModule());
+        moduleManager.register(new WeatherNotifierModule());
 
-        // Tier 1: Render
+        // Render
         HudModule hud = moduleManager.register(new HudModule());
         hud.setEnabled(true); // Enabled by default unless overridden by saved profile
         moduleManager.register(new FullbrightModule());
@@ -112,8 +129,10 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new NametagsModule());
         moduleManager.register(new StorageEspModule());
         moduleManager.register(new NoRenderModule());
+        moduleManager.register(new TargetHudModule());
+        moduleManager.register(new HoleEspModule());
 
-        // Tier 2: Player
+        // Player
         moduleManager.register(new AutoSprintModule());
         moduleManager.register(new SafeWalkModule());
         moduleManager.register(new FastPlaceModule());
@@ -121,26 +140,35 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new AutoEatModule());
         moduleManager.register(new NoFallModule());
 
-        // Tier 3: Movement
+        // Movement
         moduleManager.register(new StepModule());
         moduleManager.register(new FlightModule());
         moduleManager.register(new TimerModule());
         moduleManager.register(new SpeedModule());
         moduleManager.register(new VelocityModule());
+        moduleManager.register(new AutoWalkModule());
 
-        // Tier 4: Combat
+        // Combat
         moduleManager.register(new AutoTotemModule());
+        moduleManager.register(new AutoDoubleHandModule());
         moduleManager.register(new AutoArmorModule());
+        moduleManager.register(new ElytraSwapModule());
         moduleManager.register(new ReachModule());
         moduleManager.register(new KillAuraModule());
         moduleManager.register(new TriggerBotModule());
         moduleManager.register(new AimAssistModule());
         moduleManager.register(new CriticalsModule());
+        moduleManager.register(new AutoClickerModule());
+        moduleManager.register(new AutoJumpResetModule());
+        moduleManager.register(new NoHitDelayModule());
+        moduleManager.register(new ShieldBreakerModule());
+        moduleManager.register(new MaceSwapModule());
 
-        // Tier 5: World
+        // World
         moduleManager.register(new XrayModule());
         moduleManager.register(new NukerModule());
         moduleManager.register(new ScaffoldModule());
+        moduleManager.register(new AutoMineModule());
     }
 
     public EventBus getEventBus() {
