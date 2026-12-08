@@ -8,7 +8,7 @@ import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
 
 /**
- * Krypton-inspired Misc utility: bind to any key to instantly swap to a hotbar
+ * Misc utility: bind to any key to instantly swap to a hotbar
  * Wind Charge, launch it, and swap back to your previous slot.
  */
 public class KeyWindChargeModule extends Module {

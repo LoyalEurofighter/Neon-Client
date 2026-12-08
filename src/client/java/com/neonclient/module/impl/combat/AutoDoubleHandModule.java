@@ -10,7 +10,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.Items;
 
 /**
- * Krypton-inspired Combat module: switches main hand to a hotbar Totem of Undying
+ * Combat module: switches main hand to a hotbar Totem of Undying
  * when offhand totem pops or health falls below threshold (double-hand totem safety).
  */
 public class AutoDoubleHandModule extends Module {

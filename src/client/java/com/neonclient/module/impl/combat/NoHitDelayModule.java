@@ -8,7 +8,7 @@ import com.neonclient.module.Module;
 import net.minecraft.client.MinecraftClient;
 
 /**
- * Krypton-inspired Combat module: clears Minecraft's missed-swing attack delay.
+ * Combat module: clears Minecraft's missed-swing attack delay.
  */
 public class NoHitDelayModule extends Module {
     public NoHitDelayModule() {

@@ -4,10 +4,10 @@ All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documente
 
 ## [0.7.0] - 2026-12-08
 ### Added & Changed
-- **Krypton-Inspired Obsidian & Crimson UI (`#0A0E14` + `#FF3344`):**
+- **Obsidian & Crimson Dashboard UI (`#0A0E14` + `#FF3344`):**
   - Centered dashboard with left category sidebar (`All Modules` + category counts), live search bar, scrollable 2/3-column module card grid with status dots & keybind pills, and centered Module Settings modal.
   - Built-in `HUD`, `Profiles`, `Friends`, and `Disable All` header controls.
-- **14 New Krypton-Inspired Modules (47 Total):**
+- **14 New Modules (47 Total):**
   - **Combat:** `AutoClicker`, `AutoJumpReset`, `AutoDoubleHand`, `NoHitDelay`, `ShieldBreaker`, `MaceSwap`, `ElytraSwap`
   - **Render:** `TargetHUD` (Liquid Glass target card), `HoleESP`
   - **Movement:** `AutoWalk`
@@ -16,7 +16,7 @@ All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documente
 
 ## [0.6.0] - 2026-12-08
 ### Added & Changed
-- **Meteor-Style ClickGUI:** Centered top navigation tabs (`Modules`, `HUD`, `Profiles`, `Friends`), flat dark-slate category windows with solid accent headers, centered search bar, and a dedicated centered Module Settings modal on right-click (`Active`, `Visible in ArrayList`, `Keybind`, `Reset`, `Back`).
+- **Tabbed ClickGUI & Settings Modal:** Centered top navigation tabs (`Modules`, `HUD`, `Profiles`, `Friends`), dark-slate category windows with accent headers, centered search bar, and a dedicated centered Module Settings modal on right-click (`Active`, `Visible in ArrayList`, `Keybind`, `Reset`, `Back`).
 - **8 New Combat/SMP/Utility Modules (33 Total):** `TriggerBot`, `AimAssist`, `Criticals`, `AutoArmor`, `AutoEat`, `AutoLog`, `NoRender` (`NoFire`, `NoHurtCam`), and `Velocity`.
 
 ## [0.5.0] - 2026-12-07

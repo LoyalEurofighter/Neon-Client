@@ -19,7 +19,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Krypton-inspired Render/BaseFinding module: caches nearby 1x1 obsidian/bedrock
+ * Render/BaseFinding module: caches nearby 1x1 obsidian/bedrock
  * safe holes every 10 ticks and displays the closest holes in a Liquid Glass overlay.
  */
 public class HoleEspModule extends Module {

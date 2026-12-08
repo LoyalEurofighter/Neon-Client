@@ -17,7 +17,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import java.util.Locale;
 
 /**
- * Krypton-inspired Render module: displays a Liquid Glass Target HUD card for
+ * Render module: displays a Liquid Glass Target HUD card for
  * the nearest enemy player/living target showing name, HP bar, and distance.
  */
 public class TargetHudModule extends Module {

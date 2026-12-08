@@ -8,7 +8,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.hit.HitResult;
 
 /**
- * Krypton-inspired World module: holds attack automatically while aiming at a block.
+ * World module: holds attack automatically while aiming at a block.
  */
 public class AutoMineModule extends Module {
     public AutoMineModule() {

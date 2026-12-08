@@ -12,7 +12,7 @@ import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 
 /**
- * Krypton-inspired Combat module: automatically swaps to a hotbar Axe when aiming
+ * Combat module: automatically swaps to a hotbar Axe when aiming
  * at a blocking player, then restores your previous weapon slot.
  */
 public class ShieldBreakerModule extends Module {

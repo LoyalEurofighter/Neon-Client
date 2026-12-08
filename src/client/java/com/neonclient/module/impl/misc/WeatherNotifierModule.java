@@ -8,7 +8,7 @@ import com.neonclient.util.ChatUtils;
 import net.minecraft.client.MinecraftClient;
 
 /**
- * Krypton-inspired Misc utility: notifies you in chat when weather changes to Rain or Thunder.
+ * Misc utility: notifies you in chat when weather changes to Rain or Thunder.
  */
 public class WeatherNotifierModule extends Module {
     private boolean wasRaining = false;

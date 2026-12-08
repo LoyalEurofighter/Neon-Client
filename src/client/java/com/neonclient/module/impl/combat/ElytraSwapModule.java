@@ -12,7 +12,7 @@ import net.minecraft.item.Items;
 import net.minecraft.screen.slot.SlotActionType;
 
 /**
- * Krypton-inspired Combat utility: one-keybind swap between Chestplate and Elytra
+ * Combat utility: one-keybind swap between Chestplate and Elytra
  * from your inventory (strictly screen-guarded).
  */
 public class ElytraSwapModule extends Module {

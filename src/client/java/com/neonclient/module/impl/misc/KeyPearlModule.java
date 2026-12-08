@@ -8,7 +8,7 @@ import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
 
 /**
- * Krypton-inspired Misc utility: bind to any key to instantly swap to a hotbar
+ * Misc utility: bind to any key to instantly swap to a hotbar
  * Ender Pearl, throw it, and swap back to your previous slot.
  */
 public class KeyPearlModule extends Module {

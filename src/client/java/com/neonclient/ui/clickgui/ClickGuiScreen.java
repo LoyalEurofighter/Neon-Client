@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Krypton-inspired obsidian ({@code #0A0E14}) & crimson-accent ClickGUI dashboard:
+ * Obsidian ({@code #0A0E14}) & crimson-accent ClickGUI dashboard:
  * <ul>
  *   <li>Left category sidebar with module counts ({@code All Modules} + each category)</li>
  *   <li>Live search bar and scrollable multi-column module card grid</li>
@@ -43,7 +43,7 @@ public class ClickGuiScreen extends Screen {
         FRIENDS
     }
 
-    // Krypton #0A0E14 obsidian + glowing red palette
+    // Obsidian #0A0E14 + glowing red palette
     private static final int BG_SURFACE = 0xF20A0E14;
     private static final int BG_SIDEBAR = 0xFF0D121A;
     private static final int BG_CARD = 0xFF101722;
@@ -115,7 +115,7 @@ public class ClickGuiScreen extends Screen {
         int[] f = getFrame();
         int fx = f[0], fy = f[1], fw = f[2], fh = f[3];
 
-        // Main Krypton obsidian container
+        // Main obsidian container
         RenderUtils.drawBox(ctx, fx, fy, fw, fh, BG_SURFACE, BORDER_DEFAULT);
         ctx.fill(fx + 1, fy + 1, fx + fw - 1, fy + 3, accent);
 

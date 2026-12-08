@@ -8,7 +8,7 @@ import com.neonclient.setting.BooleanSetting;
 import net.minecraft.client.MinecraftClient;
 
 /**
- * Krypton-inspired Movement module: automatically walks forward (with optional auto-jump on obstacles).
+ * Movement module: automatically walks forward (with optional auto-jump on obstacles).
  */
 public class AutoWalkModule extends Module {
     private final BooleanSetting autoJump = addSetting(

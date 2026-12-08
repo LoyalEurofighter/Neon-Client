@@ -14,7 +14,7 @@ import net.minecraft.util.hit.HitResult;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Krypton-inspired Combat module: clicks at a jittered CPS range while holding attack.
+ * Combat module: clicks at a jittered CPS range while holding attack.
  */
 public class AutoClickerModule extends Module {
     private final NumberSetting minCps = addSetting(

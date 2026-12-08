@@ -7,7 +7,7 @@ import com.neonclient.module.Module;
 import net.minecraft.client.MinecraftClient;
 
 /**
- * Krypton-inspired Combat module: automatically jumps on the exact tick you take
+ * Combat module: automatically jumps on the exact tick you take
  * damage while grounded (vanilla jump-reset knockback reduction).
  */
 public class AutoJumpResetModule extends Module {

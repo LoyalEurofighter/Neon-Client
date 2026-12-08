@@ -10,7 +10,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.Items;
 
 /**
- * Krypton-inspired Combat module: automatically swaps to a hotbar Mace when falling
+ * Combat module: automatically swaps to a hotbar Mace when falling
  * past the minimum height threshold and restores your previous weapon on landing.
  */
 public class MaceSwapModule extends Module {
