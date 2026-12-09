@@ -2,6 +2,14 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.10.0] - 2026-12-09
+### Added
+- **`SeedMiner` (`World` — 49th Module):**
+  - Deterministic Minecraft 1.21.11 seed-based ore predictor (`SeedOreSimulator`) using vanilla `ChunkRandom` + `Xoroshiro128PlusPlusRandom` and exact per-biome `BuiltinRegistries` feature indices.
+  - Predicts and highlights **Ancient Debris (Netherite)**, **Diamonds**, **Emeralds**, **Gold**, **Iron**, **Lapis**, **Redstone**, and **Nether Quartz** around you with 3D wireframe borders, smooth GPU-rotated straight tracers, floating nametags, and automatic `HideMined` filtering.
+  - Includes a bindable **`RescanKey`** keybind setting (plus `RescanNow` toggle) and **`.seed <number|text|rescan|clear>`** command with automatic config profile persistence.
+  - Added `SeedOreSimulatorTest` JUnit 5 test.
+
 ## [0.9.9] - 2026-12-09
 ### Added
 - **Bindable `StorageESP` Refresh Key (`RefreshKey`):** Added a `RefreshKey` keybind setting to `StorageESP` (supports any keyboard key or extra mouse button, bindable directly inside the ClickGUI settings modal) to clear & rescan pinned storage instantly in-game.

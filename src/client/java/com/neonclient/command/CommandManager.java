@@ -81,6 +81,7 @@ public class CommandManager {
                 }
             }
             case "storage" -> handleStorage(args);
+            case "seed" -> handleSeed(args);
             case "say" -> {
                 if (args.length == 0) {
                     ChatUtils.warn("Usage: .say <message>");
@@ -95,6 +96,37 @@ public class CommandManager {
             default -> ChatUtils.error("Unknown command '." + cmd + "'. Run .help for commands.");
         }
         return true;
+    }
+
+    private void handleSeed(String[] args) {
+        com.neonclient.module.impl.world.SeedMinerModule miner =
+                moduleManager.get(com.neonclient.module.impl.world.SeedMinerModule.class);
+        if (miner == null) return;
+        if (args.length == 0) {
+            Long current = miner.getWorldSeed();
+            if (current == null) {
+                ChatUtils.info("No seed set. Usage: .seed <number|text|rescan|clear>");
+            } else {
+                ChatUtils.info("Current SeedMiner seed: " + current + " (run .seed rescan to refresh)");
+            }
+            return;
+        }
+        String first = args[0].trim();
+        if (first.equalsIgnoreCase("rescan") || first.equalsIgnoreCase("refresh")) {
+            miner.rescan(true);
+            return;
+        }
+        if (first.equalsIgnoreCase("clear") || first.equalsIgnoreCase("none")) {
+            miner.setWorldSeed(null);
+            configManager.scheduleSave();
+            ChatUtils.info("Cleared SeedMiner seed.");
+            return;
+        }
+        String rawSeed = String.join(" ", args);
+        long parsed = com.neonclient.util.SeedOreSimulator.parseSeed(rawSeed);
+        miner.setWorldSeed(parsed);
+        configManager.scheduleSave();
+        ChatUtils.success("SeedMiner seed set to " + parsed + (miner.isEnabled() ? " (scanning...)" : " (enable SeedMiner to view)"));
     }
 
     private void handleMacro(String[] args) {
@@ -185,9 +217,10 @@ public class CommandManager {
     }
 
     private void handleHelp() {
-        ChatUtils.info("Commands: .help, .gui, .hud, .storage <refresh|clear>, .macro <add|remove|list|run>, "
-                + ".toggle <module>, .bind <module> <key|none>, .set <module> <setting> <value>, "
-                + ".config <save|load|list|delete> [name], .friend <add|remove|list> [name], .say <msg>, .panic");
+        ChatUtils.info("Commands: .help, .gui, .hud, .seed <value|rescan|clear>, .storage <refresh|clear>, "
+                + ".macro <add|remove|list|run>, .toggle <module>, .bind <module> <key|none>, "
+                + ".set <module> <setting> <value>, .config <save|load|list|delete> [name], "
+                + ".friend <add|remove|list> [name], .say <msg>, .panic");
     }
 
     private void handleToggle(String[] args) {

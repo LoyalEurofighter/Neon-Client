@@ -54,6 +54,7 @@ import com.neonclient.module.impl.world.AutoMineModule;
 import com.neonclient.module.impl.world.ChunkFinderModule;
 import com.neonclient.module.impl.world.NukerModule;
 import com.neonclient.module.impl.world.ScaffoldModule;
+import com.neonclient.module.impl.world.SeedMinerModule;
 import com.neonclient.module.impl.world.XrayModule;
 import com.neonclient.ui.hud.HudRenderer;
 import com.neonclient.util.TpsTracker;
@@ -174,6 +175,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new ScaffoldModule());
         moduleManager.register(new AutoMineModule());
         moduleManager.register(new ChunkFinderModule());
+        moduleManager.register(new SeedMinerModule());
     }
 
     public EventBus getEventBus() {

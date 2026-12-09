@@ -232,6 +232,12 @@ public class ConfigManager {
         root.add("friends", friendsArray);
         root.add("macros", macroManager.toJson());
 
+        com.neonclient.module.impl.world.SeedMinerModule seedMiner =
+                moduleManager.get(com.neonclient.module.impl.world.SeedMinerModule.class);
+        if (seedMiner != null && seedMiner.getWorldSeed() != null) {
+            root.addProperty("seedMinerSeed", seedMiner.getWorldSeed());
+        }
+
         JsonObject modulesObj = new JsonObject();
         for (Module module : moduleManager.getAll()) {
             JsonObject modObj = new JsonObject();
@@ -269,6 +275,15 @@ public class ConfigManager {
 
         if (root.has("macros") && root.get("macros").isJsonArray()) {
             macroManager.fromJson(root.getAsJsonArray("macros"));
+        }
+
+        com.neonclient.module.impl.world.SeedMinerModule seedMiner =
+                moduleManager.get(com.neonclient.module.impl.world.SeedMinerModule.class);
+        if (seedMiner != null && root.has("seedMinerSeed") && root.get("seedMinerSeed").isJsonPrimitive()) {
+            try {
+                seedMiner.setWorldSeed(root.get("seedMinerSeed").getAsLong());
+            } catch (Exception ignored) {
+            }
         }
 
         if (root.has("modules") && root.get("modules").isJsonObject()) {
