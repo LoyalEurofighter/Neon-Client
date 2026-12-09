@@ -2,6 +2,14 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.2] - 2026-12-09
+### Changed
+- **`ChunkFinder` → "Wind SUS Chunk":** Floating label is now titled `Wind SUS Chunk [x, z] <dist>m` and lists *why* the chunk was flagged (e.g. `Storage x25 (Chest 20, Barrel 5)`, `Farm x14 (Hopper 9, Crafter 3, Dropper 2)`, `Redstone x8 (Piston 5, Observer 3)`).
+- **Server-sent data first:** Parts are read from the chunk's block-entity list the server sends (Chest, Trapped Chest, Barrel, Shulker, Ender Chest, Hopper, Dispenser, Dropper, Crafter, Furnace, Smoker, Blast Furnace, Brewing Stand, Jukebox, Beacon, Spawner, Trial Spawner, Sign/Hanging Sign); block-state scan only adds Note Block, Piston, Sticky Piston, Observer, Repeater, Comparator and overgrown amethyst/plants.
+- **Height filter:** New `UndergroundOnly` toggle (default on) + `MaxY` (default 0): only blocks at or below that Y are checked; sections above it are skipped entirely.
+- **Settings:** `Color` (label accent/text color), `ReasonColors`, `Detailed`, `MaxReasonLines`, per-group toggles (`Storage`, `FarmParts`, `Redstone`, `Spawners`, `Signs`) and `MinBlocks`.
+- Scanned-chunk cache is now evicted for far-away chunks so they are rescanned on return.
+
 ## [0.9.1] - 2026-12-09
 ### Changed
 - **Transparent Glass Main Menu:** Added `PressableWidgetMixin` to restyle Title Screen buttons into sleek translucent glass buttons with top specular sheen, crisp translucent borders, and electric-blue (`#4E7CFF`) hover highlights.
