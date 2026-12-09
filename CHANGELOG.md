@@ -2,6 +2,11 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.1] - 2026-12-09
+### Changed
+- **Transparent Glass Main Menu:** Added `PressableWidgetMixin` to restyle Title Screen buttons into sleek translucent glass buttons with top specular sheen, crisp translucent borders, and electric-blue (`#4E7CFF`) hover highlights.
+- **Cleaner Title Screen:** Removed the top-left badge in `TitleScreenMixin`, added a subtle dark gradient veil over the panorama for contrast, and placed a centered translucent `NEON-CLIENT • RIGHT SHIFT FOR MODULES` pill above the footer.
+
 ## [0.9.0] - 2026-12-09
 ### Changed
 - **Floating Multi-Column ClickGUI (`Right Shift`):** Rebuilt `ClickGuiScreen` with side-by-side translucent dark-slate category panels (`COMBAT`, `MOVEMENT`, `PLAYER`, `RENDER`, `WORLD`, `MISC`), dedicated top-right `SEARCH` panel, uppercase module labels, per-row pill toggle switches, electric-blue (`#4E7CFF`) active row highlights, bottom-center `CONFIGS` / `HUD` / `FRIENDS` / `PANIC` bar, and matching dark-slate settings modals.

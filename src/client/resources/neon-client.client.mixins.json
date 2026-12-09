@@ -19,7 +19,8 @@
     "TitleScreenMixin",
     "InGameHudMixin",
     "InGameOverlayRendererMixin",
-    "WorldRendererMixin"
+    "WorldRendererMixin",
+    "PressableWidgetMixin"
   ],
   "injectors": {
     "defaultRequire": 1
