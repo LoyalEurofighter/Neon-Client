@@ -2,6 +2,12 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.8.0] - 2026-12-09
+### Added
+- **`ChunkFinder` (`World`):** Incrementally scans loaded chunks (skipping empty sections to keep FPS smooth) for **Overgrown Amethyst** (budding amethyst + amethyst clusters/buds), **Overgrown Plants** (tall kelp, dripstone clusters, cave vines), and **Base Storage/Workstations**, with optional chat alerts.
+- **3D-Projected Floating Chunk Nametags:** Added `ProjectionUtils` + `WorldRendererMixin` to render Sodium/Iris-safe Liquid Glass floating nametags directly above each marked sus chunk showing chunk coordinates, distance, and color-coded detection reasons.
+- Added `ProjectionUtilsTest` JUnit 5 test.
+
 ## [0.7.0] - 2026-12-08
 ### Added & Changed
 - **Obsidian & Crimson Dashboard UI (`#0A0E14` + `#FF3344`):**

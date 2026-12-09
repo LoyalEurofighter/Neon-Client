@@ -18,7 +18,8 @@
     "CameraMixin",
     "TitleScreenMixin",
     "InGameHudMixin",
-    "InGameOverlayRendererMixin"
+    "InGameOverlayRendererMixin",
+    "WorldRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1
