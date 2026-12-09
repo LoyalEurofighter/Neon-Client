@@ -2,6 +2,11 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.6] - 2026-12-09
+### Changed
+- **Full-Pill Capsule Liquid Glass UI Buttons:** Redesigned `RenderUtils.drawLiquidGlassButton` (`PressableWidgetMixin`) into ultra-clear full-pill (`radius = height / 2`) crystal glass capsules with top specular sheen, subtle bottom bounce light, and luminous white glass rims across all Minecraft menus (leaving the in-game cheat HUD untouched).
+- **Custom Title Screen Backdrop:** Added a custom twilight voxel landscape & aurora backdrop (`assets/neon-client/textures/gui/backdrop.png`) rendered cover-fit on the Title Screen (`TitleScreenMixin`) with no box behind the floating pill buttons.
+
 ## [0.9.5] - 2026-12-09
 ### Added & Changed
 - **`StorageESP` Overhaul:**

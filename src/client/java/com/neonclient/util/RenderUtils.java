@@ -11,6 +11,8 @@ import net.minecraft.util.Identifier;
  */
 public final class RenderUtils {
     public static final Identifier LOGO_TEXTURE = Identifier.of("neon-client", "icon.png");
+    public static final Identifier BACKDROP_TEXTURE = Identifier.of("neon-client", "textures/gui/backdrop.png");
+    private static final float BACKDROP_ASPECT = 16.0f / 9.0f;
 
     // 12 edges of an axis-aligned 3D bounding box (indices into 8 corners)
     private static final int[][] BOX_EDGES = {
@@ -182,7 +184,10 @@ public final class RenderUtils {
     }
 
     /**
-     * Draws a custom rounded Liquid Glass interactive button (used across all Minecraft menus).
+     * Draws a full-pill capsule Liquid Glass button (used for Minecraft UI menus only,
+     * keeping the in-game cheat HUD separate). Uses {@code radius = height / 2} for
+     * smooth semicircular ends, ultra-clear translucent crystal glass body, top specular
+     * highlight, subtle bottom bounce light, and luminous white glass rim.
      */
     public static void drawLiquidGlassButton(
             DrawContext ctx,
@@ -194,39 +199,53 @@ public final class RenderUtils {
             boolean hovered,
             int accentColor
     ) {
-        int radius = Math.min(4, Math.min(width / 3, height / 3));
+        int radius = Math.max(2, Math.min(height / 2, width / 2));
 
-        // Ambient rounded shadow
-        fillRoundedRect(ctx, x + 1, y + 2, width, height, radius, 0x40000000);
+        // Soft capsule drop shadow
+        fillRoundedRect(ctx, x, y + 2, width, height, radius, 0x2A000000);
 
-        // Frosted glass body
-        int topFill = !active ? 0x440A0D14 : (hovered ? 0x941C273D : 0x660F1522);
-        int bottomFill = !active ? 0x5C07090F : (hovered ? 0xB211192A : 0x84090D16);
+        // Ultra-clear translucent crystal glass body so world/backdrop shines through
+        int topFill = !active ? 0x26080A0F : (hovered ? 0x4C1D2432 : 0x2A0E121A);
+        int bottomFill = !active ? 0x3406080C : (hovered ? 0x5E121824 : 0x420A0D14);
         fillRoundedGradient(ctx, x, y, width, height, radius, topFill, bottomFill);
 
-        // Liquid specular highlight sheen
+        // Top-half curved liquid specular reflection sheen
+        int innerR = Math.max(1, radius - 1);
         int sheenH = Math.max(3, height / 2);
-        int sheenTop = !active ? 0x10FFFFFF : (hovered ? 0x44FFFFFF : 0x2AFFFFFF);
-        fillRoundedGradient(ctx, x + 1, y + 1, width - 2, sheenH, Math.max(1, radius - 1), sheenTop, 0x04FFFFFF);
+        int sheenTop = !active ? 0x10FFFFFF : (hovered ? 0x46FFFFFF : 0x30FFFFFF);
+        fillRoundedGradient(ctx, x + 1, y + 1, width - 2, sheenH, innerR, sheenTop, 0x04FFFFFF);
 
-        // Hover refraction glow
-        if (hovered && active) {
-            int glowH = Math.max(2, height - sheenH - 1);
-            int glowColor = (accentColor & 0x00FFFFFF) | 0x44000000;
-            fillRoundedGradient(ctx, x + 1, y + sheenH, width - 2, glowH, Math.max(1, radius - 1), 0x00000000, glowColor);
-        }
+        // Subtle bottom inner bounce light (glass lens refraction feel)
+        int bounceH = Math.max(2, height / 3);
+        int bounceBottom = !active ? 0x06FFFFFF : (hovered ? 0x28FFFFFF : 0x18FFFFFF);
+        fillRoundedGradient(ctx, x + 1, y + height - bounceH - 1, width - 2, bounceH, innerR, 0x00FFFFFF, bounceBottom);
 
-        // Luminous rounded rim
-        int topRim = hovered ? 0xB0BDD6FF : 0x72FFFFFF;
-        int sideRim = hovered ? ((accentColor & 0x00FFFFFF) | 0xB0000000) : 0x3AFFFFFF;
-        int bottomRim = hovered ? accentColor : 0x48000000;
+        // Crisp luminous white capsule glass rim all the way around
+        int topRim = !active ? 0x38FFFFFF : (hovered ? 0xDCFFFFFF : 0x98FFFFFF);
+        int sideRim = !active ? 0x28FFFFFF : (hovered ? 0xB8FFFFFF : 0x74FFFFFF);
+        int bottomRim = !active ? 0x28FFFFFF : (hovered ? 0xA8FFFFFF : 0x6CFFFFFF);
         drawRoundedRim(ctx, x, y, width, height, radius, topRim, sideRim, bottomRim);
+    }
 
-        if (hovered && active) {
-            int barY = y + Math.min(3, height / 4);
-            int barH = Math.max(2, height - Math.min(6, height / 2));
-            ctx.fill(x + 2, barY, x + 4, barY + barH, accentColor);
+    /**
+     * Draws the custom 16:9 Title Screen backdrop cover-fit across the entire screen
+     * without stretching at any window aspect ratio.
+     */
+    public static void drawBackdrop(DrawContext ctx, int screenWidth, int screenHeight) {
+        if (screenWidth <= 0 || screenHeight <= 0) return;
+        float screenAspect = (float) screenWidth / (float) screenHeight;
+        int drawW;
+        int drawH;
+        if (screenAspect > BACKDROP_ASPECT) {
+            drawW = screenWidth;
+            drawH = Math.round(screenWidth / BACKDROP_ASPECT);
+        } else {
+            drawH = screenHeight;
+            drawW = Math.round(screenHeight * BACKDROP_ASPECT);
         }
+        int drawX = (screenWidth - drawW) / 2;
+        int drawY = (screenHeight - drawH) / 2;
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BACKDROP_TEXTURE, drawX, drawY, 0.0f, 0.0f, drawW, drawH, drawW, drawH);
     }
 
     /**

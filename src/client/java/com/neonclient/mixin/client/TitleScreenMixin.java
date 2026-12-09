@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Customizes the Title Screen with the "NEON CLIENT ON TOP!" splash text,
- * a subtle dark gradient veil over the panorama, and a sleek Liquid Glass
- * frame behind the main menu button stack (no extra tooltip clutter).
+ * Customizes the Title Screen with the custom twilight voxel backdrop and
+ * "NEON CLIENT ON TOP!" splash text so full-pill Liquid Glass buttons float
+ * cleanly over the scenery.
  */
 @Mixin(TitleScreen.class)
 public abstract class TitleScreenMixin extends Screen {
@@ -31,18 +31,11 @@ public abstract class TitleScreenMixin extends Screen {
         this.splashText = new SplashTextRenderer(Text.literal("NEON CLIENT ON TOP!"));
     }
 
-    @Inject(method = "renderBackground", at = @At("TAIL"))
-    private void neon$renderMainScreenGlass(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        // Subtle dark gradient veil so Liquid Glass buttons stay crisp over any panorama
-        context.fillGradient(0, 0, this.width, this.height, 0x3C060912, 0x7604060B);
-
-        // Sleek centered Liquid Glass card framing the main menu buttons
-        int panelW = 224;
-        int panelH = 148;
-        int panelX = (this.width - panelW) / 2;
-        int panelY = this.height / 4 + 38;
-        if (panelY + panelH < this.height - 20) {
-            RenderUtils.drawLiquidGlass(context, panelX, panelY, panelW, panelH, 0xFF4E7CFF);
-        }
+    @Inject(method = "renderBackground", at = @At("HEAD"), cancellable = true)
+    private void neon$renderCustomBackdrop(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        RenderUtils.drawBackdrop(context, this.width, this.height);
+        // Very light bottom gradient so copyright text stays readable without darkening the scenery
+        context.fillGradient(0, 0, this.width, this.height, 0x1004060A, 0x3604060A);
+        ci.cancel();
     }
 }
