@@ -2,6 +2,12 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.3] - 2026-12-09
+### Changed
+- **Liquid Glass Buttons Everywhere:** Upgraded `PressableWidgetMixin` so all labeled buttons across Minecraft menus (Title Screen, Pause Menu, Options, World Select, Multiplayer) render in frosted Liquid Glass with specular sheen and electric-blue (`#4E7CFF`) hover glow.
+- **Main Screen Polish:** Set Title Screen splash text to `NEON CLIENT ON TOP!`, removed the `RIGHT SHIFT FOR MODULES` tooltip pill, and added a sleek centered Liquid Glass backdrop framing the main menu buttons.
+- **Window Title:** Updated Minecraft window title to `Minecraft: Neon Client Edition`.
+
 ## [0.9.2] - 2026-12-09
 ### Changed
 - **`ChunkFinder` → "Wind SUS Chunk":** Floating label is now titled `Wind SUS Chunk [x, z] <dist>m` and lists *why* the chunk was flagged (e.g. `Storage x25 (Chest 20, Barrel 5)`, `Farm x14 (Hopper 9, Crafter 3, Dropper 2)`, `Redstone x8 (Piston 5, Observer 3)`).
