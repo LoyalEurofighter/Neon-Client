@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.neonclient.friend.FriendManager;
+import com.neonclient.macro.MacroManager;
 import com.neonclient.module.Module;
 import com.neonclient.module.ModuleManager;
 import com.neonclient.setting.Setting;
@@ -49,6 +50,7 @@ public class ConfigManager {
     private final Path profilesDir;
     private final ModuleManager moduleManager;
     private final FriendManager friendManager;
+    private final MacroManager macroManager;
 
     private String activeProfile = DEFAULT_PROFILE;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -59,10 +61,15 @@ public class ConfigManager {
     private ScheduledFuture<?> pendingSave;
 
     public ConfigManager(Path configDir, ModuleManager moduleManager, FriendManager friendManager) {
+        this(configDir, moduleManager, friendManager, new MacroManager());
+    }
+
+    public ConfigManager(Path configDir, ModuleManager moduleManager, FriendManager friendManager, MacroManager macroManager) {
         this.configDir = Objects.requireNonNull(configDir, "configDir");
         this.profilesDir = configDir.resolve("profiles");
         this.moduleManager = Objects.requireNonNull(moduleManager, "moduleManager");
         this.friendManager = Objects.requireNonNull(friendManager, "friendManager");
+        this.macroManager = Objects.requireNonNull(macroManager, "macroManager");
     }
 
     public String getActiveProfile() {
@@ -223,6 +230,7 @@ public class ConfigManager {
             friendsArray.add(friend);
         }
         root.add("friends", friendsArray);
+        root.add("macros", macroManager.toJson());
 
         JsonObject modulesObj = new JsonObject();
         for (Module module : moduleManager.getAll()) {
@@ -257,6 +265,10 @@ public class ConfigManager {
                 }
             }
             friendManager.setFriends(loadedFriends);
+        }
+
+        if (root.has("macros") && root.get("macros").isJsonArray()) {
+            macroManager.fromJson(root.getAsJsonArray("macros"));
         }
 
         if (root.has("modules") && root.get("modules").isJsonObject()) {

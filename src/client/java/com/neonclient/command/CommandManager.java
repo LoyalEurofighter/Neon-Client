@@ -2,11 +2,13 @@ package com.neonclient.command;
 
 import com.neonclient.config.ConfigManager;
 import com.neonclient.friend.FriendManager;
+import com.neonclient.macro.MacroManager;
 import com.neonclient.module.Module;
 import com.neonclient.module.ModuleManager;
 import com.neonclient.setting.KeybindSetting;
 import com.neonclient.setting.Setting;
 import com.neonclient.util.ChatUtils;
+import com.neonclient.util.KeyNameUtils;
 import net.minecraft.client.MinecraftClient;
 import org.lwjgl.glfw.GLFW;
 
@@ -18,7 +20,7 @@ import java.util.Set;
 
 /**
  * Prefix-based client command processor ({@code .help}, {@code .toggle}, {@code .bind},
- * {@code .set}, {@code .config}, {@code .friend}, {@code .say}, {@code .panic}).
+ * {@code .set}, {@code .config}, {@code .friend}, {@code .macro}, {@code .storage}, {@code .say}, {@code .panic}).
  */
 public class CommandManager {
     public static final String PREFIX = ".";
@@ -26,11 +28,17 @@ public class CommandManager {
     private final ModuleManager moduleManager;
     private final ConfigManager configManager;
     private final FriendManager friendManager;
+    private final MacroManager macroManager;
 
     public CommandManager(ModuleManager moduleManager, ConfigManager configManager, FriendManager friendManager) {
+        this(moduleManager, configManager, friendManager, new MacroManager());
+    }
+
+    public CommandManager(ModuleManager moduleManager, ConfigManager configManager, FriendManager friendManager, MacroManager macroManager) {
         this.moduleManager = Objects.requireNonNull(moduleManager, "moduleManager");
         this.configManager = Objects.requireNonNull(configManager, "configManager");
         this.friendManager = Objects.requireNonNull(friendManager, "friendManager");
+        this.macroManager = Objects.requireNonNull(macroManager, "macroManager");
     }
 
     /**
@@ -58,6 +66,7 @@ public class CommandManager {
             case "set" -> handleSet(args);
             case "config", "profile" -> handleConfig(args);
             case "friend" -> handleFriend(args);
+            case "macro" -> handleMacro(args);
             case "panic" -> handlePanic();
             case "hud" -> {
                 MinecraftClient mc = MinecraftClient.getInstance();
@@ -88,6 +97,81 @@ public class CommandManager {
         return true;
     }
 
+    private void handleMacro(String[] args) {
+        if (args.length < 1) {
+            ChatUtils.warn("Usage: .macro <add|remove|list|run> ...");
+            return;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "add" -> {
+                if (args.length < 4) {
+                    ChatUtils.warn("Usage: .macro add <name> <key|none> <command...>");
+                    return;
+                }
+                String name = args[1];
+                String keyToken = args[2].trim().toUpperCase(Locale.ROOT);
+                KeybindSetting.Keybind bind;
+                if (keyToken.equals("NONE") || keyToken.equals("UNBOUND")) {
+                    bind = KeybindSetting.Keybind.NONE;
+                } else {
+                    int keyCode = resolveKeyCode(keyToken);
+                    if (keyCode == GLFW.GLFW_KEY_UNKNOWN) {
+                        ChatUtils.error("Unknown key: " + args[2]);
+                        return;
+                    }
+                    bind = KeybindSetting.Keybind.key(keyCode);
+                }
+                String command = String.join(" ", Arrays.copyOfRange(args, 3, args.length));
+                if (macroManager.add(name, bind, command)) {
+                    configManager.scheduleSave();
+                    ChatUtils.success("Macro '" + name + "' [" + KeyNameUtils.formatBind(bind) + "] -> " + command);
+                } else {
+                    ChatUtils.error("Could not add macro.");
+                }
+            }
+            case "remove", "del" -> {
+                if (args.length < 2) {
+                    ChatUtils.warn("Usage: .macro remove <name>");
+                    return;
+                }
+                if (macroManager.remove(args[1])) {
+                    configManager.scheduleSave();
+                    ChatUtils.success("Removed macro: " + args[1]);
+                } else {
+                    ChatUtils.warn("Macro not found: " + args[1]);
+                }
+            }
+            case "run" -> {
+                if (args.length < 2) {
+                    ChatUtils.warn("Usage: .macro run <name>");
+                    return;
+                }
+                MacroManager.Macro m = macroManager.getByName(args[1]);
+                if (m == null) {
+                    ChatUtils.error("Macro not found: " + args[1]);
+                    return;
+                }
+                macroManager.execute(m);
+            }
+            case "list" -> {
+                List<MacroManager.Macro> all = macroManager.getMacros();
+                if (all.isEmpty()) {
+                    ChatUtils.info("No macros configured. Use .macro add <name> <key> <command> or the MACROS button in ClickGUI.");
+                } else {
+                    StringBuilder sb = new StringBuilder("Macros (" + all.size() + "): ");
+                    for (int i = 0; i < all.size(); i++) {
+                        MacroManager.Macro m = all.get(i);
+                        if (i > 0) sb.append(", ");
+                        sb.append(m.name()).append(" [").append(KeyNameUtils.formatBind(m.keybind())).append("] -> ").append(m.command());
+                    }
+                    ChatUtils.info(sb.toString());
+                }
+            }
+            default -> ChatUtils.warn("Usage: .macro <add|remove|list|run> ...");
+        }
+    }
+
     private void handleStorage(String[] args) {
         com.neonclient.module.impl.render.StorageEspModule esp =
                 moduleManager.get(com.neonclient.module.impl.render.StorageEspModule.class);
@@ -101,9 +185,9 @@ public class CommandManager {
     }
 
     private void handleHelp() {
-        ChatUtils.info("Commands: .help, .gui, .hud, .storage <refresh|clear>, .toggle <module>, .bind <module> <key|none>, "
-                + ".set <module> <setting> <value>, .config <save|load|list|delete> [name], "
-                + ".friend <add|remove|list> [name], .say <msg>, .panic");
+        ChatUtils.info("Commands: .help, .gui, .hud, .storage <refresh|clear>, .macro <add|remove|list|run>, "
+                + ".toggle <module>, .bind <module> <key|none>, .set <module> <setting> <value>, "
+                + ".config <save|load|list|delete> [name], .friend <add|remove|list> [name], .say <msg>, .panic");
     }
 
     private void handleToggle(String[] args) {

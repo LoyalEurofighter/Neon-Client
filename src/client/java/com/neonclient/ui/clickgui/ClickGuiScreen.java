@@ -1,6 +1,7 @@
 package com.neonclient.ui.clickgui;
 
 import com.neonclient.NeonClient;
+import com.neonclient.macro.MacroManager;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
 import com.neonclient.module.impl.misc.ClickGuiModule;
@@ -31,7 +32,7 @@ import java.util.Map;
 /**
  * Floating multi-column ClickGUI with translucent dark-slate category panels,
  * uppercase module labels, per-row pill toggle switches, a top-right {@code SEARCH}
- * panel, bottom-center {@code CONFIGS} / {@code HUD} / {@code FRIENDS} controls,
+ * panel, bottom-center {@code CONFIGS} / {@code HUD} / {@code FRIENDS} / {@code MACROS} controls,
  * and a centered Module Settings modal on right-click.
  */
 public class ClickGuiScreen extends Screen {
@@ -39,7 +40,8 @@ public class ClickGuiScreen extends Screen {
         NONE,
         MODULE_SETTINGS,
         CONFIGS,
-        FRIENDS
+        FRIENDS,
+        MACROS
     }
 
     // Translucent dark-slate + electric-blue palette matching the target layout
@@ -90,6 +92,10 @@ public class ClickGuiScreen extends Screen {
     private int sliderX;
     private int sliderWidth;
     private Module listeningBindModule;
+    private KeybindSetting listeningBindSetting;
+    private boolean listeningNewMacroBind = false;
+    private KeybindSetting.Keybind pendingMacroBind = KeybindSetting.Keybind.NONE;
+    private String rebindingMacroName = null;
 
     public ClickGuiScreen() {
         this(null);
@@ -162,13 +168,15 @@ public class ClickGuiScreen extends Screen {
         // Bottom-center CONFIGS (+ HUD / FRIENDS) bar
         renderBottomBar(ctx, mouseX, mouseY);
 
-        // Active modal overlay (Module Settings, Configs, or Friends)
+        // Active modal overlay (Module Settings, Configs, Friends, or Macros)
         if (activeModal == ModalType.MODULE_SETTINGS && editingModule != null) {
             renderModuleSettingsModal(ctx, editingModule, mouseX, mouseY);
         } else if (activeModal == ModalType.CONFIGS) {
             renderConfigsModal(ctx, neon, mouseX, mouseY);
         } else if (activeModal == ModalType.FRIENDS) {
             renderFriendsModal(ctx, neon, mouseX, mouseY);
+        } else if (activeModal == ModalType.MACROS) {
+            renderMacrosModal(ctx, neon, mouseX, mouseY);
         }
     }
 
@@ -255,7 +263,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void renderBottomBar(DrawContext ctx, int mouseX, int mouseY) {
-        String[] labels = {"CONFIGS", "HUD", "FRIENDS", "PANIC"};
+        String[] labels = {"CONFIGS", "HUD", "FRIENDS", "MACROS", "PANIC"};
         int btnW = 54;
         int btnH = 15;
         int gap = 5;
@@ -372,6 +380,13 @@ public class ClickGuiScreen extends Screen {
         } else if (setting instanceof ColorSetting colorSetting) {
             ctx.drawTextWithShadow(this.textRenderer, name, x + 4, y + 4, TEXT_PRIMARY);
             RenderUtils.drawBox(ctx, x + w - 18, y + 4, 14, 9, colorSetting.get(), BORDER_PANEL);
+        } else if (setting instanceof KeybindSetting keybindSetting) {
+            ctx.drawTextWithShadow(this.textRenderer, name, x + 4, y + 4, TEXT_PRIMARY);
+            boolean listening = listeningBindSetting == keybindSetting;
+            String val = listening ? "PRESS KEY..." : KeyNameUtils.formatBind(keybindSetting.get());
+            int vw = this.textRenderer.getWidth(val);
+            ctx.drawTextWithShadow(this.textRenderer, val, x + w - vw - 4, y + 4,
+                    listening ? 0xFFFF5566 : ACCENT_TEXT_ON);
         } else if (setting instanceof BlockListSetting listSetting) {
             ctx.drawTextWithShadow(this.textRenderer, name + " (" + listSetting.get().size() + ")", x + 4, y + 4, TEXT_MUTED);
         }
@@ -439,6 +454,78 @@ public class ClickGuiScreen extends Screen {
         }
     }
 
+    private void renderMacrosModal(DrawContext ctx, NeonClient neon, int mouseX, int mouseY) {
+        ctx.fill(0, 0, this.width, this.height, 0x80020408);
+        int w = 310, h = 220;
+        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        List<MacroManager.Macro> macros = neon.getMacroManager().getMacros();
+
+        RenderUtils.drawBox(ctx, x, y, w, h, BG_MODAL, ACCENT_BLUE);
+        ctx.fill(x + 1, y + 1, x + w - 1, y + 18, BG_HEADER);
+        ctx.drawTextWithShadow(this.textRenderer, "MACROS (" + macros.size() + ")", x + 8, y + 5, ACCENT_TEXT_ON);
+        ctx.drawTextWithShadow(this.textRenderer, "X", x + w - 12, y + 5, TEXT_MUTED);
+
+        int inY = y + 24;
+        int inputW = w - 126;
+        RenderUtils.drawBox(ctx, x + 8, inY, inputW, 16, BG_INPUT, modalInputFocused ? ACCENT_BLUE : BORDER_PANEL);
+        String txt = modalInput.isEmpty()
+                ? (modalInputFocused ? "_" : ".storage refresh or /home")
+                : modalInput + (modalInputFocused ? "_" : "");
+        ctx.drawTextWithShadow(this.textRenderer, truncate(txt, inputW - 8), x + 12, inY + 4,
+                modalInput.isEmpty() && !modalInputFocused ? TEXT_MUTED : TEXT_PRIMARY);
+
+        // Keybind selector button for new macro
+        int bindX = x + 8 + inputW + 4;
+        int bindW = 66;
+        boolean bHover = RenderUtils.isHovered(mouseX, mouseY, bindX, inY, bindW, 16);
+        RenderUtils.drawBox(ctx, bindX, inY, bindW, 16,
+                listeningNewMacroBind ? 0x66FF3344 : (bHover ? BG_ROW_HOVER : BG_INPUT),
+                listeningNewMacroBind ? 0xFFFF5566 : BORDER_PANEL);
+        String bindLabel = listeningNewMacroBind ? "KEY..." : KeyNameUtils.formatBind(pendingMacroBind);
+        int bw = this.textRenderer.getWidth(bindLabel);
+        ctx.drawTextWithShadow(this.textRenderer, bindLabel, bindX + (bindW - bw) / 2, inY + 4,
+                listeningNewMacroBind ? 0xFFFF5566 : ACCENT_TEXT_ON);
+
+        // ADD button
+        int addX = x + w - 44;
+        boolean aHover = RenderUtils.isHovered(mouseX, mouseY, addX, inY, 36, 16);
+        RenderUtils.drawBox(ctx, addX, inY, 36, 16, aHover ? ACCENT_BLUE : BG_HEADER, ACCENT_BLUE);
+        ctx.drawTextWithShadow(this.textRenderer, "ADD", addX + 9, inY + 4, TEXT_PRIMARY);
+
+        int curY = inY + 22;
+        if (macros.isEmpty()) {
+            ctx.drawTextWithShadow(this.textRenderer, "Type a command (.cmd, /cmd, chat), bind a key, click ADD",
+                    x + 10, curY + 4, TEXT_MUTED);
+        } else {
+            for (MacroManager.Macro macro : macros) {
+                if (curY + 18 > y + h - 8) break;
+                boolean hover = RenderUtils.isHovered(mouseX, mouseY, x + 8, curY, w - 16, 16);
+                ctx.fill(x + 8, curY, x + w - 8, curY + 16, hover ? BG_ROW_HOVER : BG_INPUT);
+
+                // Keybind badge (click to rebind)
+                int keyPillW = 48;
+                boolean rebinding = macro.name().equals(rebindingMacroName);
+                RenderUtils.drawBox(ctx, x + 10, curY + 2, keyPillW, 12,
+                        rebinding ? 0x66FF3344 : BG_HEADER, rebinding ? 0xFFFF5566 : BORDER_PANEL);
+                String kLabel = rebinding ? "KEY..." : KeyNameUtils.formatBind(macro.keybind());
+                int kw = this.textRenderer.getWidth(kLabel);
+                ctx.drawTextWithShadow(this.textRenderer, truncate(kLabel, keyPillW - 4),
+                        x + 10 + Math.max(2, (keyPillW - kw) / 2), curY + 4,
+                        rebinding ? 0xFFFF5566 : ACCENT_TEXT_ON);
+
+                // Macro command text
+                String cmdDisplay = truncate(macro.command(), w - 134);
+                ctx.drawTextWithShadow(this.textRenderer, cmdDisplay, x + 64, curY + 4, TEXT_PRIMARY);
+
+                // RUN & X buttons
+                ctx.drawTextWithShadow(this.textRenderer, "RUN", x + w - 48, curY + 4, 0xFF22C55E);
+                ctx.drawTextWithShadow(this.textRenderer, "X", x + w - 18, curY + 4, 0xFFFF5566);
+
+                curY += 18;
+            }
+        }
+    }
+
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
         double mx = click.x();
@@ -451,6 +538,31 @@ public class ClickGuiScreen extends Screen {
                 saveSoon();
             }
             listeningBindModule = null;
+            return true;
+        }
+        if (listeningBindSetting != null) {
+            if (button > 1) {
+                listeningBindSetting.set(KeybindSetting.Keybind.mouse(button, listeningBindSetting.get().mode()));
+                saveSoon();
+            }
+            listeningBindSetting = null;
+            return true;
+        }
+        if (listeningNewMacroBind) {
+            if (button > 1) {
+                pendingMacroBind = KeybindSetting.Keybind.mouse(button, KeybindSetting.BindMode.TOGGLE);
+            }
+            listeningNewMacroBind = false;
+            return true;
+        }
+        if (rebindingMacroName != null) {
+            NeonClient neon = NeonClient.getInstance();
+            if (neon != null && button > 1) {
+                neon.getMacroManager().updateKeybind(rebindingMacroName,
+                        KeybindSetting.Keybind.mouse(button, KeybindSetting.BindMode.TOGGLE));
+                saveSoon();
+            }
+            rebindingMacroName = null;
             return true;
         }
 
@@ -466,14 +578,18 @@ public class ClickGuiScreen extends Screen {
         if (activeModal == ModalType.FRIENDS) {
             return handleFriendsModalClick(neon, mx, my, button);
         }
+        if (activeModal == ModalType.MACROS) {
+            return handleMacrosModalClick(neon, mx, my, button);
+        }
 
-        // Bottom-center buttons: CONFIGS, HUD, FRIENDS, PANIC
+        // Bottom-center buttons: CONFIGS, HUD, FRIENDS, MACROS, PANIC
+        int btnCount = 5;
         int btnW = 54, btnH = 15, gap = 5;
-        int totalW = 4 * btnW + 3 * gap;
+        int totalW = btnCount * btnW + (btnCount - 1) * gap;
         int startX = (this.width - totalW) / 2;
         int by = this.height - 20;
         if (button == 0 && RenderUtils.isHovered(mx, my, startX, by, totalW, btnH)) {
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < btnCount; i++) {
                 int bx = startX + i * (btnW + gap);
                 if (RenderUtils.isHovered(mx, my, bx, by, btnW, btnH)) {
                     if (i == 0) {
@@ -486,6 +602,13 @@ public class ClickGuiScreen extends Screen {
                         activeModal = ModalType.FRIENDS;
                         modalInput = "";
                         modalInputFocused = false;
+                    } else if (i == 3) {
+                        activeModal = ModalType.MACROS;
+                        modalInput = "";
+                        modalInputFocused = true;
+                        pendingMacroBind = KeybindSetting.Keybind.NONE;
+                        listeningNewMacroBind = false;
+                        rebindingMacroName = null;
                     } else {
                         neon.getModuleManager().disableAll();
                         saveSoon();
@@ -690,7 +813,84 @@ public class ClickGuiScreen extends Screen {
         return true;
     }
 
+    private boolean handleMacrosModalClick(NeonClient neon, double mx, double my, int button) {
+        int w = 310, h = 220;
+        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        if (!RenderUtils.isHovered(mx, my, x, y, w, h)
+                || (button == 0 && RenderUtils.isHovered(mx, my, x + w - 18, y, 18, 18))) {
+            activeModal = ModalType.NONE;
+            listeningNewMacroBind = false;
+            rebindingMacroName = null;
+            return true;
+        }
+        if (button != 0) return true;
+
+        int inY = y + 24;
+        int inputW = w - 126;
+        if (RenderUtils.isHovered(mx, my, x + 8, inY, inputW, 16)) {
+            modalInputFocused = true;
+            return true;
+        }
+        modalInputFocused = false;
+
+        int bindX = x + 8 + inputW + 4;
+        int bindW = 66;
+        if (RenderUtils.isHovered(mx, my, bindX, inY, bindW, 16)) {
+            listeningNewMacroBind = true;
+            rebindingMacroName = null;
+            return true;
+        }
+
+        int addX = x + w - 44;
+        if (RenderUtils.isHovered(mx, my, addX, inY, 36, 16) && !modalInput.isBlank()) {
+            String cmd = modalInput.trim();
+            String autoName = "macro" + (neon.getMacroManager().getMacros().size() + 1);
+            int idx = 1;
+            while (neon.getMacroManager().getByName(autoName) != null) {
+                autoName = "macro" + (++idx);
+            }
+            neon.getMacroManager().add(autoName, pendingMacroBind, cmd);
+            modalInput = "";
+            pendingMacroBind = KeybindSetting.Keybind.NONE;
+            saveSoon();
+            return true;
+        }
+
+        int curY = inY + 22;
+        for (MacroManager.Macro macro : new ArrayList<>(neon.getMacroManager().getMacros())) {
+            if (curY + 18 > y + h - 8) break;
+            // Keybind pill -> click to rebind
+            if (RenderUtils.isHovered(mx, my, x + 10, curY + 2, 48, 12)) {
+                rebindingMacroName = macro.name();
+                listeningNewMacroBind = false;
+                return true;
+            }
+            // RUN button
+            if (RenderUtils.isHovered(mx, my, x + w - 52, curY, 26, 16)) {
+                neon.getMacroManager().execute(macro);
+                return true;
+            }
+            // X delete button
+            if (RenderUtils.isHovered(mx, my, x + w - 24, curY, 18, 16)) {
+                neon.getMacroManager().remove(macro.name());
+                saveSoon();
+                return true;
+            }
+            curY += 18;
+        }
+        return true;
+    }
+
     private void handleSettingClick(Setting<?> setting, int barX, int barW, double mouseX, int button) {
+        if (setting instanceof KeybindSetting keybindSetting) {
+            if (button == 0) {
+                listeningBindSetting = keybindSetting;
+            } else if (button == 1) {
+                keybindSetting.set(KeybindSetting.Keybind.NONE);
+                saveSoon();
+            }
+            return;
+        }
         if (button != 0) return;
         if (setting instanceof BooleanSetting boolSetting) {
             boolSetting.toggle();
@@ -787,6 +987,38 @@ public class ClickGuiScreen extends Screen {
             saveSoon();
             return true;
         }
+        if (listeningBindSetting != null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
+                listeningBindSetting.set(KeybindSetting.Keybind.NONE);
+            } else if (key != GLFW.GLFW_KEY_UNKNOWN) {
+                listeningBindSetting.set(KeybindSetting.Keybind.key(key, listeningBindSetting.get().mode()));
+            }
+            listeningBindSetting = null;
+            saveSoon();
+            return true;
+        }
+        if (listeningNewMacroBind) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
+                pendingMacroBind = KeybindSetting.Keybind.NONE;
+            } else if (key != GLFW.GLFW_KEY_UNKNOWN) {
+                pendingMacroBind = KeybindSetting.Keybind.key(key);
+            }
+            listeningNewMacroBind = false;
+            return true;
+        }
+        if (rebindingMacroName != null) {
+            NeonClient neon = NeonClient.getInstance();
+            if (neon != null) {
+                if (key == GLFW.GLFW_KEY_ESCAPE) {
+                    neon.getMacroManager().updateKeybind(rebindingMacroName, KeybindSetting.Keybind.NONE);
+                } else if (key != GLFW.GLFW_KEY_UNKNOWN) {
+                    neon.getMacroManager().updateKeybind(rebindingMacroName, KeybindSetting.Keybind.key(key));
+                }
+                saveSoon();
+            }
+            rebindingMacroName = null;
+            return true;
+        }
 
         NeonClient neon = NeonClient.getInstance();
         if (neon != null && (System.nanoTime() - openedAtNanos) >= 150_000_000L) {
@@ -815,7 +1047,8 @@ public class ClickGuiScreen extends Screen {
         }
 
         if (key == GLFW.GLFW_KEY_BACKSPACE) {
-            if ((activeModal == ModalType.CONFIGS || activeModal == ModalType.FRIENDS) && !modalInput.isEmpty()) {
+            if ((activeModal == ModalType.CONFIGS || activeModal == ModalType.FRIENDS || activeModal == ModalType.MACROS)
+                    && !modalInput.isEmpty()) {
                 modalInput = modalInput.substring(0, modalInput.length() - 1);
                 return true;
             }
@@ -829,9 +1062,11 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean charTyped(CharInput input) {
-        if (listeningBindModule != null) return true;
+        if (listeningBindModule != null || listeningBindSetting != null || listeningNewMacroBind || rebindingMacroName != null) {
+            return true;
+        }
         if (input.isValidChar()) {
-            if (activeModal == ModalType.CONFIGS || activeModal == ModalType.FRIENDS) {
+            if (activeModal == ModalType.CONFIGS || activeModal == ModalType.FRIENDS || activeModal == ModalType.MACROS) {
                 modalInputFocused = true;
                 modalInput += input.asString();
                 return true;

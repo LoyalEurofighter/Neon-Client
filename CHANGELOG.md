@@ -2,6 +2,15 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.9] - 2026-12-09
+### Added
+- **Bindable `StorageESP` Refresh Key (`RefreshKey`):** Added a `RefreshKey` keybind setting to `StorageESP` (supports any keyboard key or extra mouse button, bindable directly inside the ClickGUI settings modal) to clear & rescan pinned storage instantly in-game.
+- **Macros System (`MacroManager` + ClickGUI `MACROS` Modal + `.macro` Command):**
+  - Bind any key or mouse button to run client commands (`.storage refresh`, `.toggle Speed`), server commands (`/home`, `/spawn`), chat messages, or `;`-chained actions.
+  - Manage macros visually via the new **`MACROS`** button in the ClickGUI bottom bar (add, bind/rebind keys, test with `RUN`, or delete) or via `.macro <add|remove|list|run>`.
+  - Macros are automatically saved and loaded with your config profiles (`ConfigManager`).
+- **Interactive `KeybindSetting` Rows in ClickGUI:** Module Settings modals now render and capture keyboard/mouse binds for any `KeybindSetting` (left-click to bind, right-click or `ESC` to unbind).
+
 ## [0.9.8] - 2026-12-09
 ### Added
 - **`StorageESP` Floating Nametags:** Added lightweight 3D-projected floating nametags above tracked storage blocks and spawners (`Nametags`, enabled by default) showing the exact container/spawner mob type and distance (e.g. `Zombie Spawner 42m`, `Blaze Spawner 63m`, `Chest 14m`) so you can immediately identify spawners right at the end of tracers.

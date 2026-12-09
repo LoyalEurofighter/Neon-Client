@@ -5,6 +5,7 @@ import com.neonclient.config.ConfigManager;
 import com.neonclient.event.EventBus;
 import com.neonclient.friend.FriendManager;
 import com.neonclient.input.KeybindManager;
+import com.neonclient.macro.MacroManager;
 import com.neonclient.module.ModuleManager;
 import com.neonclient.module.impl.combat.AimAssistModule;
 import com.neonclient.module.impl.combat.AutoArmorModule;
@@ -75,6 +76,7 @@ public class NeonClient implements ClientModInitializer {
 
     private EventBus eventBus;
     private FriendManager friendManager;
+    private MacroManager macroManager;
     private ModuleManager moduleManager;
     private ConfigManager configManager;
     private KeybindManager keybindManager;
@@ -93,6 +95,7 @@ public class NeonClient implements ClientModInitializer {
 
         this.eventBus = new EventBus();
         this.friendManager = new FriendManager();
+        this.macroManager = new MacroManager();
         this.moduleManager = new ModuleManager(eventBus);
         this.tpsTracker = new TpsTracker(eventBus);
         this.hudRenderer = new HudRenderer(eventBus);
@@ -100,12 +103,12 @@ public class NeonClient implements ClientModInitializer {
         registerModules();
 
         Path configDir = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
-        this.configManager = new ConfigManager(configDir, moduleManager, friendManager);
+        this.configManager = new ConfigManager(configDir, moduleManager, friendManager, macroManager);
         this.configManager.load();
         this.configManager.registerShutdownHook();
 
         this.keybindManager = new KeybindManager(eventBus, moduleManager);
-        this.commandManager = new CommandManager(moduleManager, configManager, friendManager);
+        this.commandManager = new CommandManager(moduleManager, configManager, friendManager, macroManager);
 
         LOGGER.info("{} initialized with {} modules.", NAME, moduleManager.getAll().size());
     }
@@ -179,6 +182,10 @@ public class NeonClient implements ClientModInitializer {
 
     public FriendManager getFriendManager() {
         return friendManager;
+    }
+
+    public MacroManager getMacroManager() {
+        return macroManager;
     }
 
     public ModuleManager getModuleManager() {

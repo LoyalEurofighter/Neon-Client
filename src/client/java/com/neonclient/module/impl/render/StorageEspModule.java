@@ -2,12 +2,15 @@ package com.neonclient.module.impl.render;
 
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.InGameTickEvent;
+import com.neonclient.event.events.KeyEvent;
+import com.neonclient.event.events.MouseButtonEvent;
 import com.neonclient.event.events.PacketEvent;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
 import com.neonclient.module.impl.world.ChunkFinderModule;
 import com.neonclient.setting.BooleanSetting;
+import com.neonclient.setting.KeybindSetting;
 import com.neonclient.setting.NumberSetting;
 import com.neonclient.util.ChatUtils;
 import com.neonclient.util.ProjectionUtils;
@@ -24,6 +27,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,8 +41,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>Tracks storage directly from server-sent {@link ChunkDataS2CPacket} & {@link BlockEntityUpdateS2CPacket} NBT data</li>
  *   <li>Falls back to loaded chunk block entities for already-loaded chunks</li>
  *   <li><b>Persistent:</b> once discovered, storage entries stay pinned until manually refreshed
- *       (toggle {@code RefreshNow} in settings or run {@code .storage refresh})</li>
- *   <li>Renders crisp, non-pixelated GPU-rotated straight tracers and 3D wireframe block borders</li>
+ *       (press {@code RefreshKey}, toggle {@code RefreshNow}, or run {@code .storage refresh})</li>
+ *   <li>Renders crisp, non-pixelated GPU-rotated straight tracers, 3D wireframe block borders, and floating nametags</li>
  * </ul>
  */
 public class StorageEspModule extends Module {
@@ -63,6 +67,9 @@ public class StorageEspModule extends Module {
     private final BooleanSetting chunkFallback = addSetting(
             new BooleanSetting("ChunkFallback", "Fallback to loaded chunk block entities for already-loaded chunks", true)
     );
+    private final KeybindSetting refreshKey = addSetting(
+            new KeybindSetting("RefreshKey", "Keybind to manually clear and rescan StorageESP")
+    );
     private final BooleanSetting refreshNow = addSetting(
             new BooleanSetting("RefreshNow", "Click to manually clear and rescan storage cache", false)
     );
@@ -84,7 +91,7 @@ public class StorageEspModule extends Module {
     private int tickCounter = 0;
 
     public StorageEspModule() {
-        super("StorageESP", "Persistent server-NBT storage ESP with straight tracers & 3D borders", Category.RENDER);
+        super("StorageESP", "Persistent server-NBT storage ESP with straight tracers, nametags & 3D borders", Category.RENDER);
         refreshNow.onChanged(val -> {
             if (Boolean.TRUE.equals(val)) {
                 manualRefresh();
@@ -108,6 +115,33 @@ public class StorageEspModule extends Module {
         persistentEntries.clear();
         renderList.clear();
         ChatUtils.info("StorageESP cache cleared.");
+    }
+
+    @EventHandler
+    private void onKey(KeyEvent event) {
+        if (event.getAction() != GLFW.GLFW_PRESS || event.getKey() == GLFW.GLFW_KEY_UNKNOWN) {
+            return;
+        }
+        checkRefreshBind(KeybindSetting.InputType.KEYBOARD, event.getKey());
+    }
+
+    @EventHandler
+    private void onMouseButton(MouseButtonEvent event) {
+        if (event.getAction() != GLFW.GLFW_PRESS) {
+            return;
+        }
+        checkRefreshBind(KeybindSetting.InputType.MOUSE, event.getButton());
+    }
+
+    private void checkRefreshBind(KeybindSetting.InputType inputType, int code) {
+        MinecraftClient mc = getMc();
+        if (mc == null || mc.player == null || mc.world == null || mc.currentScreen != null) {
+            return;
+        }
+        KeybindSetting.Keybind bind = refreshKey.get();
+        if (bind.isBound() && bind.inputType() == inputType && bind.code() == code) {
+            manualRefresh();
+        }
     }
 
     @EventHandler

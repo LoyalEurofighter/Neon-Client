@@ -1,9 +1,11 @@
 package com.neonclient.input;
 
+import com.neonclient.NeonClient;
 import com.neonclient.event.EventBus;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.KeyEvent;
 import com.neonclient.event.events.MouseButtonEvent;
+import com.neonclient.macro.MacroManager;
 import com.neonclient.module.Module;
 import com.neonclient.module.ModuleManager;
 import com.neonclient.module.impl.misc.ClickGuiModule;
@@ -16,9 +18,9 @@ import org.lwjgl.glfw.GLFW;
 import java.util.Objects;
 
 /**
- * Handles keyboard and mouse module binds with Toggle/Hold support and a strict
- * menu guard ({@code mc.currentScreen != null}) so typing in chat/menus never
- * toggles modules accidentally. {@code Right Shift} (or the configured ClickGUI bind)
+ * Handles keyboard and mouse module binds with Toggle/Hold support, user macros,
+ * and a strict menu guard ({@code mc.currentScreen != null}) so typing in chat/menus
+ * never triggers binds accidentally. {@code Right Shift} (or the configured ClickGUI bind)
  * opens {@link ClickGuiScreen} both in-game and on the Title Screen and cancels
  * the opening keypress so the newly opened screen never immediately self-closes.
  */
@@ -76,7 +78,7 @@ public class KeybindManager {
         if (mc == null || mc.player == null || mc.world == null) {
             return;
         }
-        // Strict menu guard: never trigger module keybinds when any screen is open.
+        // Strict menu guard: never trigger module keybinds or macros when any screen is open.
         if (mc.currentScreen != null) {
             return;
         }
@@ -98,6 +100,16 @@ public class KeybindManager {
                     module.setEnabled(true);
                 } else if (action == GLFW.GLFW_RELEASE) {
                     module.setEnabled(false);
+                }
+            }
+        }
+
+        if (action == GLFW.GLFW_PRESS) {
+            NeonClient neon = NeonClient.getInstance();
+            if (neon != null) {
+                MacroManager macroManager = neon.getMacroManager();
+                if (macroManager != null) {
+                    macroManager.onInput(inputType, code);
                 }
             }
         }
