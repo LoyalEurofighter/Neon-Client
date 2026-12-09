@@ -2,6 +2,7 @@ package com.neonclient.module.impl.render;
 
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.InGameTickEvent;
+import com.neonclient.event.events.PacketEvent;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.event.events.WorldChangeEvent;
 import com.neonclient.module.Category;
@@ -9,14 +10,16 @@ import com.neonclient.module.Module;
 import com.neonclient.module.impl.world.ChunkFinderModule;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.NumberSetting;
-import net.minecraft.block.entity.BarrelBlockEntity;
+import com.neonclient.util.ProjectionUtils;
+import com.neonclient.util.RenderUtils;
 import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.ChestBlockEntity;
-import net.minecraft.block.entity.EnderChestBlockEntity;
+import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.block.entity.MobSpawnerBlockEntity;
-import net.minecraft.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ChunkDataS2CPacket;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.chunk.ChunkStatus;
@@ -25,32 +28,121 @@ import net.minecraft.world.chunk.WorldChunk;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Tier 1 Render module: tracks storage block entities via loaded chunks' {@code getBlockEntities()}
- * (cached every 10 ticks, never scanning individual blocks per frame) and renders a compact
- * Sodium/Iris-safe locator list of nearby containers.
+ * StorageESP with server-sent NBT/packet tracking first ({@link ChunkDataS2CPacket} and
+ * {@link BlockEntityUpdateS2CPacket}), loaded-chunk block-entity fallback (preserving spawner
+ * mob names), 3D-projected block wireframe borders, tracers, and an optional rounded Liquid Glass HUD list.
  */
 public class StorageEspModule extends Module {
-    private final NumberSetting chunkRadius = addSetting(
-            new NumberSetting("ChunkRadius", "Loaded chunk radius to scan for block entities", 4.0, 1.0, 12.0, 1.0)
+    private final BooleanSetting blockBorders = addSetting(
+            new BooleanSetting("BlockBorders", "Render 3D wireframe borders around storage blocks", true)
     );
-    private final BooleanSetting chests = addSetting(new BooleanSetting("Chests", "Track chests and barrels", true));
+    private final BooleanSetting tracers = addSetting(
+            new BooleanSetting("Tracers", "Draw tracer lines from crosshair to storage blocks", true)
+    );
+    private final BooleanSetting hudList = addSetting(
+            new BooleanSetting("HudList", "Show nearby storage list overlay", true)
+    );
+    private final BooleanSetting useServerNbt = addSetting(
+            new BooleanSetting("ServerNBT", "Track storage directly from server-sent chunk/block-entity NBT packets", true)
+    );
+    private final BooleanSetting chunkFallback = addSetting(
+            new BooleanSetting("ChunkFallback", "Fallback to loaded chunk block entities for already-loaded chunks", true)
+    );
+    private final NumberSetting chunkRadius = addSetting(
+            new NumberSetting("ChunkRadius", "Loaded chunk radius for tracking and rendering", 6.0, 1.0, 14.0, 1.0)
+    );
+    private final NumberSetting maxRendered = addSetting(
+            new NumberSetting("MaxRendered", "Maximum storage blocks drawn with borders/tracers per frame", 48.0, 4.0, 128.0, 4.0)
+    );
+    private final BooleanSetting chests = addSetting(new BooleanSetting("Chests", "Track chests, trapped chests, and barrels", true));
     private final BooleanSetting enderChests = addSetting(new BooleanSetting("EnderChests", "Track ender chests", true));
     private final BooleanSetting shulkers = addSetting(new BooleanSetting("Shulkers", "Track shulker boxes", true));
-    private final BooleanSetting spawners = addSetting(new BooleanSetting("Spawners", "Track mob spawners", true));
+    private final BooleanSetting spawners = addSetting(new BooleanSetting("Spawners", "Track mob & trial spawners", true));
+    private final BooleanSetting hoppers = addSetting(new BooleanSetting("Hoppers", "Track hoppers", false));
 
-    private final List<StorageEntry> cached = new ArrayList<>();
+    private final Map<BlockPos, StorageEntry> packetEntries = new ConcurrentHashMap<>();
+    private final List<StorageEntry> activeEntries = new ArrayList<>();
     private int tickCounter = 0;
 
     public StorageEspModule() {
-        super("StorageESP", "Caches loaded chunk block entities to locate nearby storage containers", Category.RENDER);
+        super("StorageESP", "Draws block borders & tracers to storage using server NBT packets + chunk fallback", Category.RENDER);
     }
 
     @EventHandler
     private void onWorldChange(WorldChangeEvent event) {
-        cached.clear();
+        packetEntries.clear();
+        activeEntries.clear();
         tickCounter = 0;
+    }
+
+    @EventHandler
+    private void onPacketReceive(PacketEvent.Receive event) {
+        if (!useServerNbt.get()) {
+            return;
+        }
+        if (event.getPacket() instanceof ChunkDataS2CPacket chunkPacket) {
+            int cx = chunkPacket.getChunkX();
+            int cz = chunkPacket.getChunkZ();
+            packetEntries.keySet().removeIf(pos -> (pos.getX() >> 4) == cx && (pos.getZ() >> 4) == cz);
+            chunkPacket.getChunkData().getBlockEntities(cx, cz).accept((pos, type, nbt) ->
+                    ingestServerBlockEntity(pos, type, nbt)
+            );
+        } else if (event.getPacket() instanceof BlockEntityUpdateS2CPacket updatePacket) {
+            ingestServerBlockEntity(updatePacket.getPos(), updatePacket.getBlockEntityType(), updatePacket.getNbt());
+        }
+    }
+
+    private void ingestServerBlockEntity(BlockPos pos, BlockEntityType<?> type, NbtCompound nbt) {
+        if (pos == null || type == null) {
+            return;
+        }
+        StorageKind kind = classifyType(type);
+        if (kind == null) {
+            return;
+        }
+        boolean hasNbtPayload = nbt != null && !nbt.isEmpty();
+        String label = kind.label;
+        if (kind == StorageKind.SPAWNER && nbt != null) {
+            String mob = extractSpawnerMobFromNbt(nbt);
+            if (mob != null) {
+                label = mob + " Spawner";
+            }
+        }
+        BlockPos immutable = pos.toImmutable();
+        packetEntries.put(immutable, new StorageEntry(kind, label, immutable, 0, true, hasNbtPayload));
+    }
+
+    private static String extractSpawnerMobFromNbt(NbtCompound nbt) {
+        try {
+            var spawnData = nbt.getCompound("SpawnData");
+            if (spawnData.isPresent()) {
+                var entity = spawnData.get().getCompound("entity");
+                if (entity.isPresent()) {
+                    var idOpt = entity.get().getString("id");
+                    if (idOpt.isPresent() && !idOpt.get().isBlank()) {
+                        return prettifyEntityId(idOpt.get());
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static String prettifyEntityId(String rawId) {
+        String name = rawId.contains(":") ? rawId.substring(rawId.indexOf(':') + 1) : rawId;
+        String[] parts = name.split("_");
+        StringBuilder sb = new StringBuilder();
+        for (String part : parts) {
+            if (part.isEmpty()) continue;
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+        }
+        return sb.isEmpty() ? null : sb.toString();
     }
 
     @EventHandler
@@ -59,102 +151,211 @@ public class StorageEspModule extends Module {
             return;
         }
         tickCounter = 0;
-        refreshCache();
+        rebuildActiveList();
     }
 
     @EventHandler
     private void onRender2D(Render2DEvent event) {
         MinecraftClient mc = getMc();
-        if (mc == null || mc.player == null || cached.isEmpty()) {
+        if (mc == null || mc.player == null || activeEntries.isEmpty()) {
             return;
         }
+
         DrawContext ctx = event.getContext();
-        int screenH = mc.getWindow().getScaledHeight();
-        int maxShown = Math.min(8, cached.size());
-        int y = screenH - (maxShown + 1) * 11 - 12;
-        int x = 6;
+        int scaledW = mc.getWindow().getScaledWidth();
+        int scaledH = mc.getWindow().getScaledHeight();
+        int centerX = scaledW / 2;
+        int centerY = scaledH / 2;
 
-        String header = "Storage (" + cached.size() + ")";
-        ctx.fill(x, y, x + mc.textRenderer.getWidth(header) + 8, y + 11, 0x9010141C);
-        ctx.drawTextWithShadow(mc.textRenderer, header, x + 4, y + 2, 0xFF00E5FF);
-        y += 11;
+        boolean drawBorders = blockBorders.get();
+        boolean drawTracers = tracers.get();
+        int limit = Math.min(maxRendered.getInt(), activeEntries.size());
 
-        for (int i = 0; i < maxShown; i++) {
-            StorageEntry entry = cached.get(i);
-            String line = entry.label + " (" + entry.pos.getX() + ", " + entry.pos.getY() + ", " + entry.pos.getZ() + ") " + entry.distance + "m";
-            int w = mc.textRenderer.getWidth(line) + 8;
-            ctx.fill(x, y, x + w, y + 11, 0x8010141C);
-            ctx.drawTextWithShadow(mc.textRenderer, line, x + 4, y + 2, entry.color);
-            y += 11;
-        }
-    }
+        if (drawBorders || drawTracers) {
+            for (int i = 0; i < limit; i++) {
+                StorageEntry entry = activeEntries.get(i);
+                BlockPos pos = entry.pos;
+                int color = entry.kind.color;
 
-    private void refreshCache() {
-        cached.clear();
-        MinecraftClient mc = getMc();
-        if (mc == null || mc.player == null || mc.world == null) {
-            return;
-        }
-        ChunkPos center = mc.player.getChunkPos();
-        int r = chunkRadius.getInt();
-
-        for (int cx = center.x - r; cx <= center.x + r; cx++) {
-            for (int cz = center.z - r; cz <= center.z + r; cz++) {
-                WorldChunk chunk = mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false);
-                if (chunk == null) {
-                    continue;
+                if (drawBorders) {
+                    RenderUtils.drawProjectedBox(
+                            ctx,
+                            pos.getX(), pos.getY(), pos.getZ(),
+                            pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0,
+                            scaledW, scaledH,
+                            color
+                    );
                 }
-                for (BlockEntity be : chunk.getBlockEntities().values()) {
-                    StorageEntry entry = classify(mc, be);
-                    if (entry != null) {
-                        cached.add(entry);
+
+                if (drawTracers) {
+                    ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
+                            pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            scaledW, scaledH
+                    );
+                    if (pt != null) {
+                        int tracerColor = (color & 0x00FFFFFF) | 0xB8000000;
+                        RenderUtils.drawLine(ctx, centerX, centerY, Math.round(pt.x()), Math.round(pt.y()), tracerColor);
                     }
                 }
             }
         }
-        cached.sort(Comparator.comparingInt(e -> e.distance));
+
+        if (hudList.get()) {
+            renderHudList(ctx, mc, scaledH);
+        }
     }
 
-    private StorageEntry classify(MinecraftClient mc, BlockEntity be) {
-        String label = null;
-        int color = 0xFFFFFFFF;
-        if ((be instanceof ChestBlockEntity || be instanceof BarrelBlockEntity) && chests.get()) {
-            label = "Chest";
-            color = 0xFFFFAA00;
-        } else if (be instanceof EnderChestBlockEntity && enderChests.get()) {
-            label = "EnderChest";
-            color = 0xFFBB66FF;
-        } else if (be instanceof ShulkerBoxBlockEntity && shulkers.get()) {
-            label = "Shulker";
-            color = 0xFFFF66CC;
-        } else if (be instanceof MobSpawnerBlockEntity spawner && spawners.get()) {
-            String mob = ChunkFinderModule.spawnerMobName(spawner, mc.world);
-            label = mob != null ? mob + " Spawner" : "Spawner";
-            color = 0xFFFF4444;
+    private void renderHudList(DrawContext ctx, MinecraftClient mc, int scaledH) {
+        int maxShown = Math.min(8, activeEntries.size());
+        int x = 6;
+        String header = "StorageESP (" + activeEntries.size() + ")";
+        int w = mc.textRenderer.getWidth(header);
+
+        List<String> lines = new ArrayList<>(maxShown);
+        for (int i = 0; i < maxShown; i++) {
+            StorageEntry e = activeEntries.get(i);
+            String src = e.fromServerPacket ? (e.hasNbt ? "[NBT]" : "[PKT]") : "[CHK]";
+            String line = e.label + " " + src + " (" + e.pos.getX() + ", " + e.pos.getY() + ", " + e.pos.getZ() + ") " + e.distance + "m";
+            lines.add(line);
+            w = Math.max(w, mc.textRenderer.getWidth(line));
         }
-        if (label == null) {
-            return null;
+        w += 14;
+        int h = (maxShown + 1) * 11 + 8;
+        int y = scaledH - h - 10;
+
+        RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, 0xFFFFAA00, false);
+        ctx.drawTextWithShadow(mc.textRenderer, header, x + 7, y + 4, 0xFFF5F8FC);
+        int cy = y + 15;
+        for (int i = 0; i < maxShown; i++) {
+            ctx.drawTextWithShadow(mc.textRenderer, lines.get(i), x + 7, cy, activeEntries.get(i).kind.color);
+            cy += 11;
         }
-        BlockPos pos = be.getPos();
-        int dist = (int) Math.round(Math.sqrt(mc.player.squaredDistanceTo(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)));
-        return new StorageEntry(label, pos, dist, color);
+    }
+
+    private void rebuildActiveList() {
+        activeEntries.clear();
+        MinecraftClient mc = getMc();
+        if (mc == null || mc.player == null || mc.world == null) {
+            return;
+        }
+
+        ChunkPos center = mc.player.getChunkPos();
+        int r = chunkRadius.getInt();
+
+        packetEntries.keySet().removeIf(pos ->
+                Math.abs((pos.getX() >> 4) - center.x) > r + 2
+                        || Math.abs((pos.getZ() >> 4) - center.z) > r + 2
+        );
+
+        Map<BlockPos, StorageEntry> merged = new ConcurrentHashMap<>();
+
+        // 1. Primary: Server-sent NBT/packet entries
+        if (useServerNbt.get()) {
+            for (StorageEntry entry : packetEntries.values()) {
+                if (!isKindEnabled(entry.kind)) continue;
+                int dist = distanceTo(mc, entry.pos);
+                merged.put(entry.pos, new StorageEntry(entry.kind, entry.label, entry.pos, dist, true, entry.hasNbt));
+            }
+        }
+
+        // 2. Fallback: Loaded chunk block-entity map (with spawner mob name resolution)
+        if (chunkFallback.get()) {
+            for (int cx = center.x - r; cx <= center.x + r; cx++) {
+                for (int cz = center.z - r; cz <= center.z + r; cz++) {
+                    WorldChunk chunk = mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false);
+                    if (chunk == null) continue;
+                    for (BlockEntity be : chunk.getBlockEntities().values()) {
+                        BlockPos pos = be.getPos();
+                        if (merged.containsKey(pos)) continue;
+                        StorageKind kind = classifyType(be.getType());
+                        if (kind == null || !isKindEnabled(kind)) continue;
+                        String label = kind.label;
+                        if (be instanceof MobSpawnerBlockEntity spawner) {
+                            String mob = ChunkFinderModule.spawnerMobName(spawner, mc.world);
+                            if (mob != null) {
+                                label = mob + " Spawner";
+                            }
+                        }
+                        merged.put(pos, new StorageEntry(kind, label, pos.toImmutable(), distanceTo(mc, pos), false, false));
+                    }
+                }
+            }
+        }
+
+        activeEntries.addAll(merged.values());
+        activeEntries.sort(Comparator.comparingInt(e -> e.distance));
+    }
+
+    private static int distanceTo(MinecraftClient mc, BlockPos pos) {
+        return (int) Math.round(Math.sqrt(mc.player.squaredDistanceTo(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)));
+    }
+
+    private boolean isKindEnabled(StorageKind kind) {
+        return switch (kind) {
+            case CHEST, BARREL -> chests.get();
+            case ENDER_CHEST -> enderChests.get();
+            case SHULKER -> shulkers.get();
+            case SPAWNER -> spawners.get();
+            case HOPPER -> hoppers.get();
+        };
+    }
+
+    private static StorageKind classifyType(BlockEntityType<?> type) {
+        if (type == BlockEntityType.CHEST || type == BlockEntityType.TRAPPED_CHEST) {
+            return StorageKind.CHEST;
+        }
+        if (type == BlockEntityType.BARREL) {
+            return StorageKind.BARREL;
+        }
+        if (type == BlockEntityType.ENDER_CHEST) {
+            return StorageKind.ENDER_CHEST;
+        }
+        if (type == BlockEntityType.SHULKER_BOX) {
+            return StorageKind.SHULKER;
+        }
+        if (type == BlockEntityType.MOB_SPAWNER || type == BlockEntityType.TRIAL_SPAWNER) {
+            return StorageKind.SPAWNER;
+        }
+        if (type == BlockEntityType.HOPPER) {
+            return StorageKind.HOPPER;
+        }
+        return null;
     }
 
     @Override
     protected void onDisable() {
-        cached.clear();
+        activeEntries.clear();
+        packetEntries.clear();
     }
 
     @Override
     protected void onDisconnect() {
-        cached.clear();
+        activeEntries.clear();
+        packetEntries.clear();
     }
 
     @Override
     public String getHudSuffix() {
-        return String.valueOf(cached.size());
+        return String.valueOf(activeEntries.size());
     }
 
-    private record StorageEntry(String label, BlockPos pos, int distance, int color) {
+    private enum StorageKind {
+        CHEST("Chest", 0xFFFFAA00),
+        BARREL("Barrel", 0xFFF59E0B),
+        ENDER_CHEST("EnderChest", 0xFFC084FC),
+        SHULKER("Shulker", 0xFFFF66CC),
+        SPAWNER("Spawner", 0xFFFF4444),
+        HOPPER("Hopper", 0xFF38BDF8);
+
+        final String label;
+        final int color;
+
+        StorageKind(String label, int color) {
+            this.label = label;
+            this.color = color;
+        }
+    }
+
+    private record StorageEntry(StorageKind kind, String label, BlockPos pos, int distance, boolean fromServerPacket, boolean hasNbt) {
     }
 }

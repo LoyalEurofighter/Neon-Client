@@ -2,6 +2,13 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.5] - 2026-12-09
+### Added & Changed
+- **`StorageESP` Overhaul:**
+  - **Server-Sent NBT Packets First:** Listens to `ChunkDataS2CPacket` and `BlockEntityUpdateS2CPacket` (`ServerNBT`) to track storage directly from server-sent block-entity NBT data (including spawner mob types), with automatic fallback (`ChunkFallback`) to loaded chunk block entities.
+  - **3D Block Borders & Tracers:** Renders Sodium/Iris-safe 3D-projected wireframe block borders (`BlockBorders`) and crosshair-to-storage tracers (`Tracers`) via `RenderUtils.drawProjectedBox` and `RenderUtils.drawLine`, plus optional rounded Liquid Glass `HudList` and `Hoppers` filter.
+- **Custom Rounded Liquid Glass (`RenderUtils` & `PressableWidgetMixin`):** Upgraded all Liquid Glass HUD panels, Title Screen backdrop, and buttons across every Minecraft menu with genuine rounded corners, smooth vertical glass gradients, curved top specular sheen, inner bottom refraction glow, and luminous rounded rims.
+
 ## [0.9.4] - 2026-12-09
 ### Fixed
 - **Rapid Camera FOV Zoom Bug:** Fixed `GameRendererMixin` and `ZoomModule` oscillating between world FOV and first-person hand FOV (`changingFov = false`) every frame when Zoom was disabled.
