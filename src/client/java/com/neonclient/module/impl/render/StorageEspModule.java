@@ -48,6 +48,12 @@ public class StorageEspModule extends Module {
     private final BooleanSetting tracers = addSetting(
             new BooleanSetting("Tracers", "Draw straight tracer lines from crosshair to storage blocks", true)
     );
+    private final BooleanSetting nametags = addSetting(
+            new BooleanSetting("Nametags", "Show floating nametags above storage blocks & spawners", true)
+    );
+    private final BooleanSetting spawnerTagsOnly = addSetting(
+            new BooleanSetting("SpawnerTagsOnly", "Only show floating nametags on spawners", false)
+    );
     private final BooleanSetting hudList = addSetting(
             new BooleanSetting("HudList", "Show nearby storage list overlay", true)
     );
@@ -139,7 +145,11 @@ public class StorageEspModule extends Module {
 
     private static String extractSpawnerMobFromNbt(NbtCompound nbt) {
         try {
+            // Standard MobSpawner uses "SpawnData"; TrialSpawner uses "spawn_data"
             var spawnData = nbt.getCompound("SpawnData");
+            if (spawnData.isEmpty()) {
+                spawnData = nbt.getCompound("spawn_data");
+            }
             if (spawnData.isPresent()) {
                 var entity = spawnData.get().getCompound("entity");
                 if (entity.isPresent()) {
@@ -190,6 +200,8 @@ public class StorageEspModule extends Module {
 
         boolean drawBorders = blockBorders.get();
         boolean drawTracers = tracers.get();
+        boolean drawNametags = nametags.get();
+        boolean spawnersOnly = spawnerTagsOnly.get();
         int limit = Math.min(maxRendered.getInt(), renderList.size());
 
         if (drawBorders || drawTracers) {
@@ -218,6 +230,37 @@ public class StorageEspModule extends Module {
                         RenderUtils.drawLine(ctx, centerX, centerY, pt.x(), pt.y(), tracerColor);
                     }
                 }
+            }
+        }
+
+        // Second pass (farthest-to-nearest) so nametags render crisply on top of tracers & borders
+        if (drawNametags) {
+            for (int i = limit - 1; i >= 0; i--) {
+                StorageEntry entry = renderList.get(i);
+                if (spawnersOnly && entry.kind != StorageKind.SPAWNER) {
+                    continue;
+                }
+                BlockPos pos = entry.pos;
+                ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
+                        pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5,
+                        scaledW, scaledH
+                );
+                if (pt == null) {
+                    continue;
+                }
+
+                String text = entry.label + " " + entry.distance + "m";
+                int textW = mc.textRenderer.getWidth(text);
+                int padX = 4;
+                int boxW = textW + padX * 2 + 2;
+                int boxH = 12;
+                int bx = Math.round(pt.x()) - boxW / 2;
+                int by = Math.round(pt.y()) - boxH;
+
+                // Lightweight crisp dark pill with colored left accent bar
+                ctx.fill(bx, by, bx + boxW, by + boxH, 0xB80A0E14);
+                ctx.fill(bx, by, bx + 2, by + boxH, entry.kind.color);
+                ctx.drawTextWithShadow(mc.textRenderer, text, bx + padX + 1, by + 2, entry.kind.color);
             }
         }
 

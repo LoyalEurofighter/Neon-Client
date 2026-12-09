@@ -2,6 +2,11 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.8] - 2026-12-09
+### Added
+- **`StorageESP` Floating Nametags:** Added lightweight 3D-projected floating nametags above tracked storage blocks and spawners (`Nametags`, enabled by default) showing the exact container/spawner mob type and distance (e.g. `Zombie Spawner 42m`, `Blaze Spawner 63m`, `Chest 14m`) so you can immediately identify spawners right at the end of tracers.
+- **`SpawnerTagsOnly` Toggle:** Optional setting in `StorageESP` to show floating nametags exclusively on spawners, plus Trial Spawner (`spawn_data`) NBT mob-name fallback.
+
 ## [0.9.7] - 2026-12-09
 ### Added & Changed
 - **Persistent `StorageESP`:** Discovered storage containers now remain pinned permanently until manually cleared/refreshed via the new `RefreshNow` setting toggle in the ClickGUI or the `.storage refresh` / `.storage clear` chat commands.
