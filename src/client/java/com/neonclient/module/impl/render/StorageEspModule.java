@@ -4,12 +4,12 @@ import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.InGameTickEvent;
 import com.neonclient.event.events.PacketEvent;
 import com.neonclient.event.events.Render2DEvent;
-import com.neonclient.event.events.WorldChangeEvent;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
 import com.neonclient.module.impl.world.ChunkFinderModule;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.NumberSetting;
+import com.neonclient.util.ChatUtils;
 import com.neonclient.util.ProjectionUtils;
 import com.neonclient.util.RenderUtils;
 import net.minecraft.block.entity.BlockEntity;
@@ -32,16 +32,21 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * StorageESP with server-sent NBT/packet tracking first ({@link ChunkDataS2CPacket} and
- * {@link BlockEntityUpdateS2CPacket}), loaded-chunk block-entity fallback (preserving spawner
- * mob names), 3D-projected block wireframe borders, tracers, and an optional rounded Liquid Glass HUD list.
+ * High-performance persistent StorageESP:
+ * <ul>
+ *   <li>Tracks storage directly from server-sent {@link ChunkDataS2CPacket} & {@link BlockEntityUpdateS2CPacket} NBT data</li>
+ *   <li>Falls back to loaded chunk block entities for already-loaded chunks</li>
+ *   <li><b>Persistent:</b> once discovered, storage entries stay pinned until manually refreshed
+ *       (toggle {@code RefreshNow} in settings or run {@code .storage refresh})</li>
+ *   <li>Renders crisp, non-pixelated GPU-rotated straight tracers and 3D wireframe block borders</li>
+ * </ul>
  */
 public class StorageEspModule extends Module {
     private final BooleanSetting blockBorders = addSetting(
             new BooleanSetting("BlockBorders", "Render 3D wireframe borders around storage blocks", true)
     );
     private final BooleanSetting tracers = addSetting(
-            new BooleanSetting("Tracers", "Draw tracer lines from crosshair to storage blocks", true)
+            new BooleanSetting("Tracers", "Draw straight tracer lines from crosshair to storage blocks", true)
     );
     private final BooleanSetting hudList = addSetting(
             new BooleanSetting("HudList", "Show nearby storage list overlay", true)
@@ -52,11 +57,14 @@ public class StorageEspModule extends Module {
     private final BooleanSetting chunkFallback = addSetting(
             new BooleanSetting("ChunkFallback", "Fallback to loaded chunk block entities for already-loaded chunks", true)
     );
+    private final BooleanSetting refreshNow = addSetting(
+            new BooleanSetting("RefreshNow", "Click to manually clear and rescan storage cache", false)
+    );
     private final NumberSetting chunkRadius = addSetting(
-            new NumberSetting("ChunkRadius", "Loaded chunk radius for tracking and rendering", 6.0, 1.0, 14.0, 1.0)
+            new NumberSetting("ChunkRadius", "Loaded chunk radius for fallback scanning", 6.0, 1.0, 14.0, 1.0)
     );
     private final NumberSetting maxRendered = addSetting(
-            new NumberSetting("MaxRendered", "Maximum storage blocks drawn with borders/tracers per frame", 48.0, 4.0, 128.0, 4.0)
+            new NumberSetting("MaxRendered", "Maximum storage blocks drawn with borders/tracers per frame", 32.0, 4.0, 128.0, 4.0)
     );
     private final BooleanSetting chests = addSetting(new BooleanSetting("Chests", "Track chests, trapped chests, and barrels", true));
     private final BooleanSetting enderChests = addSetting(new BooleanSetting("EnderChests", "Track ender chests", true));
@@ -64,19 +72,36 @@ public class StorageEspModule extends Module {
     private final BooleanSetting spawners = addSetting(new BooleanSetting("Spawners", "Track mob & trial spawners", true));
     private final BooleanSetting hoppers = addSetting(new BooleanSetting("Hoppers", "Track hoppers", false));
 
-    private final Map<BlockPos, StorageEntry> packetEntries = new ConcurrentHashMap<>();
-    private final List<StorageEntry> activeEntries = new ArrayList<>();
+    // Persistent map: discovered storage stays pinned until manually refreshed!
+    private final Map<BlockPos, StorageEntry> persistentEntries = new ConcurrentHashMap<>();
+    private final List<StorageEntry> renderList = new ArrayList<>();
     private int tickCounter = 0;
 
     public StorageEspModule() {
-        super("StorageESP", "Draws block borders & tracers to storage using server NBT packets + chunk fallback", Category.RENDER);
+        super("StorageESP", "Persistent server-NBT storage ESP with straight tracers & 3D borders", Category.RENDER);
+        refreshNow.onChanged(val -> {
+            if (Boolean.TRUE.equals(val)) {
+                manualRefresh();
+                refreshNow.set(false);
+            }
+        });
     }
 
-    @EventHandler
-    private void onWorldChange(WorldChangeEvent event) {
-        packetEntries.clear();
-        activeEntries.clear();
-        tickCounter = 0;
+    /**
+     * Manually clears all pinned entries and immediately rescans currently loaded chunks.
+     */
+    public void manualRefresh() {
+        persistentEntries.clear();
+        renderList.clear();
+        tickCounter = 20;
+        rebuildRenderList();
+        ChatUtils.info("StorageESP refreshed (" + persistentEntries.size() + " found in loaded chunks).");
+    }
+
+    public void clearAll() {
+        persistentEntries.clear();
+        renderList.clear();
+        ChatUtils.info("StorageESP cache cleared.");
     }
 
     @EventHandler
@@ -87,7 +112,6 @@ public class StorageEspModule extends Module {
         if (event.getPacket() instanceof ChunkDataS2CPacket chunkPacket) {
             int cx = chunkPacket.getChunkX();
             int cz = chunkPacket.getChunkZ();
-            packetEntries.keySet().removeIf(pos -> (pos.getX() >> 4) == cx && (pos.getZ() >> 4) == cz);
             chunkPacket.getChunkData().getBlockEntities(cx, cz).accept((pos, type, nbt) ->
                     ingestServerBlockEntity(pos, type, nbt)
             );
@@ -97,13 +121,10 @@ public class StorageEspModule extends Module {
     }
 
     private void ingestServerBlockEntity(BlockPos pos, BlockEntityType<?> type, NbtCompound nbt) {
-        if (pos == null || type == null) {
-            return;
-        }
+        if (pos == null || type == null) return;
         StorageKind kind = classifyType(type);
-        if (kind == null) {
-            return;
-        }
+        if (kind == null) return;
+
         boolean hasNbtPayload = nbt != null && !nbt.isEmpty();
         String label = kind.label;
         if (kind == StorageKind.SPAWNER && nbt != null) {
@@ -113,7 +134,7 @@ public class StorageEspModule extends Module {
             }
         }
         BlockPos immutable = pos.toImmutable();
-        packetEntries.put(immutable, new StorageEntry(kind, label, immutable, 0, true, hasNbtPayload));
+        persistentEntries.put(immutable, new StorageEntry(kind, label, immutable, 0, true, hasNbtPayload));
     }
 
     private static String extractSpawnerMobFromNbt(NbtCompound nbt) {
@@ -147,33 +168,33 @@ public class StorageEspModule extends Module {
 
     @EventHandler
     private void onTick(InGameTickEvent.Post event) {
-        if (++tickCounter < 10) {
+        if (++tickCounter < 20) {
             return;
         }
         tickCounter = 0;
-        rebuildActiveList();
+        rebuildRenderList();
     }
 
     @EventHandler
     private void onRender2D(Render2DEvent event) {
         MinecraftClient mc = getMc();
-        if (mc == null || mc.player == null || activeEntries.isEmpty()) {
+        if (mc == null || mc.player == null || renderList.isEmpty()) {
             return;
         }
 
         DrawContext ctx = event.getContext();
         int scaledW = mc.getWindow().getScaledWidth();
         int scaledH = mc.getWindow().getScaledHeight();
-        int centerX = scaledW / 2;
-        int centerY = scaledH / 2;
+        float centerX = scaledW * 0.5f;
+        float centerY = scaledH * 0.5f;
 
         boolean drawBorders = blockBorders.get();
         boolean drawTracers = tracers.get();
-        int limit = Math.min(maxRendered.getInt(), activeEntries.size());
+        int limit = Math.min(maxRendered.getInt(), renderList.size());
 
         if (drawBorders || drawTracers) {
             for (int i = 0; i < limit; i++) {
-                StorageEntry entry = activeEntries.get(i);
+                StorageEntry entry = renderList.get(i);
                 BlockPos pos = entry.pos;
                 int color = entry.kind.color;
 
@@ -194,7 +215,7 @@ public class StorageEspModule extends Module {
                     );
                     if (pt != null) {
                         int tracerColor = (color & 0x00FFFFFF) | 0xB8000000;
-                        RenderUtils.drawLine(ctx, centerX, centerY, Math.round(pt.x()), Math.round(pt.y()), tracerColor);
+                        RenderUtils.drawLine(ctx, centerX, centerY, pt.x(), pt.y(), tracerColor);
                     }
                 }
             }
@@ -206,14 +227,14 @@ public class StorageEspModule extends Module {
     }
 
     private void renderHudList(DrawContext ctx, MinecraftClient mc, int scaledH) {
-        int maxShown = Math.min(8, activeEntries.size());
+        int maxShown = Math.min(8, renderList.size());
         int x = 6;
-        String header = "StorageESP (" + activeEntries.size() + ")";
+        String header = "StorageESP (" + renderList.size() + " pinned)";
         int w = mc.textRenderer.getWidth(header);
 
         List<String> lines = new ArrayList<>(maxShown);
         for (int i = 0; i < maxShown; i++) {
-            StorageEntry e = activeEntries.get(i);
+            StorageEntry e = renderList.get(i);
             String src = e.fromServerPacket ? (e.hasNbt ? "[NBT]" : "[PKT]") : "[CHK]";
             String line = e.label + " " + src + " (" + e.pos.getX() + ", " + e.pos.getY() + ", " + e.pos.getZ() + ") " + e.distance + "m";
             lines.add(line);
@@ -227,48 +248,30 @@ public class StorageEspModule extends Module {
         ctx.drawTextWithShadow(mc.textRenderer, header, x + 7, y + 4, 0xFFF5F8FC);
         int cy = y + 15;
         for (int i = 0; i < maxShown; i++) {
-            ctx.drawTextWithShadow(mc.textRenderer, lines.get(i), x + 7, cy, activeEntries.get(i).kind.color);
+            ctx.drawTextWithShadow(mc.textRenderer, lines.get(i), x + 7, cy, renderList.get(i).kind.color);
             cy += 11;
         }
     }
 
-    private void rebuildActiveList() {
-        activeEntries.clear();
+    private void rebuildRenderList() {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || mc.world == null) {
             return;
         }
 
-        ChunkPos center = mc.player.getChunkPos();
-        int r = chunkRadius.getInt();
-
-        packetEntries.keySet().removeIf(pos ->
-                Math.abs((pos.getX() >> 4) - center.x) > r + 2
-                        || Math.abs((pos.getZ() >> 4) - center.z) > r + 2
-        );
-
-        Map<BlockPos, StorageEntry> merged = new ConcurrentHashMap<>();
-
-        // 1. Primary: Server-sent NBT/packet entries
-        if (useServerNbt.get()) {
-            for (StorageEntry entry : packetEntries.values()) {
-                if (!isKindEnabled(entry.kind)) continue;
-                int dist = distanceTo(mc, entry.pos);
-                merged.put(entry.pos, new StorageEntry(entry.kind, entry.label, entry.pos, dist, true, entry.hasNbt));
-            }
-        }
-
-        // 2. Fallback: Loaded chunk block-entity map (with spawner mob name resolution)
+        // Fallback: ingest any loaded chunk block entities not yet pinned from packets
         if (chunkFallback.get()) {
+            ChunkPos center = mc.player.getChunkPos();
+            int r = chunkRadius.getInt();
             for (int cx = center.x - r; cx <= center.x + r; cx++) {
                 for (int cz = center.z - r; cz <= center.z + r; cz++) {
                     WorldChunk chunk = mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false);
                     if (chunk == null) continue;
                     for (BlockEntity be : chunk.getBlockEntities().values()) {
                         BlockPos pos = be.getPos();
-                        if (merged.containsKey(pos)) continue;
+                        if (persistentEntries.containsKey(pos)) continue;
                         StorageKind kind = classifyType(be.getType());
-                        if (kind == null || !isKindEnabled(kind)) continue;
+                        if (kind == null) continue;
                         String label = kind.label;
                         if (be instanceof MobSpawnerBlockEntity spawner) {
                             String mob = ChunkFinderModule.spawnerMobName(spawner, mc.world);
@@ -276,14 +279,21 @@ public class StorageEspModule extends Module {
                                 label = mob + " Spawner";
                             }
                         }
-                        merged.put(pos, new StorageEntry(kind, label, pos.toImmutable(), distanceTo(mc, pos), false, false));
+                        BlockPos immutable = pos.toImmutable();
+                        persistentEntries.put(immutable, new StorageEntry(kind, label, immutable, 0, false, false));
                     }
                 }
             }
         }
 
-        activeEntries.addAll(merged.values());
-        activeEntries.sort(Comparator.comparingInt(e -> e.distance));
+        renderList.clear();
+        for (StorageEntry entry : persistentEntries.values()) {
+            if (!isKindEnabled(entry.kind)) continue;
+            renderList.add(new StorageEntry(
+                    entry.kind, entry.label, entry.pos, distanceTo(mc, entry.pos), entry.fromServerPacket, entry.hasNbt
+            ));
+        }
+        renderList.sort(Comparator.comparingInt(e -> e.distance));
     }
 
     private static int distanceTo(MinecraftClient mc, BlockPos pos) {
@@ -301,42 +311,30 @@ public class StorageEspModule extends Module {
     }
 
     private static StorageKind classifyType(BlockEntityType<?> type) {
-        if (type == BlockEntityType.CHEST || type == BlockEntityType.TRAPPED_CHEST) {
-            return StorageKind.CHEST;
-        }
-        if (type == BlockEntityType.BARREL) {
-            return StorageKind.BARREL;
-        }
-        if (type == BlockEntityType.ENDER_CHEST) {
-            return StorageKind.ENDER_CHEST;
-        }
-        if (type == BlockEntityType.SHULKER_BOX) {
-            return StorageKind.SHULKER;
-        }
-        if (type == BlockEntityType.MOB_SPAWNER || type == BlockEntityType.TRIAL_SPAWNER) {
-            return StorageKind.SPAWNER;
-        }
-        if (type == BlockEntityType.HOPPER) {
-            return StorageKind.HOPPER;
-        }
+        if (type == BlockEntityType.CHEST || type == BlockEntityType.TRAPPED_CHEST) return StorageKind.CHEST;
+        if (type == BlockEntityType.BARREL) return StorageKind.BARREL;
+        if (type == BlockEntityType.ENDER_CHEST) return StorageKind.ENDER_CHEST;
+        if (type == BlockEntityType.SHULKER_BOX) return StorageKind.SHULKER;
+        if (type == BlockEntityType.MOB_SPAWNER || type == BlockEntityType.TRIAL_SPAWNER) return StorageKind.SPAWNER;
+        if (type == BlockEntityType.HOPPER) return StorageKind.HOPPER;
         return null;
     }
 
     @Override
-    protected void onDisable() {
-        activeEntries.clear();
-        packetEntries.clear();
+    protected void onEnable() {
+        tickCounter = 20;
     }
 
     @Override
     protected void onDisconnect() {
-        activeEntries.clear();
-        packetEntries.clear();
+        // Keep persistent only within a session; clean up on full server disconnect
+        persistentEntries.clear();
+        renderList.clear();
     }
 
     @Override
     public String getHudSuffix() {
-        return String.valueOf(activeEntries.size());
+        return String.valueOf(renderList.size());
     }
 
     private enum StorageKind {

@@ -2,6 +2,16 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.7] - 2026-12-09
+### Added & Changed
+- **Persistent `StorageESP`:** Discovered storage containers now remain pinned permanently until manually cleared/refreshed via the new `RefreshNow` setting toggle in the ClickGUI or the `.storage refresh` / `.storage clear` chat commands.
+- **Major Performance & Line-Rendering Overhaul:**
+  - Replaced per-pixel Bresenham lines in `RenderUtils.drawLine` with a single GPU-rotated quad via `Matrix3x2fStack`, producing crisp, smooth, non-pixelated straight tracers and 3D block borders at a fraction of the draw calls.
+  - Optimized `RenderUtils.fillRoundedGradient` to render the middle body in a single `fillGradient` call instead of per-row fills, and throttled `StorageESP` tick rebuilds for much higher FPS.
+- **Universal Minimalist Backdrop + Neon Element Badge:**
+  - Replaced the backdrop with a cleaner minimalist dark charcoal/crimson-indigo design rendered universally across all out-of-world Minecraft menus (`ScreenMixin`).
+  - Added a Periodic Table **Neon (`10` / `Ne` / `Neon` / `20.18`)** element badge in the top-right corner styled after the glowing crimson `Ne` logo (`RenderUtils.drawNeonElementBadge`).
+
 ## [0.9.6] - 2026-12-09
 ### Changed
 - **Full-Pill Capsule Liquid Glass UI Buttons:** Redesigned `RenderUtils.drawLiquidGlassButton` (`PressableWidgetMixin`) into ultra-clear full-pill (`radius = height / 2`) crystal glass capsules with top specular sheen, subtle bottom bounce light, and luminous white glass rims across all Minecraft menus (leaving the in-game cheat HUD untouched).

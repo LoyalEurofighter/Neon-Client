@@ -71,6 +71,7 @@ public class CommandManager {
                     mc.execute(() -> mc.setScreen(new com.neonclient.ui.clickgui.ClickGuiScreen(null)));
                 }
             }
+            case "storage" -> handleStorage(args);
             case "say" -> {
                 if (args.length == 0) {
                     ChatUtils.warn("Usage: .say <message>");
@@ -87,10 +88,22 @@ public class CommandManager {
         return true;
     }
 
+    private void handleStorage(String[] args) {
+        com.neonclient.module.impl.render.StorageEspModule esp =
+                moduleManager.get(com.neonclient.module.impl.render.StorageEspModule.class);
+        if (esp == null) return;
+        String sub = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "refresh";
+        if (sub.equals("clear")) {
+            esp.clearAll();
+        } else {
+            esp.manualRefresh();
+        }
+    }
+
     private void handleHelp() {
-        ChatUtils.info("Commands: .help, .gui, .toggle <module>, .bind <module> <key|none>, "
+        ChatUtils.info("Commands: .help, .gui, .hud, .storage <refresh|clear>, .toggle <module>, .bind <module> <key|none>, "
                 + ".set <module> <setting> <value>, .config <save|load|list|delete> [name], "
-                + ".friend <add|remove|list> [name], .hud, .say <msg>, .panic");
+                + ".friend <add|remove|list> [name], .say <msg>, .panic");
     }
 
     private void handleToggle(String[] args) {

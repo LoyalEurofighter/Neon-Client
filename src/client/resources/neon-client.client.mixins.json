@@ -20,7 +20,8 @@
     "InGameHudMixin",
     "InGameOverlayRendererMixin",
     "WorldRendererMixin",
-    "PressableWidgetMixin"
+    "PressableWidgetMixin",
+    "ScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1
