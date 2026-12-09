@@ -2,6 +2,13 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.4] - 2026-12-09
+### Fixed
+- **Rapid Camera FOV Zoom Bug:** Fixed `GameRendererMixin` and `ZoomModule` oscillating between world FOV and first-person hand FOV (`changingFov = false`) every frame when Zoom was disabled.
+
+### Changed
+- **Spawner Mob Types:** `ChunkFinder` ("Wind SUS Chunk" floating labels and chat alerts) and `StorageESP` now display the specific mob type for each spawner (e.g. `Spawner x1 (Zombie)`, `Cave Spider Spawner`) instead of generic `Spawner`.
+
 ## [0.9.3] - 2026-12-09
 ### Changed
 - **Liquid Glass Buttons Everywhere:** Upgraded `PressableWidgetMixin` so all labeled buttons across Minecraft menus (Title Screen, Pause Menu, Options, World Select, Multiplayer) render in frosted Liquid Glass with specular sheen and electric-blue (`#4E7CFF`) hover glow.

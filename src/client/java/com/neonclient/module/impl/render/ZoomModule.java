@@ -37,6 +37,11 @@ public class ZoomModule extends Module {
      */
     public float modifyFov(float vanillaFov) {
         this.lastVanillaFov = vanillaFov;
+        if (!isEnabled() && currentFov < 0.0f) {
+            lastFrameNanos = -1L;
+            return vanillaFov;
+        }
+
         long now = System.nanoTime();
         float dt = (lastFrameNanos > 0L)
                 ? Math.min(0.1f, (now - lastFrameNanos) / 1_000_000_000.0f)
@@ -52,7 +57,9 @@ public class ZoomModule extends Module {
         currentFov += (desired - currentFov) * alpha;
 
         if (!isEnabled() && Math.abs(currentFov - vanillaFov) < 0.05f) {
-            currentFov = vanillaFov;
+            currentFov = -1.0f;
+            lastFrameNanos = -1L;
+            return vanillaFov;
         }
         return currentFov;
     }

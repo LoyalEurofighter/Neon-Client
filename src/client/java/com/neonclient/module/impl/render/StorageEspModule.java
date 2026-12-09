@@ -6,6 +6,7 @@ import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.event.events.WorldChangeEvent;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
+import com.neonclient.module.impl.world.ChunkFinderModule;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.NumberSetting;
 import net.minecraft.block.entity.BarrelBlockEntity;
@@ -126,8 +127,9 @@ public class StorageEspModule extends Module {
         } else if (be instanceof ShulkerBoxBlockEntity && shulkers.get()) {
             label = "Shulker";
             color = 0xFFFF66CC;
-        } else if (be instanceof MobSpawnerBlockEntity && spawners.get()) {
-            label = "Spawner";
+        } else if (be instanceof MobSpawnerBlockEntity spawner && spawners.get()) {
+            String mob = ChunkFinderModule.spawnerMobName(spawner, mc.world);
+            label = mob != null ? mob + " Spawner" : "Spawner";
             color = 0xFFFF4444;
         }
         if (label == null) {
