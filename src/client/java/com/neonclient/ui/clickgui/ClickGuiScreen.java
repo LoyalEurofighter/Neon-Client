@@ -4,7 +4,6 @@ import com.neonclient.NeonClient;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
 import com.neonclient.module.impl.misc.ClickGuiModule;
-import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.setting.BlockListSetting;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.ColorSetting;
@@ -24,53 +23,68 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * Obsidian ({@code #0A0E14}) & crimson-accent ClickGUI dashboard:
- * <ul>
- *   <li>Left category sidebar with module counts ({@code All Modules} + each category)</li>
- *   <li>Live search bar and scrollable multi-column module card grid</li>
- *   <li>Dedicated centered Module Settings modal on right-click</li>
- *   <li>Built-in {@code HUD Editor}, {@code Profiles}, {@code Friends}, and {@code Disable All} controls</li>
- * </ul>
+ * Floating multi-column ClickGUI with translucent dark-slate category panels,
+ * uppercase module labels, per-row pill toggle switches, a top-right {@code SEARCH}
+ * panel, bottom-center {@code CONFIGS} / {@code HUD} / {@code FRIENDS} controls,
+ * and a centered Module Settings modal on right-click.
  */
 public class ClickGuiScreen extends Screen {
-    private enum Page {
-        MODULES,
-        PROFILES,
+    private enum ModalType {
+        NONE,
+        MODULE_SETTINGS,
+        CONFIGS,
         FRIENDS
     }
 
-    // Obsidian #0A0E14 + glowing red palette
-    private static final int BG_SURFACE = 0xF20A0E14;
-    private static final int BG_SIDEBAR = 0xFF0D121A;
-    private static final int BG_CARD = 0xFF101722;
-    private static final int BG_CARD_HOVER = 0xFF162030;
-    private static final int BG_INPUT = 0xFF080B10;
-    private static final int BORDER_DEFAULT = 0xFF1E293B;
-    private static final int DEFAULT_ACCENT = 0xFFFF3344;
-    private static final int TEXT_PRIMARY = 0xFFF1F5F9;
-    private static final int TEXT_MUTED = 0xFF94A3B8;
-    private static final int STATUS_GREEN = 0xFF22C55E;
+    // Translucent dark-slate + electric-blue palette matching the target layout
+    private static final int PANEL_WIDTH = 104;
+    private static final int HEADER_HEIGHT = 15;
+    private static final int ROW_HEIGHT = 13;
+    private static final int MAX_PANEL_BODY_HEIGHT = 270;
+
+    private static final int BG_PANEL = 0xD812151E;
+    private static final int BG_HEADER = 0xE8161A25;
+    private static final int BG_INPUT = 0xE00D1017;
+    private static final int BG_MODAL = 0xF012151E;
+    private static final int BG_ROW_HOVER = 0x26FFFFFF;
+    private static final int BORDER_PANEL = 0xFF232938;
+    private static final int ACCENT_BLUE = 0xFF4E7CFF;
+    private static final int ACCENT_BLUE_FILL = 0x2A4E7CFF;
+    private static final int ACCENT_TEXT_ON = 0xFF7EA8FF;
+    private static final int TEXT_PRIMARY = 0xFFE6ECF5;
+    private static final int TEXT_MUTED = 0xFF8C96A8;
+    private static final int TOGGLE_OFF_TRACK = 0xFF282E3E;
+    private static final int TOGGLE_OFF_KNOB = 0xFF9AA5B8;
 
     private static final int[] COLOR_PRESETS = {
-            0xFFFF3344, 0xFFEF4444, 0xFF00E5FF, 0xFF22C55E, 0xFFF59E0B, 0xFFA855F7
+            0xFFFF3344, 0xFF4E7CFF, 0xFF00E5FF, 0xFF22C55E, 0xFFF59E0B, 0xFFA855F7
     };
+
+    private static final Map<Category, PanelState> PANEL_STATES = new EnumMap<>(Category.class);
+    private static int searchPanelX = -1;
+    private static int searchPanelY = -1;
 
     private final Screen parent;
     private final long openedAtNanos = System.nanoTime();
 
-    private Page activePage = Page.MODULES;
-    private Category selectedCategory = null; // null = All Modules
+    private ModalType activeModal = ModalType.NONE;
     private Module editingModule = null;
 
     private String searchQuery = "";
     private boolean searchFocused = false;
-    private String inputBuffer = "";
-    private boolean inputFocused = false;
-    private int scrollOffset = 0;
+    private String modalInput = "";
+    private boolean modalInputFocused = false;
+
+    private PanelState draggingPanel = null;
+    private boolean draggingSearch = false;
+    private double dragOffsetX;
+    private double dragOffsetY;
 
     private NumberSetting draggingSlider;
     private int sliderX;
@@ -87,346 +101,341 @@ public class ClickGuiScreen extends Screen {
     }
 
     @Override
+    protected void init() {
+        super.init();
+        if (PANEL_STATES.isEmpty() || searchPanelX < 0) {
+            layoutDefaultPanels();
+        }
+    }
+
+    private void layoutDefaultPanels() {
+        PANEL_STATES.clear();
+        Category[] cats = Category.values();
+        int totalCols = cats.length + 1; // +1 for SEARCH panel on the right
+        int gap = 6;
+        int totalW = totalCols * PANEL_WIDTH + (totalCols - 1) * gap;
+        int startX = Math.max(8, (this.width - totalW) / 2);
+        int startY = 18;
+
+        int x = startX;
+        int y = startY;
+        for (Category cat : cats) {
+            if (x + PANEL_WIDTH > this.width - 6 && x > startX) {
+                x = startX;
+                y += 165;
+            }
+            PANEL_STATES.put(cat, new PanelState(cat, x, y));
+            x += PANEL_WIDTH + gap;
+        }
+        if (x + PANEL_WIDTH > this.width - 6) {
+            x = startX;
+            y += 165;
+        }
+        searchPanelX = x;
+        searchPanelY = y;
+    }
+
+    @Override
     public boolean shouldPause() {
         return false;
     }
 
-    private int getAccent(NeonClient neon) {
-        HudModule hud = neon != null ? neon.getModuleManager().get(HudModule.class) : null;
-        return hud != null ? hud.accentColor.get() : DEFAULT_ACCENT;
-    }
-
-    private int[] getFrame() {
-        int fw = Math.min(540, this.width - 24);
-        int fh = Math.min(320, this.height - 24);
-        int fx = (this.width - fw) / 2;
-        int fy = (this.height - fh) / 2;
-        return new int[]{fx, fy, fw, fh};
-    }
-
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fill(0, 0, this.width, this.height, 0x8804060A);
+        // Light dim so live world / Title Screen shows right through behind panels
+        ctx.fill(0, 0, this.width, this.height, 0x3A04060A);
 
         NeonClient neon = NeonClient.getInstance();
         if (neon == null) return;
-        int accent = getAccent(neon);
 
-        int[] f = getFrame();
-        int fx = f[0], fy = f[1], fw = f[2], fh = f[3];
-
-        // Main obsidian container
-        RenderUtils.drawBox(ctx, fx, fy, fw, fh, BG_SURFACE, BORDER_DEFAULT);
-        ctx.fill(fx + 1, fy + 1, fx + fw - 1, fy + 3, accent);
-
-        renderHeader(ctx, neon, fx, fy, fw, accent, mouseX, mouseY);
-        renderSidebar(ctx, neon, fx, fy + 28, 112, fh - 28, accent, mouseX, mouseY);
-
-        int contentX = fx + 112;
-        int contentY = fy + 28;
-        int contentW = fw - 112;
-        int contentH = fh - 28;
-
-        if (activePage == Page.MODULES) {
-            renderModulesGrid(ctx, neon, contentX, contentY, contentW, contentH, accent, mouseX, mouseY);
-        } else if (activePage == Page.PROFILES) {
-            renderProfilesPane(ctx, neon, contentX, contentY, contentW, contentH, accent, mouseX, mouseY);
-        } else if (activePage == Page.FRIENDS) {
-            renderFriendsPane(ctx, neon, contentX, contentY, contentW, contentH, accent, mouseX, mouseY);
-        }
-
-        if (editingModule != null) {
-            renderModuleSettingsModal(ctx, editingModule, accent, mouseX, mouseY);
-        }
-    }
-
-    private void renderHeader(DrawContext ctx, NeonClient neon, int fx, int fy, int fw, int accent, int mouseX, int mouseY) {
-        ctx.fill(fx + 1, fy + 3, fx + fw - 1, fy + 28, BG_SIDEBAR);
-        ctx.drawHorizontalLine(fx + 1, fx + fw - 2, fy + 28, BORDER_DEFAULT);
-
-        RenderUtils.drawLogo(ctx, fx + 8, fy + 7, 16);
-        ctx.drawTextWithShadow(this.textRenderer, "Neon-Client", fx + 28, fy + 11, TEXT_PRIMARY);
-
-        int enabledCount = neon.getModuleManager().getEnabledModules().size();
-        int totalCount = neon.getModuleManager().getAll().size();
-        String badge = enabledCount + "/" + totalCount + " Active";
-        int bw = this.textRenderer.getWidth(badge) + 10;
-        int bx = fx + 100;
-        int badgeTint = (accent & 0x00FFFFFF) | 0x26000000;
-        RenderUtils.drawBox(ctx, bx, fy + 8, bw, 14, badgeTint, (accent & 0x00FFFFFF) | 0x66000000);
-        ctx.drawTextWithShadow(this.textRenderer, badge, bx + 5, fy + 11, TEXT_PRIMARY);
-
-        // Right-aligned header action buttons
-        int btnY = fy + 7;
-        int btnH = 16;
-        int curRight = fx + fw - 8;
-
-        curRight = drawHeaderButton(ctx, "Disable All", curRight, btnY, btnH, false, accent, mouseX, mouseY) - 5;
-        curRight = drawHeaderButton(ctx, "HUD", curRight, btnY, btnH, false, accent, mouseX, mouseY) - 5;
-        curRight = drawHeaderButton(ctx, "Friends", curRight, btnY, btnH, activePage == Page.FRIENDS, accent, mouseX, mouseY) - 5;
-        drawHeaderButton(ctx, "Profiles", curRight, btnY, btnH, activePage == Page.PROFILES, accent, mouseX, mouseY);
-    }
-
-    private int drawHeaderButton(DrawContext ctx, String label, int rightEdge, int y, int h, boolean active, int accent, int mouseX, int mouseY) {
-        int w = this.textRenderer.getWidth(label) + 12;
-        int x = rightEdge - w;
-        boolean hover = editingModule == null && RenderUtils.isHovered(mouseX, mouseY, x, y, w, h);
-        int bg = active ? ((accent & 0x00FFFFFF) | 0x40000000) : (hover ? BG_CARD_HOVER : BG_CARD);
-        int border = (active || hover) ? accent : BORDER_DEFAULT;
-        RenderUtils.drawBox(ctx, x, y, w, h, bg, border);
-        ctx.drawTextWithShadow(this.textRenderer, label, x + 6, y + 4, TEXT_PRIMARY);
-        return x;
-    }
-
-    private void renderSidebar(DrawContext ctx, NeonClient neon, int x, int y, int w, int h, int accent, int mouseX, int mouseY) {
-        ctx.fill(x + 1, y, x + w, y + h - 1, BG_SIDEBAR);
-        ctx.drawVerticalLine(x + w, y, y + h - 1, BORDER_DEFAULT);
-
-        int curY = y + 8;
-        // "All Modules" item
-        renderSidebarItem(ctx, "All Modules", neon.getModuleManager().getAll().size(),
-                activePage == Page.MODULES && selectedCategory == null,
-                x + 6, curY, w - 12, 18, accent, mouseX, mouseY);
-        curY += 22;
-
+        // Render all category dropdown panels side by side
         for (Category cat : Category.values()) {
-            int count = neon.getModuleManager().getByCategory(cat).size();
-            boolean active = activePage == Page.MODULES && selectedCategory == cat;
-            renderSidebarItem(ctx, cat.getDisplayName(), count, active, x + 6, curY, w - 12, 18, accent, mouseX, mouseY);
-            curY += 21;
+            PanelState panel = PANEL_STATES.get(cat);
+            if (panel != null) {
+                renderCategoryPanel(ctx, neon, panel, mouseX, mouseY);
+            }
+        }
+
+        // Top-right SEARCH panel
+        renderSearchPanel(ctx, mouseX, mouseY);
+
+        // Bottom-center CONFIGS (+ HUD / FRIENDS) bar
+        renderBottomBar(ctx, mouseX, mouseY);
+
+        // Active modal overlay (Module Settings, Configs, or Friends)
+        if (activeModal == ModalType.MODULE_SETTINGS && editingModule != null) {
+            renderModuleSettingsModal(ctx, editingModule, mouseX, mouseY);
+        } else if (activeModal == ModalType.CONFIGS) {
+            renderConfigsModal(ctx, neon, mouseX, mouseY);
+        } else if (activeModal == ModalType.FRIENDS) {
+            renderFriendsModal(ctx, neon, mouseX, mouseY);
         }
     }
 
-    private void renderSidebarItem(DrawContext ctx, String label, int count, boolean selected, int x, int y, int w, int h, int accent, int mouseX, int mouseY) {
-        boolean hover = editingModule == null && RenderUtils.isHovered(mouseX, mouseY, x, y, w, h);
-        int bg = selected ? ((accent & 0x00FFFFFF) | 0x2C000000) : (hover ? BG_CARD_HOVER : BG_SIDEBAR);
-        int border = selected ? ((accent & 0x00FFFFFF) | 0x77000000) : (hover ? BORDER_DEFAULT : BG_SIDEBAR);
-        RenderUtils.drawBox(ctx, x, y, w, h, bg, border);
-        if (selected) {
-            ctx.fill(x, y + 2, x + 2, y + h - 2, accent);
+    private void renderCategoryPanel(DrawContext ctx, NeonClient neon, PanelState panel, int mouseX, int mouseY) {
+        List<Module> modules = getFilteredModules(neon, panel.category);
+        int contentH = modules.size() * ROW_HEIGHT;
+        int bodyH = panel.collapsed ? 0 : Math.min(MAX_PANEL_BODY_HEIGHT, Math.max(ROW_HEIGHT, contentH));
+
+        // Ambient shadow
+        ctx.fill(panel.x + 2, panel.y + 2, panel.x + PANEL_WIDTH + 2, panel.y + HEADER_HEIGHT + bodyH + 2, 0x44000000);
+
+        // Header
+        ctx.fill(panel.x, panel.y, panel.x + PANEL_WIDTH, panel.y + HEADER_HEIGHT, BG_HEADER);
+        String headerTitle = panel.category.getDisplayName().toUpperCase(Locale.ROOT);
+        ctx.drawTextWithShadow(this.textRenderer, headerTitle, panel.x + 6, panel.y + 4, TEXT_PRIMARY);
+        String caret = panel.collapsed ? "v" : "^";
+        ctx.drawTextWithShadow(this.textRenderer, caret, panel.x + PANEL_WIDTH - 10, panel.y + 4, TEXT_MUTED);
+
+        if (panel.collapsed) {
+            RenderUtils.drawBorder(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT, BORDER_PANEL);
+            return;
         }
-        ctx.drawTextWithShadow(this.textRenderer, label, x + 7, y + 5, selected ? TEXT_PRIMARY : TEXT_MUTED);
-        String cStr = String.valueOf(count);
-        int cw = this.textRenderer.getWidth(cStr);
-        ctx.drawTextWithShadow(this.textRenderer, cStr, x + w - cw - 6, y + 5, selected ? accent : TEXT_MUTED);
-    }
 
-    private void renderModulesGrid(DrawContext ctx, NeonClient neon, int x, int y, int w, int h, int accent, int mouseX, int mouseY) {
-        // Search bar
-        int pad = 10;
-        int searchY = y + 8;
-        int searchW = w - pad * 2;
-        RenderUtils.drawBox(ctx, x + pad, searchY, searchW, 18, BG_INPUT, searchFocused ? accent : BORDER_DEFAULT);
-        String sText = searchQuery.isEmpty()
-                ? (searchFocused ? "_" : "Search modules... (Right-click any card for settings)")
-                : searchQuery + (searchFocused ? "_" : "");
-        ctx.drawTextWithShadow(this.textRenderer, sText, x + pad + 6, searchY + 5,
-                searchQuery.isEmpty() && !searchFocused ? TEXT_MUTED : TEXT_PRIMARY);
+        int bodyY = panel.y + HEADER_HEIGHT;
+        ctx.fill(panel.x, bodyY, panel.x + PANEL_WIDTH, bodyY + bodyH, BG_PANEL);
+        ctx.drawHorizontalLine(panel.x, panel.x + PANEL_WIDTH - 1, bodyY, BORDER_PANEL);
+        RenderUtils.drawBorder(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT + bodyH, BORDER_PANEL);
 
-        List<Module> modules = getFilteredModules(neon);
-        int gridX = x + pad;
-        int gridY = searchY + 24;
-        int gridW = searchW;
-        int gridH = h - 38;
+        if (modules.isEmpty()) {
+            ctx.drawTextWithShadow(this.textRenderer, "NONE", panel.x + 6, bodyY + 3, TEXT_MUTED);
+            return;
+        }
 
-        int cols = gridW >= 360 ? 3 : 2;
-        int gap = 6;
-        int cardW = (gridW - gap * (cols - 1)) / cols;
-        int cardH = 38;
+        int maxScroll = Math.max(0, contentH - bodyH);
+        panel.scrollOffset = Math.max(0, Math.min(maxScroll, panel.scrollOffset));
 
-        int rows = (int) Math.ceil(modules.size() / (double) cols);
-        int contentH = rows * (cardH + gap);
-        int maxScroll = Math.max(0, contentH - gridH);
-        scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset));
+        ctx.enableScissor(panel.x + 1, bodyY + 1, panel.x + PANEL_WIDTH - 1, bodyY + bodyH - 1);
+        int curY = bodyY - panel.scrollOffset;
 
-        ctx.enableScissor(gridX, gridY, gridX + gridW, gridY + gridH);
-        for (int i = 0; i < modules.size(); i++) {
-            Module mod = modules.get(i);
-            int col = i % cols;
-            int row = i / cols;
-            int cx = gridX + col * (cardW + gap);
-            int cy = gridY + row * (cardH + gap) - scrollOffset;
+        for (Module mod : modules) {
+            boolean hovered = activeModal == ModalType.NONE
+                    && RenderUtils.isHovered(mouseX, mouseY, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)
+                    && RenderUtils.isHovered(mouseX, mouseY, panel.x, bodyY, PANEL_WIDTH, bodyH);
 
-            if (cy + cardH < gridY || cy > gridY + gridH) continue;
-
-            boolean hover = editingModule == null
-                    && RenderUtils.isHovered(mouseX, mouseY, cx, cy, cardW, cardH)
-                    && RenderUtils.isHovered(mouseX, mouseY, gridX, gridY, gridW, gridH);
-
-            int bg = mod.isEnabled()
-                    ? ((accent & 0x00FFFFFF) | 0x22000000)
-                    : (hover ? BG_CARD_HOVER : BG_CARD);
-            int border = mod.isEnabled()
-                    ? ((accent & 0x00FFFFFF) | 0x88000000)
-                    : (hover ? 0xFF334155 : BORDER_DEFAULT);
-
-            RenderUtils.drawBox(ctx, cx, cy, cardW, cardH, bg, border);
             if (mod.isEnabled()) {
-                ctx.fill(cx + 1, cy + 1, cx + 3, cy + cardH - 1, accent);
+                ctx.fill(panel.x + 1, curY, panel.x + PANEL_WIDTH - 1, curY + ROW_HEIGHT, ACCENT_BLUE_FILL);
+                ctx.fill(panel.x + 1, curY, panel.x + 3, curY + ROW_HEIGHT, ACCENT_BLUE);
+            } else if (hovered) {
+                ctx.fill(panel.x + 1, curY, panel.x + PANEL_WIDTH - 1, curY + ROW_HEIGHT, BG_ROW_HOVER);
             }
 
-            // Status dot + Module name
-            int dotColor = mod.isEnabled() ? STATUS_GREEN : 0xFF475569;
-            ctx.fill(cx + 7, cy + 8, cx + 11, cy + 12, dotColor);
-            ctx.drawTextWithShadow(this.textRenderer, mod.getName(), cx + 15, cy + 6, TEXT_PRIMARY);
+            String upperName = formatModuleName(mod.getName());
+            int maxTextW = PANEL_WIDTH - 26;
+            String display = truncate(upperName, maxTextW);
+            ctx.drawTextWithShadow(this.textRenderer, display, panel.x + 6, curY + 3,
+                    mod.isEnabled() ? ACCENT_TEXT_ON : TEXT_PRIMARY);
 
-            // Keybind badge or settings dots on top-right
-            String rightTag = mod.getKeybind().isBound() ? KeyNameUtils.formatBind(mod.getKeybind()) : "...";
-            int rw = this.textRenderer.getWidth(rightTag);
-            ctx.drawTextWithShadow(this.textRenderer, rightTag, cx + cardW - rw - 6, cy + 6,
-                    mod.getKeybind().isBound() ? accent : TEXT_MUTED);
+            // Compact pill toggle switch on the right of each row
+            drawToggleSwitch(ctx, panel.x + PANEL_WIDTH - 18, curY + 3, mod.isEnabled());
 
-            // Truncated description line
-            String desc = truncate(mod.getDescription(), cardW - 14);
-            ctx.drawTextWithShadow(this.textRenderer, desc, cx + 7, cy + 22, TEXT_MUTED);
+            curY += ROW_HEIGHT;
         }
         ctx.disableScissor();
     }
 
-    private void renderProfilesPane(DrawContext ctx, NeonClient neon, int x, int y, int w, int h, int accent, int mouseX, int mouseY) {
-        int pad = 12;
-        ctx.drawTextWithShadow(this.textRenderer, "Profiles  (Active: " + neon.getConfigManager().getActiveProfile() + ")", x + pad, y + 10, TEXT_PRIMARY);
+    private void renderSearchPanel(DrawContext ctx, int mouseX, int mouseY) {
+        int h = HEADER_HEIGHT + 22;
+        ctx.fill(searchPanelX + 2, searchPanelY + 2, searchPanelX + PANEL_WIDTH + 2, searchPanelY + h + 2, 0x44000000);
+        ctx.fill(searchPanelX, searchPanelY, searchPanelX + PANEL_WIDTH, searchPanelY + HEADER_HEIGHT, BG_HEADER);
+        ctx.drawTextWithShadow(this.textRenderer, "SEARCH", searchPanelX + 6, searchPanelY + 4, TEXT_PRIMARY);
 
-        int inY = y + 26;
-        RenderUtils.drawBox(ctx, x + pad, inY, w - pad * 2 - 64, 18, BG_INPUT, inputFocused ? accent : BORDER_DEFAULT);
-        String txt = inputBuffer.isEmpty() ? (inputFocused ? "_" : "New profile name...") : inputBuffer + (inputFocused ? "_" : "");
-        ctx.drawTextWithShadow(this.textRenderer, txt, x + pad + 6, inY + 5, inputBuffer.isEmpty() && !inputFocused ? TEXT_MUTED : TEXT_PRIMARY);
+        int bodyY = searchPanelY + HEADER_HEIGHT;
+        ctx.fill(searchPanelX, bodyY, searchPanelX + PANEL_WIDTH, bodyY + 22, BG_PANEL);
+        ctx.drawHorizontalLine(searchPanelX, searchPanelX + PANEL_WIDTH - 1, bodyY, BORDER_PANEL);
+        RenderUtils.drawBorder(ctx, searchPanelX, searchPanelY, PANEL_WIDTH, h, BORDER_PANEL);
 
-        int saveX = x + w - pad - 58;
-        boolean saveHover = RenderUtils.isHovered(mouseX, mouseY, saveX, inY, 58, 18);
-        RenderUtils.drawBox(ctx, saveX, inY, 58, 18, saveHover ? accent : BG_CARD, accent);
-        ctx.drawTextWithShadow(this.textRenderer, "Save", saveX + 16, inY + 5, TEXT_PRIMARY);
+        int boxX = searchPanelX + 4;
+        int boxY = bodyY + 4;
+        int boxW = PANEL_WIDTH - 8;
+        int boxH = 14;
+        RenderUtils.drawBox(ctx, boxX, boxY, boxW, boxH, BG_INPUT, searchFocused ? ACCENT_BLUE : BORDER_PANEL);
+        String txt = searchQuery.isEmpty() ? (searchFocused ? "_" : "") : searchQuery + (searchFocused ? "_" : "");
+        ctx.drawTextWithShadow(this.textRenderer, truncate(txt, boxW - 6), boxX + 3, boxY + 3, TEXT_PRIMARY);
+    }
 
-        int curY = inY + 26;
-        for (String name : neon.getConfigManager().listProfiles()) {
-            if (curY + 20 > y + h - 8) break;
-            boolean active = name.equals(neon.getConfigManager().getActiveProfile());
-            boolean hover = RenderUtils.isHovered(mouseX, mouseY, x + pad, curY, w - pad * 2, 18);
-            RenderUtils.drawBox(ctx, x + pad, curY, w - pad * 2, 18, hover ? BG_CARD_HOVER : BG_CARD, active ? accent : BORDER_DEFAULT);
-            ctx.drawTextWithShadow(this.textRenderer, name, x + pad + 8, curY + 5, active ? TEXT_PRIMARY : TEXT_MUTED);
-            ctx.drawTextWithShadow(this.textRenderer, active ? "Active" : "Load", x + w - pad - 40, curY + 5, active ? STATUS_GREEN : accent);
-            curY += 22;
+    private void renderBottomBar(DrawContext ctx, int mouseX, int mouseY) {
+        String[] labels = {"CONFIGS", "HUD", "FRIENDS", "PANIC"};
+        int btnW = 54;
+        int btnH = 15;
+        int gap = 5;
+        int totalW = labels.length * btnW + (labels.length - 1) * gap;
+        int startX = (this.width - totalW) / 2;
+        int y = this.height - 20;
+
+        for (int i = 0; i < labels.length; i++) {
+            int bx = startX + i * (btnW + gap);
+            boolean hover = activeModal == ModalType.NONE && RenderUtils.isHovered(mouseX, mouseY, bx, y, btnW, btnH);
+            RenderUtils.drawBox(ctx, bx, y, btnW, btnH, hover ? BG_HEADER : BG_PANEL, hover ? ACCENT_BLUE : BORDER_PANEL);
+            int tw = this.textRenderer.getWidth(labels[i]);
+            ctx.drawTextWithShadow(this.textRenderer, labels[i], bx + (btnW - tw) / 2, y + 4, TEXT_PRIMARY);
         }
     }
 
-    private void renderFriendsPane(DrawContext ctx, NeonClient neon, int x, int y, int w, int h, int accent, int mouseX, int mouseY) {
-        int pad = 12;
-        ctx.drawTextWithShadow(this.textRenderer, "Friends  (" + neon.getFriendManager().getFriends().size() + ")", x + pad, y + 10, TEXT_PRIMARY);
-
-        int inY = y + 26;
-        RenderUtils.drawBox(ctx, x + pad, inY, w - pad * 2 - 64, 18, BG_INPUT, inputFocused ? accent : BORDER_DEFAULT);
-        String txt = inputBuffer.isEmpty() ? (inputFocused ? "_" : "Player username...") : inputBuffer + (inputFocused ? "_" : "");
-        ctx.drawTextWithShadow(this.textRenderer, txt, x + pad + 6, inY + 5, inputBuffer.isEmpty() && !inputFocused ? TEXT_MUTED : TEXT_PRIMARY);
-
-        int addX = x + w - pad - 58;
-        boolean addHover = RenderUtils.isHovered(mouseX, mouseY, addX, inY, 58, 18);
-        RenderUtils.drawBox(ctx, addX, inY, 58, 18, addHover ? accent : BG_CARD, accent);
-        ctx.drawTextWithShadow(this.textRenderer, "Add", addX + 19, inY + 5, TEXT_PRIMARY);
-
-        int curY = inY + 26;
-        for (String friend : neon.getFriendManager().getFriends()) {
-            if (curY + 20 > y + h - 8) break;
-            boolean hover = RenderUtils.isHovered(mouseX, mouseY, x + pad, curY, w - pad * 2, 18);
-            RenderUtils.drawBox(ctx, x + pad, curY, w - pad * 2, 18, hover ? BG_CARD_HOVER : BG_CARD, BORDER_DEFAULT);
-            ctx.drawTextWithShadow(this.textRenderer, friend, x + pad + 8, curY + 5, STATUS_GREEN);
-            ctx.drawTextWithShadow(this.textRenderer, "Remove", x + w - pad - 48, curY + 5, accent);
-            curY += 22;
-        }
+    private void drawToggleSwitch(DrawContext ctx, int x, int y, boolean on) {
+        int trackW = 13;
+        int trackH = 7;
+        ctx.fill(x, y, x + trackW, y + trackH, on ? ACCENT_BLUE : TOGGLE_OFF_TRACK);
+        int knobX = on ? (x + trackW - 6) : (x + 1);
+        ctx.fill(knobX, y + 1, knobX + 5, y + trackH - 1, on ? 0xFFFFFFFF : TOGGLE_OFF_KNOB);
     }
 
-    private void renderModuleSettingsModal(DrawContext ctx, Module mod, int accent, int mouseX, int mouseY) {
-        ctx.fill(0, 0, this.width, this.height, 0x99020408);
+    private void renderModuleSettingsModal(DrawContext ctx, Module mod, int mouseX, int mouseY) {
+        ctx.fill(0, 0, this.width, this.height, 0x80020408);
 
-        List<Setting<?>> visibleSettings = new ArrayList<>();
+        List<Setting<?>> visible = new ArrayList<>();
         for (Setting<?> s : mod.getSettings()) {
-            if (s.isVisible()) visibleSettings.add(s);
+            if (s.isVisible()) visible.add(s);
         }
 
-        int modalW = 280;
-        int rowH = 18;
-        int modalH = Math.min(24 + 18 + (visibleSettings.size() + 3) * rowH + 28, this.height - 24);
+        int modalW = 260;
+        int rowH = 17;
+        int modalH = Math.min(22 + 16 + (visible.size() + 3) * rowH + 26, this.height - 24);
         int mx = (this.width - modalW) / 2;
         int my = (this.height - modalH) / 2;
 
-        RenderUtils.drawBox(ctx, mx, my, modalW, modalH, BG_SURFACE, accent);
-        ctx.fill(mx, my, mx + modalW, my + 20, accent);
-        ctx.drawTextWithShadow(this.textRenderer, mod.getName() + " — Settings", mx + 8, my + 6, 0xFFFFFFFF);
-        ctx.drawTextWithShadow(this.textRenderer, "X", mx + modalW - 12, my + 6, 0xFFFFFFFF);
+        RenderUtils.drawBox(ctx, mx, my, modalW, modalH, BG_MODAL, ACCENT_BLUE);
+        ctx.fill(mx + 1, my + 1, mx + modalW - 1, my + 18, BG_HEADER);
+        ctx.drawHorizontalLine(mx + 1, mx + modalW - 2, my + 18, BORDER_PANEL);
+        ctx.drawTextWithShadow(this.textRenderer, formatModuleName(mod.getName()), mx + 8, my + 5, ACCENT_TEXT_ON);
+        ctx.drawTextWithShadow(this.textRenderer, "X", mx + modalW - 12, my + 5, TEXT_MUTED);
 
-        int curY = my + 25;
+        int curY = my + 22;
         ctx.drawTextWithShadow(this.textRenderer, truncate(mod.getDescription(), modalW - 16), mx + 8, curY, TEXT_MUTED);
         curY += 14;
-        ctx.drawHorizontalLine(mx + 6, mx + modalW - 7, curY, BORDER_DEFAULT);
-        curY += 4;
 
-        for (Setting<?> setting : visibleSettings) {
-            renderModalSettingRow(ctx, setting, mx + 8, curY, modalW - 16, rowH, accent, mouseX, mouseY);
+        for (Setting<?> setting : visible) {
+            renderModalSettingRow(ctx, setting, mx + 8, curY, modalW - 16, rowH, mouseX, mouseY);
             curY += rowH;
         }
 
         // Keybind row
         boolean bindHover = RenderUtils.isHovered(mouseX, mouseY, mx + 8, curY, modalW - 16, rowH);
-        ctx.fill(mx + 8, curY, mx + modalW - 8, curY + rowH - 1, bindHover ? BG_CARD_HOVER : BG_CARD);
+        ctx.fill(mx + 8, curY, mx + modalW - 8, curY + rowH - 1, bindHover ? BG_ROW_HOVER : BG_INPUT);
         String bindVal = listeningBindModule == mod
-                ? "[Press Key...]"
+                ? "[PRESS KEY...]"
                 : KeyNameUtils.formatBind(mod.getKeybind()) + " (" + mod.getKeybind().mode().name() + ")";
-        ctx.drawTextWithShadow(this.textRenderer, "Keybind", mx + 12, curY + 5, TEXT_PRIMARY);
+        ctx.drawTextWithShadow(this.textRenderer, "KEYBIND", mx + 12, curY + 4, TEXT_PRIMARY);
         int bw = this.textRenderer.getWidth(bindVal);
-        ctx.drawTextWithShadow(this.textRenderer, bindVal, mx + modalW - 12 - bw, curY + 5, accent);
+        ctx.drawTextWithShadow(this.textRenderer, bindVal, mx + modalW - 12 - bw, curY + 4, ACCENT_TEXT_ON);
         curY += rowH;
 
-        renderModalToggleRow(ctx, "Enabled", mod.isEnabled(), mx + 8, curY, modalW - 16, rowH, accent, mouseX, mouseY);
+        // Enabled & Drawn rows
+        renderModalToggleRow(ctx, "ENABLED", mod.isEnabled(), mx + 8, curY, modalW - 16, rowH, mouseX, mouseY);
         curY += rowH;
-        renderModalToggleRow(ctx, "Visible in ArrayList", mod.isDrawn(), mx + 8, curY, modalW - 16, rowH, accent, mouseX, mouseY);
+        renderModalToggleRow(ctx, "DRAWN IN HUD", mod.isDrawn(), mx + 8, curY, modalW - 16, rowH, mouseX, mouseY);
 
-        int btnY = my + modalH - 22;
-        int btnW = 64;
-        boolean resetHover = RenderUtils.isHovered(mouseX, mouseY, mx + 8, btnY, btnW, 16);
-        RenderUtils.drawBox(ctx, mx + 8, btnY, btnW, 16, resetHover ? BG_CARD_HOVER : BG_CARD, BORDER_DEFAULT);
-        ctx.drawTextWithShadow(this.textRenderer, "Reset", mx + 24, btnY + 4, TEXT_PRIMARY);
+        int btnY = my + modalH - 21;
+        int btnW = 60;
+        boolean rHover = RenderUtils.isHovered(mouseX, mouseY, mx + 8, btnY, btnW, 15);
+        RenderUtils.drawBox(ctx, mx + 8, btnY, btnW, 15, rHover ? BG_ROW_HOVER : BG_HEADER, BORDER_PANEL);
+        ctx.drawTextWithShadow(this.textRenderer, "RESET", mx + 22, btnY + 4, TEXT_PRIMARY);
 
-        boolean backHover = RenderUtils.isHovered(mouseX, mouseY, mx + modalW - btnW - 8, btnY, btnW, 16);
-        RenderUtils.drawBox(ctx, mx + modalW - btnW - 8, btnY, btnW, 16, backHover ? accent : BG_CARD, BORDER_DEFAULT);
-        ctx.drawTextWithShadow(this.textRenderer, "Done", mx + modalW - btnW + 12, btnY + 4, TEXT_PRIMARY);
+        boolean dHover = RenderUtils.isHovered(mouseX, mouseY, mx + modalW - btnW - 8, btnY, btnW, 15);
+        RenderUtils.drawBox(ctx, mx + modalW - btnW - 8, btnY, btnW, 15, dHover ? ACCENT_BLUE : BG_HEADER, ACCENT_BLUE);
+        ctx.drawTextWithShadow(this.textRenderer, "DONE", mx + modalW - btnW + 10, btnY + 4, TEXT_PRIMARY);
     }
 
-    private void renderModalToggleRow(DrawContext ctx, String label, boolean state, int x, int y, int w, int h, int accent, int mouseX, int mouseY) {
+    private void renderModalToggleRow(DrawContext ctx, String label, boolean on, int x, int y, int w, int h, int mouseX, int mouseY) {
         boolean hover = RenderUtils.isHovered(mouseX, mouseY, x, y, w, h);
-        ctx.fill(x, y, x + w, y + h - 1, hover ? BG_CARD_HOVER : BG_CARD);
-        ctx.drawTextWithShadow(this.textRenderer, label, x + 4, y + 5, TEXT_PRIMARY);
-        RenderUtils.drawBox(ctx, x + w - 14, y + 4, 10, 10, state ? accent : BG_INPUT, BORDER_DEFAULT);
+        ctx.fill(x, y, x + w, y + h - 1, hover ? BG_ROW_HOVER : BG_INPUT);
+        ctx.drawTextWithShadow(this.textRenderer, label, x + 4, y + 4, TEXT_PRIMARY);
+        drawToggleSwitch(ctx, x + w - 18, y + 5, on);
     }
 
-    private void renderModalSettingRow(DrawContext ctx, Setting<?> setting, int x, int y, int w, int h, int accent, int mouseX, int mouseY) {
+    private void renderModalSettingRow(DrawContext ctx, Setting<?> setting, int x, int y, int w, int h, int mouseX, int mouseY) {
         boolean hover = RenderUtils.isHovered(mouseX, mouseY, x, y, w, h);
-        ctx.fill(x, y, x + w, y + h - 1, hover ? BG_CARD_HOVER : BG_CARD);
+        ctx.fill(x, y, x + w, y + h - 1, hover ? BG_ROW_HOVER : BG_INPUT);
 
+        String name = setting.getName().toUpperCase(Locale.ROOT);
         if (setting instanceof BooleanSetting boolSetting) {
-            ctx.drawTextWithShadow(this.textRenderer, boolSetting.getName(), x + 4, y + 5, TEXT_PRIMARY);
-            RenderUtils.drawBox(ctx, x + w - 14, y + 4, 10, 10, boolSetting.get() ? accent : BG_INPUT, BORDER_DEFAULT);
+            ctx.drawTextWithShadow(this.textRenderer, name, x + 4, y + 4, TEXT_PRIMARY);
+            drawToggleSwitch(ctx, x + w - 18, y + 5, boolSetting.get());
         } else if (setting instanceof NumberSetting numSetting) {
             double pct = (numSetting.getMax() > numSetting.getMin())
                     ? (numSetting.get() - numSetting.getMin()) / (numSetting.getMax() - numSetting.getMin())
                     : 0.0;
-            int barX = x + 100;
-            int barW = w - 142;
+            int barX = x + 96;
+            int barW = w - 138;
             int barY = y + 7;
-            ctx.fill(barX, barY, barX + barW, barY + 4, BG_INPUT);
-            ctx.fill(barX, barY, barX + (int) Math.round(barW * pct), barY + 4, accent);
-            ctx.drawTextWithShadow(this.textRenderer, numSetting.getName(), x + 4, y + 5, TEXT_PRIMARY);
+            ctx.fill(barX, barY, barX + barW, barY + 3, TOGGLE_OFF_TRACK);
+            ctx.fill(barX, barY, barX + (int) Math.round(barW * pct), barY + 3, ACCENT_BLUE);
+            ctx.drawTextWithShadow(this.textRenderer, truncate(name, 88), x + 4, y + 4, TEXT_PRIMARY);
             String val = String.format(Locale.ROOT, "%.2f", numSetting.get()).replaceAll("\\.?0+$", "");
             int vw = this.textRenderer.getWidth(val);
-            ctx.drawTextWithShadow(this.textRenderer, val, x + w - vw - 4, y + 5, TEXT_MUTED);
+            ctx.drawTextWithShadow(this.textRenderer, val, x + w - vw - 4, y + 4, ACCENT_TEXT_ON);
         } else if (setting instanceof EnumSetting<?> enumSetting) {
-            ctx.drawTextWithShadow(this.textRenderer, enumSetting.getName(), x + 4, y + 5, TEXT_PRIMARY);
+            ctx.drawTextWithShadow(this.textRenderer, name, x + 4, y + 4, TEXT_PRIMARY);
             String val = enumSetting.get().name();
             int vw = this.textRenderer.getWidth(val);
-            ctx.drawTextWithShadow(this.textRenderer, val, x + w - vw - 4, y + 5, accent);
+            ctx.drawTextWithShadow(this.textRenderer, val, x + w - vw - 4, y + 4, ACCENT_TEXT_ON);
         } else if (setting instanceof ColorSetting colorSetting) {
-            ctx.drawTextWithShadow(this.textRenderer, colorSetting.getName(), x + 4, y + 5, TEXT_PRIMARY);
-            RenderUtils.drawBox(ctx, x + w - 18, y + 4, 14, 10, colorSetting.get(), BORDER_DEFAULT);
+            ctx.drawTextWithShadow(this.textRenderer, name, x + 4, y + 4, TEXT_PRIMARY);
+            RenderUtils.drawBox(ctx, x + w - 18, y + 4, 14, 9, colorSetting.get(), BORDER_PANEL);
         } else if (setting instanceof BlockListSetting listSetting) {
-            ctx.drawTextWithShadow(this.textRenderer, listSetting.getName() + " (" + listSetting.get().size() + " blocks)", x + 4, y + 5, TEXT_MUTED);
+            ctx.drawTextWithShadow(this.textRenderer, name + " (" + listSetting.get().size() + ")", x + 4, y + 4, TEXT_MUTED);
+        }
+    }
+
+    private void renderConfigsModal(DrawContext ctx, NeonClient neon, int mouseX, int mouseY) {
+        ctx.fill(0, 0, this.width, this.height, 0x80020408);
+        int w = 240, h = 200;
+        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        RenderUtils.drawBox(ctx, x, y, w, h, BG_MODAL, ACCENT_BLUE);
+        ctx.fill(x + 1, y + 1, x + w - 1, y + 18, BG_HEADER);
+        ctx.drawTextWithShadow(this.textRenderer, "CONFIGS (" + neon.getConfigManager().getActiveProfile() + ")", x + 8, y + 5, ACCENT_TEXT_ON);
+        ctx.drawTextWithShadow(this.textRenderer, "X", x + w - 12, y + 5, TEXT_MUTED);
+
+        int inY = y + 24;
+        RenderUtils.drawBox(ctx, x + 8, inY, w - 70, 16, BG_INPUT, modalInputFocused ? ACCENT_BLUE : BORDER_PANEL);
+        String txt = modalInput.isEmpty() ? (modalInputFocused ? "_" : "Profile name...") : modalInput + (modalInputFocused ? "_" : "");
+        ctx.drawTextWithShadow(this.textRenderer, txt, x + 12, inY + 4, modalInput.isEmpty() && !modalInputFocused ? TEXT_MUTED : TEXT_PRIMARY);
+
+        int saveX = x + w - 56;
+        boolean sHover = RenderUtils.isHovered(mouseX, mouseY, saveX, inY, 48, 16);
+        RenderUtils.drawBox(ctx, saveX, inY, 48, 16, sHover ? ACCENT_BLUE : BG_HEADER, ACCENT_BLUE);
+        ctx.drawTextWithShadow(this.textRenderer, "SAVE", saveX + 12, inY + 4, TEXT_PRIMARY);
+
+        int curY = inY + 22;
+        for (String name : neon.getConfigManager().listProfiles()) {
+            if (curY + 17 > y + h - 6) break;
+            boolean active = name.equals(neon.getConfigManager().getActiveProfile());
+            boolean hover = RenderUtils.isHovered(mouseX, mouseY, x + 8, curY, w - 16, 16);
+            ctx.fill(x + 8, curY, x + w - 8, curY + 15, hover ? BG_ROW_HOVER : BG_INPUT);
+            if (active) ctx.fill(x + 8, curY, x + 10, curY + 15, ACCENT_BLUE);
+            ctx.drawTextWithShadow(this.textRenderer, name, x + 14, curY + 4, active ? ACCENT_TEXT_ON : TEXT_PRIMARY);
+            ctx.drawTextWithShadow(this.textRenderer, active ? "ACTIVE" : "LOAD", x + w - 44, curY + 4, ACCENT_TEXT_ON);
+            curY += 17;
+        }
+    }
+
+    private void renderFriendsModal(DrawContext ctx, NeonClient neon, int mouseX, int mouseY) {
+        ctx.fill(0, 0, this.width, this.height, 0x80020408);
+        int w = 240, h = 200;
+        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        RenderUtils.drawBox(ctx, x, y, w, h, BG_MODAL, ACCENT_BLUE);
+        ctx.fill(x + 1, y + 1, x + w - 1, y + 18, BG_HEADER);
+        ctx.drawTextWithShadow(this.textRenderer, "FRIENDS (" + neon.getFriendManager().getFriends().size() + ")", x + 8, y + 5, ACCENT_TEXT_ON);
+        ctx.drawTextWithShadow(this.textRenderer, "X", x + w - 12, y + 5, TEXT_MUTED);
+
+        int inY = y + 24;
+        RenderUtils.drawBox(ctx, x + 8, inY, w - 70, 16, BG_INPUT, modalInputFocused ? ACCENT_BLUE : BORDER_PANEL);
+        String txt = modalInput.isEmpty() ? (modalInputFocused ? "_" : "Username...") : modalInput + (modalInputFocused ? "_" : "");
+        ctx.drawTextWithShadow(this.textRenderer, txt, x + 12, inY + 4, modalInput.isEmpty() && !modalInputFocused ? TEXT_MUTED : TEXT_PRIMARY);
+
+        int addX = x + w - 56;
+        boolean aHover = RenderUtils.isHovered(mouseX, mouseY, addX, inY, 48, 16);
+        RenderUtils.drawBox(ctx, addX, inY, 48, 16, aHover ? ACCENT_BLUE : BG_HEADER, ACCENT_BLUE);
+        ctx.drawTextWithShadow(this.textRenderer, "ADD", addX + 14, inY + 4, TEXT_PRIMARY);
+
+        int curY = inY + 22;
+        for (String friend : neon.getFriendManager().getFriends()) {
+            if (curY + 17 > y + h - 6) break;
+            boolean hover = RenderUtils.isHovered(mouseX, mouseY, x + 8, curY, w - 16, 16);
+            ctx.fill(x + 8, curY, x + w - 8, curY + 15, hover ? BG_ROW_HOVER : BG_INPUT);
+            ctx.drawTextWithShadow(this.textRenderer, friend, x + 14, curY + 4, 0xFF22C55E);
+            ctx.drawTextWithShadow(this.textRenderer, "REMOVE", x + w - 48, curY + 4, 0xFFFF5566);
+            curY += 17;
         }
     }
 
@@ -448,161 +457,134 @@ public class ClickGuiScreen extends Screen {
         NeonClient neon = NeonClient.getInstance();
         if (neon == null) return super.mouseClicked(click, doubled);
 
-        if (editingModule != null) {
-            return handleModalClick(editingModule, mx, my, button);
+        if (activeModal == ModalType.MODULE_SETTINGS && editingModule != null) {
+            return handleModuleModalClick(editingModule, mx, my, button);
+        }
+        if (activeModal == ModalType.CONFIGS) {
+            return handleConfigsModalClick(neon, mx, my, button);
+        }
+        if (activeModal == ModalType.FRIENDS) {
+            return handleFriendsModalClick(neon, mx, my, button);
         }
 
-        int[] f = getFrame();
-        int fx = f[0], fy = f[1], fw = f[2], fh = f[3];
-
-        // Header buttons
-        if (button == 0 && RenderUtils.isHovered(mx, my, fx, fy, fw, 28)) {
-            int curRight = fx + fw - 8;
-            int wDisable = this.textRenderer.getWidth("Disable All") + 12;
-            if (RenderUtils.isHovered(mx, my, curRight - wDisable, fy + 7, wDisable, 16)) {
-                neon.getModuleManager().disableAll();
-                saveSoon();
-                return true;
-            }
-            curRight -= wDisable + 5;
-
-            int wHud = this.textRenderer.getWidth("HUD") + 12;
-            if (RenderUtils.isHovered(mx, my, curRight - wHud, fy + 7, wHud, 16)) {
-                if (this.client != null) this.client.setScreen(new HudEditorScreen(this));
-                return true;
-            }
-            curRight -= wHud + 5;
-
-            int wFriends = this.textRenderer.getWidth("Friends") + 12;
-            if (RenderUtils.isHovered(mx, my, curRight - wFriends, fy + 7, wFriends, 16)) {
-                activePage = Page.FRIENDS;
-                inputBuffer = "";
-                inputFocused = false;
-                return true;
-            }
-            curRight -= wFriends + 5;
-
-            int wProfiles = this.textRenderer.getWidth("Profiles") + 12;
-            if (RenderUtils.isHovered(mx, my, curRight - wProfiles, fy + 7, wProfiles, 16)) {
-                activePage = Page.PROFILES;
-                inputBuffer = "";
-                inputFocused = false;
-                return true;
-            }
-        }
-
-        // Sidebar clicks
-        if (button == 0 && RenderUtils.isHovered(mx, my, fx, fy + 28, 112, fh - 28)) {
-            int curY = fy + 36;
-            if (RenderUtils.isHovered(mx, my, fx + 6, curY, 100, 18)) {
-                activePage = Page.MODULES;
-                selectedCategory = null;
-                scrollOffset = 0;
-                return true;
-            }
-            curY += 22;
-            for (Category cat : Category.values()) {
-                if (RenderUtils.isHovered(mx, my, fx + 6, curY, 100, 18)) {
-                    activePage = Page.MODULES;
-                    selectedCategory = cat;
-                    scrollOffset = 0;
+        // Bottom-center buttons: CONFIGS, HUD, FRIENDS, PANIC
+        int btnW = 54, btnH = 15, gap = 5;
+        int totalW = 4 * btnW + 3 * gap;
+        int startX = (this.width - totalW) / 2;
+        int by = this.height - 20;
+        if (button == 0 && RenderUtils.isHovered(mx, my, startX, by, totalW, btnH)) {
+            for (int i = 0; i < 4; i++) {
+                int bx = startX + i * (btnW + gap);
+                if (RenderUtils.isHovered(mx, my, bx, by, btnW, btnH)) {
+                    if (i == 0) {
+                        activeModal = ModalType.CONFIGS;
+                        modalInput = "";
+                        modalInputFocused = false;
+                    } else if (i == 1) {
+                        if (this.client != null) this.client.setScreen(new HudEditorScreen(this));
+                    } else if (i == 2) {
+                        activeModal = ModalType.FRIENDS;
+                        modalInput = "";
+                        modalInputFocused = false;
+                    } else {
+                        neon.getModuleManager().disableAll();
+                        saveSoon();
+                    }
                     return true;
                 }
-                curY += 21;
             }
         }
 
-        int contentX = fx + 112;
-        int contentY = fy + 28;
-        int contentW = fw - 112;
-        int contentH = fh - 28;
-
-        if (activePage == Page.PROFILES) {
-            return handleProfilesClick(neon, contentX, contentY, contentW, mx, my, button);
+        // Search panel header drag or input focus
+        if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY, PANEL_WIDTH, HEADER_HEIGHT)) {
+            if (button == 0) {
+                draggingSearch = true;
+                dragOffsetX = mx - searchPanelX;
+                dragOffsetY = my - searchPanelY;
+            }
+            return true;
         }
-        if (activePage == Page.FRIENDS) {
-            return handleFriendsClick(neon, contentX, contentY, contentW, mx, my, button);
-        }
-
-        // Search bar click
-        int pad = 10;
-        int searchY = contentY + 8;
-        int searchW = contentW - pad * 2;
-        if (RenderUtils.isHovered(mx, my, contentX + pad, searchY, searchW, 18)) {
+        if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY + HEADER_HEIGHT, PANEL_WIDTH, 22)) {
             searchFocused = true;
             return true;
         }
         searchFocused = false;
 
-        // Module cards click
-        List<Module> modules = getFilteredModules(neon);
-        int gridX = contentX + pad;
-        int gridY = searchY + 24;
-        int gridW = searchW;
-        int gridH = contentH - 38;
-        if (!RenderUtils.isHovered(mx, my, gridX, gridY, gridW, gridH)) {
-            return super.mouseClicked(click, doubled);
-        }
+        // Category panels
+        for (Category cat : Category.values()) {
+            PanelState panel = PANEL_STATES.get(cat);
+            if (panel == null) continue;
 
-        int cols = gridW >= 360 ? 3 : 2;
-        int gap = 6;
-        int cardW = (gridW - gap * (cols - 1)) / cols;
-        int cardH = 38;
-
-        for (int i = 0; i < modules.size(); i++) {
-            Module mod = modules.get(i);
-            int cx = gridX + (i % cols) * (cardW + gap);
-            int cy = gridY + (i / cols) * (cardH + gap) - scrollOffset;
-            if (RenderUtils.isHovered(mx, my, cx, cy, cardW, cardH)) {
+            if (RenderUtils.isHovered(mx, my, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT)) {
                 if (button == 0) {
-                    mod.toggle();
-                    saveSoon();
+                    draggingPanel = panel;
+                    dragOffsetX = mx - panel.x;
+                    dragOffsetY = my - panel.y;
                 } else if (button == 1) {
-                    editingModule = mod;
+                    panel.collapsed = !panel.collapsed;
                 }
                 return true;
+            }
+            if (panel.collapsed) continue;
+
+            List<Module> modules = getFilteredModules(neon, panel.category);
+            int bodyH = Math.min(MAX_PANEL_BODY_HEIGHT, Math.max(ROW_HEIGHT, modules.size() * ROW_HEIGHT));
+            int bodyY = panel.y + HEADER_HEIGHT;
+            if (!RenderUtils.isHovered(mx, my, panel.x, bodyY, PANEL_WIDTH, bodyH)) continue;
+
+            int curY = bodyY - panel.scrollOffset;
+            for (Module mod : modules) {
+                if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)) {
+                    if (button == 0) {
+                        mod.toggle();
+                        saveSoon();
+                    } else if (button == 1) {
+                        editingModule = mod;
+                        activeModal = ModalType.MODULE_SETTINGS;
+                    }
+                    return true;
+                }
+                curY += ROW_HEIGHT;
             }
         }
         return super.mouseClicked(click, doubled);
     }
 
-    private boolean handleModalClick(Module mod, double mx, double my, int button) {
-        List<Setting<?>> visibleSettings = new ArrayList<>();
+    private boolean handleModuleModalClick(Module mod, double mx, double my, int button) {
+        List<Setting<?>> visible = new ArrayList<>();
         for (Setting<?> s : mod.getSettings()) {
-            if (s.isVisible()) visibleSettings.add(s);
+            if (s.isVisible()) visible.add(s);
         }
 
-        int modalW = 280;
-        int rowH = 18;
-        int modalH = Math.min(24 + 18 + (visibleSettings.size() + 3) * rowH + 28, this.height - 24);
+        int modalW = 260, rowH = 17;
+        int modalH = Math.min(22 + 16 + (visible.size() + 3) * rowH + 26, this.height - 24);
         int x = (this.width - modalW) / 2;
         int y = (this.height - modalH) / 2;
 
-        if (!RenderUtils.isHovered(mx, my, x, y, modalW, modalH)) {
-            editingModule = null;
-            return true;
-        }
-        if (button == 0 && RenderUtils.isHovered(mx, my, x + modalW - 18, y, 18, 20)) {
+        if (!RenderUtils.isHovered(mx, my, x, y, modalW, modalH)
+                || (button == 0 && RenderUtils.isHovered(mx, my, x + modalW - 18, y, 18, 18))) {
+            activeModal = ModalType.NONE;
             editingModule = null;
             return true;
         }
 
-        int btnY = y + modalH - 22;
-        int btnW = 64;
-        if (button == 0 && RenderUtils.isHovered(mx, my, x + 8, btnY, btnW, 16)) {
+        int btnY = y + modalH - 21;
+        int btnW = 60;
+        if (button == 0 && RenderUtils.isHovered(mx, my, x + 8, btnY, btnW, 15)) {
             for (Setting<?> s : mod.getSettings()) s.reset();
             saveSoon();
             return true;
         }
-        if (button == 0 && RenderUtils.isHovered(mx, my, x + modalW - btnW - 8, btnY, btnW, 16)) {
+        if (button == 0 && RenderUtils.isHovered(mx, my, x + modalW - btnW - 8, btnY, btnW, 15)) {
+            activeModal = ModalType.NONE;
             editingModule = null;
             return true;
         }
 
-        int curY = y + 43;
-        for (Setting<?> setting : visibleSettings) {
+        int curY = y + 36;
+        for (Setting<?> setting : visible) {
             if (RenderUtils.isHovered(mx, my, x + 8, curY, modalW - 16, rowH)) {
-                handleSettingClick(setting, x + 8 + 100, (modalW - 16) - 142, mx, button);
+                handleSettingClick(setting, x + 8 + 96, (modalW - 16) - 138, mx, button);
                 return true;
             }
             curY += rowH;
@@ -637,61 +619,73 @@ public class ClickGuiScreen extends Screen {
         return true;
     }
 
-    private boolean handleProfilesClick(NeonClient neon, int x, int y, int w, double mx, double my, int button) {
+    private boolean handleConfigsModalClick(NeonClient neon, double mx, double my, int button) {
+        int w = 240, h = 200;
+        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        if (!RenderUtils.isHovered(mx, my, x, y, w, h)
+                || (button == 0 && RenderUtils.isHovered(mx, my, x + w - 18, y, 18, 18))) {
+            activeModal = ModalType.NONE;
+            return true;
+        }
         if (button != 0) return true;
-        int pad = 12;
-        int inY = y + 26;
-        if (RenderUtils.isHovered(mx, my, x + pad, inY, w - pad * 2 - 64, 18)) {
-            inputFocused = true;
+
+        int inY = y + 24;
+        if (RenderUtils.isHovered(mx, my, x + 8, inY, w - 70, 16)) {
+            modalInputFocused = true;
             return true;
         }
-        inputFocused = false;
+        modalInputFocused = false;
 
-        int saveX = x + w - pad - 58;
-        if (RenderUtils.isHovered(mx, my, saveX, inY, 58, 18)) {
-            String target = inputBuffer.isBlank() ? neon.getConfigManager().getActiveProfile() : inputBuffer.trim();
+        if (RenderUtils.isHovered(mx, my, x + w - 56, inY, 48, 16)) {
+            String target = modalInput.isBlank() ? neon.getConfigManager().getActiveProfile() : modalInput.trim();
             neon.getConfigManager().saveProfile(target);
-            inputBuffer = "";
+            modalInput = "";
             return true;
         }
 
-        int curY = inY + 26;
+        int curY = inY + 22;
         for (String name : neon.getConfigManager().listProfiles()) {
-            if (RenderUtils.isHovered(mx, my, x + pad, curY, w - pad * 2, 18)) {
+            if (RenderUtils.isHovered(mx, my, x + 8, curY, w - 16, 16)) {
                 neon.getConfigManager().loadProfile(name);
                 return true;
             }
-            curY += 22;
+            curY += 17;
         }
         return true;
     }
 
-    private boolean handleFriendsClick(NeonClient neon, int x, int y, int w, double mx, double my, int button) {
-        if (button != 0) return true;
-        int pad = 12;
-        int inY = y + 26;
-        if (RenderUtils.isHovered(mx, my, x + pad, inY, w - pad * 2 - 64, 18)) {
-            inputFocused = true;
+    private boolean handleFriendsModalClick(NeonClient neon, double mx, double my, int button) {
+        int w = 240, h = 200;
+        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        if (!RenderUtils.isHovered(mx, my, x, y, w, h)
+                || (button == 0 && RenderUtils.isHovered(mx, my, x + w - 18, y, 18, 18))) {
+            activeModal = ModalType.NONE;
             return true;
         }
-        inputFocused = false;
+        if (button != 0) return true;
 
-        int addX = x + w - pad - 58;
-        if (RenderUtils.isHovered(mx, my, addX, inY, 58, 18) && !inputBuffer.isBlank()) {
-            neon.getFriendManager().add(inputBuffer.trim());
-            inputBuffer = "";
+        int inY = y + 24;
+        if (RenderUtils.isHovered(mx, my, x + 8, inY, w - 70, 16)) {
+            modalInputFocused = true;
+            return true;
+        }
+        modalInputFocused = false;
+
+        if (RenderUtils.isHovered(mx, my, x + w - 56, inY, 48, 16) && !modalInput.isBlank()) {
+            neon.getFriendManager().add(modalInput.trim());
+            modalInput = "";
             saveSoon();
             return true;
         }
 
-        int curY = inY + 26;
+        int curY = inY + 22;
         for (String friend : new ArrayList<>(neon.getFriendManager().getFriends())) {
-            if (RenderUtils.isHovered(mx, my, x + pad, curY, w - pad * 2, 18)) {
+            if (RenderUtils.isHovered(mx, my, x + 8, curY, w - 16, 16)) {
                 neon.getFriendManager().remove(friend);
                 saveSoon();
                 return true;
             }
-            curY += 22;
+            curY += 17;
         }
         return true;
     }
@@ -726,14 +720,23 @@ public class ClickGuiScreen extends Screen {
     private void updateSlider(double mouseX) {
         if (draggingSlider == null || sliderWidth <= 0) return;
         double pct = Math.max(0.0, Math.min(1.0, (mouseX - sliderX) / sliderWidth));
-        double value = draggingSlider.getMin() + pct * (draggingSlider.getMax() - draggingSlider.getMin());
-        draggingSlider.set(value);
+        draggingSlider.set(draggingSlider.getMin() + pct * (draggingSlider.getMax() - draggingSlider.getMin()));
     }
 
     @Override
     public boolean mouseDragged(Click click, double deltaX, double deltaY) {
         if (draggingSlider != null) {
             updateSlider(click.x());
+            return true;
+        }
+        if (draggingSearch) {
+            searchPanelX = (int) Math.max(4, Math.min(this.width - PANEL_WIDTH - 4, click.x() - dragOffsetX));
+            searchPanelY = (int) Math.max(4, Math.min(this.height - HEADER_HEIGHT - 24, click.y() - dragOffsetY));
+            return true;
+        }
+        if (draggingPanel != null) {
+            draggingPanel.x = (int) Math.max(4, Math.min(this.width - PANEL_WIDTH - 4, click.x() - dragOffsetX));
+            draggingPanel.y = (int) Math.max(4, Math.min(this.height - HEADER_HEIGHT - 4, click.y() - dragOffsetY));
             return true;
         }
         return super.mouseDragged(click, deltaX, deltaY);
@@ -746,14 +749,26 @@ public class ClickGuiScreen extends Screen {
             saveSoon();
             return true;
         }
+        if (draggingSearch) {
+            draggingSearch = false;
+            return true;
+        }
+        if (draggingPanel != null) {
+            draggingPanel = null;
+            return true;
+        }
         return super.mouseReleased(click);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (editingModule == null && activePage == Page.MODULES) {
-            scrollOffset -= (int) Math.round(verticalAmount * 20.0);
-            return true;
+        if (activeModal != ModalType.NONE) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        for (PanelState panel : PANEL_STATES.values()) {
+            if (panel.collapsed) continue;
+            if (RenderUtils.isHovered(mouseX, mouseY, panel.x, panel.y + HEADER_HEIGHT, PANEL_WIDTH, MAX_PANEL_BODY_HEIGHT)) {
+                panel.scrollOffset -= (int) Math.round(verticalAmount * 14.0);
+                return true;
+            }
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
@@ -786,7 +801,8 @@ public class ClickGuiScreen extends Screen {
         }
 
         if (key == GLFW.GLFW_KEY_ESCAPE) {
-            if (editingModule != null) {
+            if (activeModal != ModalType.NONE) {
+                activeModal = ModalType.NONE;
                 editingModule = null;
                 return true;
             }
@@ -799,16 +815,15 @@ public class ClickGuiScreen extends Screen {
         }
 
         if (key == GLFW.GLFW_KEY_BACKSPACE) {
-            if ((activePage == Page.PROFILES || activePage == Page.FRIENDS) && !inputBuffer.isEmpty()) {
-                inputBuffer = inputBuffer.substring(0, inputBuffer.length() - 1);
+            if ((activeModal == ModalType.CONFIGS || activeModal == ModalType.FRIENDS) && !modalInput.isEmpty()) {
+                modalInput = modalInput.substring(0, modalInput.length() - 1);
                 return true;
             }
-            if (activePage == Page.MODULES && !searchQuery.isEmpty()) {
+            if (activeModal == ModalType.NONE && !searchQuery.isEmpty()) {
                 searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
                 return true;
             }
         }
-
         return super.keyPressed(input);
     }
 
@@ -816,15 +831,14 @@ public class ClickGuiScreen extends Screen {
     public boolean charTyped(CharInput input) {
         if (listeningBindModule != null) return true;
         if (input.isValidChar()) {
-            if (activePage == Page.PROFILES || activePage == Page.FRIENDS) {
-                inputFocused = true;
-                inputBuffer += input.asString();
+            if (activeModal == ModalType.CONFIGS || activeModal == ModalType.FRIENDS) {
+                modalInputFocused = true;
+                modalInput += input.asString();
                 return true;
             }
-            if (activePage == Page.MODULES && editingModule == null) {
+            if (activeModal == ModalType.NONE) {
                 searchFocused = true;
                 searchQuery += input.asString();
-                scrollOffset = 0;
                 return true;
             }
         }
@@ -834,30 +848,23 @@ public class ClickGuiScreen extends Screen {
     @Override
     public void close() {
         NeonClient neon = NeonClient.getInstance();
-        if (neon != null) {
-            neon.getConfigManager().save();
-        }
-        if (this.client != null) {
-            this.client.setScreen(parent);
-        }
+        if (neon != null) neon.getConfigManager().save();
+        if (this.client != null) this.client.setScreen(parent);
     }
 
     private void saveSoon() {
         NeonClient neon = NeonClient.getInstance();
-        if (neon != null) {
-            neon.getConfigManager().scheduleSave();
-        }
+        if (neon != null) neon.getConfigManager().scheduleSave();
     }
 
-    private List<Module> getFilteredModules(NeonClient neon) {
-        List<Module> source = (selectedCategory == null)
-                ? new ArrayList<>(neon.getModuleManager().getAll())
-                : neon.getModuleManager().getByCategory(selectedCategory);
-        if (searchQuery.isBlank()) return source;
+    private List<Module> getFilteredModules(NeonClient neon, Category category) {
+        List<Module> all = neon.getModuleManager().getByCategory(category);
+        if (searchQuery.isBlank()) return all;
         String q = searchQuery.trim().toLowerCase(Locale.ROOT);
         List<Module> out = new ArrayList<>();
-        for (Module mod : source) {
+        for (Module mod : all) {
             if (mod.getName().toLowerCase(Locale.ROOT).contains(q)
+                    || formatModuleName(mod.getName()).toLowerCase(Locale.ROOT).contains(q)
                     || mod.getDescription().toLowerCase(Locale.ROOT).contains(q)) {
                 out.add(mod);
             }
@@ -865,13 +872,37 @@ public class ClickGuiScreen extends Screen {
         return out;
     }
 
-    private String truncate(String text, int maxPixelWidth) {
-        if (text == null || text.isEmpty() || this.textRenderer.getWidth(text) <= maxPixelWidth) {
+    /**
+     * Converts CamelCase module names (e.g. {@code AutoDoubleHand}, {@code ChunkFinder})
+     * into uppercase spaced labels ({@code AUTO DOUBLE HAND}, {@code CHUNK FINDER}).
+     */
+    private static String formatModuleName(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String spaced = raw.replaceAll("([a-z])([A-Z])", "$1 $2")
+                .replaceAll("([A-Z]+)([A-Z][a-z])", "$1 $2");
+        return spaced.toUpperCase(Locale.ROOT);
+    }
+
+    private String truncate(String text, int maxWidth) {
+        if (text == null || text.isEmpty() || this.textRenderer.getWidth(text) <= maxWidth) {
             return text == null ? "" : text;
         }
         String ellipsis = "...";
-        int limit = Math.max(0, maxPixelWidth - this.textRenderer.getWidth(ellipsis));
-        String trimmed = this.textRenderer.trimToWidth(text, limit);
-        return trimmed + ellipsis;
+        int limit = Math.max(0, maxWidth - this.textRenderer.getWidth(ellipsis));
+        return this.textRenderer.trimToWidth(text, limit) + ellipsis;
+    }
+
+    private static final class PanelState {
+        final Category category;
+        int x;
+        int y;
+        boolean collapsed;
+        int scrollOffset;
+
+        PanelState(Category category, int x, int y) {
+            this.category = category;
+            this.x = x;
+            this.y = y;
+        }
     }
 }

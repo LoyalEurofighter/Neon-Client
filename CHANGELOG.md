@@ -2,6 +2,10 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.9.0] - 2026-12-09
+### Changed
+- **Floating Multi-Column ClickGUI (`Right Shift`):** Rebuilt `ClickGuiScreen` with side-by-side translucent dark-slate category panels (`COMBAT`, `MOVEMENT`, `PLAYER`, `RENDER`, `WORLD`, `MISC`), dedicated top-right `SEARCH` panel, uppercase module labels, per-row pill toggle switches, electric-blue (`#4E7CFF`) active row highlights, bottom-center `CONFIGS` / `HUD` / `FRIENDS` / `PANIC` bar, and matching dark-slate settings modals.
+
 ## [0.8.0] - 2026-12-09
 ### Added
 - **`ChunkFinder` (`World`):** Incrementally scans loaded chunks (skipping empty sections to keep FPS smooth) for **Overgrown Amethyst** (budding amethyst + amethyst clusters/buds), **Overgrown Plants** (tall kelp, dripstone clusters, cave vines), and **Base Storage/Workstations**, with optional chat alerts.
