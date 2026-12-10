@@ -44,13 +44,7 @@ public abstract class CameraMixin {
         if (original) {
             return true;
         }
-        NeonClient client = NeonClient.getInstance();
-        if (client != null) {
-            FreecamModule freecam = client.getModuleManager().get(FreecamModule.class);
-            if (freecam != null && freecam.isEnabled()) {
-                return true;
-            }
-        }
-        return false;
+        FreecamModule freecam = FreecamModule.active;
+        return freecam != null && freecam.showsBody();
     }
 }

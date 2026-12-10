@@ -25,6 +25,8 @@
     "PlayerListEntryMixin",
     "ScoreboardFakeStatsMixin",
     "LivingEntitySlowSwingMixin",
+    "MouseFreecamMixin",
+    "KeyboardInputFreecamMixin",
     "EntityNameProtectMixin",
     "ChatHudNameProtectMixin",
     "BossBarNameProtectMixin",
