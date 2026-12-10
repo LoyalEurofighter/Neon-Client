@@ -2,6 +2,14 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.10.8] - 2026-12-10
+### Added
+- **"Wind SMP" category:** new ClickGUI category / config group. `ChunkFinder` (Wind SUS Chunk) and `WindSpawnerBypass` (Spawner ESP) now live here.
+
+### Fixed
+- **Spawner markers vanished up close:** every box corner / line end was projected on its own and dropped when it was behind the camera or far off-screen, so close up the box edges, waypoint line and waypoint label disappeared. Edges are now clipped against the near plane, the waypoint and tracer are pinned to the screen edge instead of being dropped, so they stay visible at any distance, also when you stand inside the block.
+- **ClickGUI window z-order:** windows are kept in a stack; the topmost window under the cursor gets clicks, scroll and hover, a clicked window comes to the front, drawing goes bottom to top.
+
 ## [0.10.7] - 2026-12-10
 ### Changed
 - **ClickGUI liquid glass:** panels, search box, bottom buttons and tooltip are now translucent liquid glass (gradient, sheen, soft rim, green glow).

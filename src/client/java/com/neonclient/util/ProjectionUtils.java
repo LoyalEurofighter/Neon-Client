@@ -118,4 +118,124 @@ public final class ProjectionUtils {
         }
         return out.toArray(new float[0][]);
     }
+
+    /**
+     * Projects a world-space line segment with proper near-plane clipping, so lines that run
+     * behind or through the camera (you are next to / inside a marked block) stay visible.
+     * Returns screen {x0, y0, x1, y1} clipped to the screen rectangle plus a margin, or null.
+     */
+    public static float[] projectSegment(double ax, double ay, double az, double bx, double by, double bz,
+                                         int scaledWidth, int scaledHeight) {
+        if (!valid || scaledWidth <= 0 || scaledHeight <= 0) {
+            return null;
+        }
+        Vector4f a = new Vector4f((float) (ax - camX), (float) (ay - camY), (float) (az - camZ), 1.0f);
+        Vector4f b = new Vector4f((float) (bx - camX), (float) (by - camY), (float) (bz - camZ), 1.0f);
+        MODEL_VIEW_PROJECTION.transform(a);
+        MODEL_VIEW_PROJECTION.transform(b);
+        float[][] clipped = clipNear(new float[][]{{a.x, a.y, a.w}, {b.x, b.y, b.w}}, 0.05f, true);
+        if (clipped.length < 2) {
+            return null;
+        }
+        float[] seg = new float[]{
+                (clipped[0][0] / clipped[0][2] * 0.5f + 0.5f) * scaledWidth,
+                (0.5f - clipped[0][1] / clipped[0][2] * 0.5f) * scaledHeight,
+                (clipped[1][0] / clipped[1][2] * 0.5f + 0.5f) * scaledWidth,
+                (0.5f - clipped[1][1] / clipped[1][2] * 0.5f) * scaledHeight};
+        return clipSegmentToRect(seg, -40f, -40f, scaledWidth + 40f, scaledHeight + 40f);
+    }
+
+    /** Near-plane clip of a 2-point segment (not a polygon): keeps the part with w >= nearW. */
+    static float[][] clipNear(float[][] in, float nearW, boolean segment) {
+        if (!segment) {
+            return clipNear(in, nearW);
+        }
+        float[] a = in[0];
+        float[] b = in[1];
+        boolean aIn = a[2] >= nearW;
+        boolean bIn = b[2] >= nearW;
+        if (!aIn && !bIn) {
+            return new float[0][];
+        }
+        if (aIn && bIn) {
+            return in;
+        }
+        float t = (nearW - a[2]) / (b[2] - a[2]);
+        float[] hit = new float[]{a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, nearW};
+        return aIn ? new float[][]{a, hit} : new float[][]{hit, b};
+    }
+
+    /** Liang-Barsky clip of {x0,y0,x1,y1} to a rectangle; returns null if fully outside. */
+    public static float[] clipSegmentToRect(float[] seg, float minX, float minY, float maxX, float maxY) {
+        float x0 = seg[0], y0 = seg[1], dx = seg[2] - seg[0], dy = seg[3] - seg[1];
+        float t0 = 0f, t1 = 1f;
+        float[] p = {-dx, dx, -dy, dy};
+        float[] q = {x0 - minX, maxX - x0, y0 - minY, maxY - y0};
+        for (int i = 0; i < 4; i++) {
+            if (p[i] == 0f) {
+                if (q[i] < 0f) {
+                    return null;
+                }
+            } else {
+                float r = q[i] / p[i];
+                if (p[i] < 0f) {
+                    if (r > t1) return null;
+                    if (r > t0) t0 = r;
+                } else {
+                    if (r < t0) return null;
+                    if (r < t1) t1 = r;
+                }
+            }
+        }
+        return new float[]{x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy};
+    }
+
+    /**
+     * Like {@link #projectToScreen} but never returns null once matrices are known: points that are
+     * off-screen or behind the camera are pinned to the screen edge (pointing toward the target),
+     * so a marker stays visible at any distance, including when you stand inside it.
+     */
+    public static ScreenPoint projectClamped(double worldX, double worldY, double worldZ,
+                                             int scaledWidth, int scaledHeight, int marginX, int marginTop, int marginBottom) {
+        if (!valid || scaledWidth <= 0 || scaledHeight <= 0) {
+            return null;
+        }
+        Vector4f clip = new Vector4f((float) (worldX - camX), (float) (worldY - camY), (float) (worldZ - camZ), 1.0f);
+        MODEL_VIEW_PROJECTION.transform(clip);
+        float dx;
+        float dy;
+        boolean behind = clip.w <= 0.05f;
+        if (behind) {
+            dx = -clip.x;
+            dy = -clip.y;
+        } else {
+            dx = clip.x / clip.w;
+            dy = clip.y / clip.w;
+        }
+        float halfW = scaledWidth * 0.5f;
+        float halfH = scaledHeight * 0.5f;
+        float limX = Math.max(0.01f, (halfW - marginX) / halfW);
+        float limTop = Math.max(0.01f, (halfH - marginTop) / halfH);
+        float limBottom = Math.max(0.01f, (halfH - marginBottom) / halfH);
+        float k = 1.0f;
+        if (behind && dx == 0f && dy == 0f) {
+            dy = -limBottom; // straight behind: park at bottom center
+        }
+        float lx = dx >= 0 ? limX : limX;
+        float ly = dy >= 0 ? limTop : limBottom;
+        if (Math.abs(dx) > lx) {
+            k = Math.min(k, lx / Math.abs(dx));
+        }
+        if (Math.abs(dy) > ly) {
+            k = Math.min(k, ly / Math.abs(dy));
+        }
+        if (behind) {
+            // behind the camera: always pin to the edge in the (flipped) direction
+            float m = Math.max(Math.abs(dx) / lx, Math.abs(dy) / ly);
+            k = m > 0f ? 1.0f / m : 1.0f;
+        }
+        float ndcX = dx * k;
+        float ndcY = dy * k;
+        return new ScreenPoint((ndcX * 0.5f + 0.5f) * scaledWidth, (0.5f - ndcY * 0.5f) * scaledHeight, Math.max(0.05f, clip.w));
+    }
 }

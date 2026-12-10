@@ -150,7 +150,7 @@ public class ChunkFinderModule extends Module {
     private int evictTimer;
 
     public ChunkFinderModule() {
-        super("ChunkFinder", "Wind SUS Chunk: flags chunks with farm/base parts sent by the server", Category.WORLD);
+        super("ChunkFinder", "Wind SUS Chunk: flags chunks with farm/base parts sent by the server", Category.WIND);
         maxY.visibleWhen(undergroundOnly::get);
         panelPosition.visibleWhen(() -> infoDisplay.get() != InfoDisplay.WORLD_LABEL);
         panelScale.visibleWhen(() -> infoDisplay.get() != InfoDisplay.WORLD_LABEL);

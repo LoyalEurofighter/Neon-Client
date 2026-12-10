@@ -88,7 +88,7 @@ public class WindSpawnerBypassModule extends Module {
     private int tickCounter;
 
     public WindSpawnerBypassModule() {
-        super("WindSpawnerBypass", "Spawner ESP from server-sent block entities: box, tracer, mob nametag and a Y waypoint", Category.RENDER);
+        super("WindSpawnerBypass", "Spawner ESP from server-sent block entities: box, tracer, mob nametag and a Y waypoint", Category.WIND);
         waypointY.visibleWhen(waypoint::get);
         waypointLine.visibleWhen(waypoint::get);
     }
@@ -254,19 +254,18 @@ public class WindSpawnerBypassModule extends Module {
                         w, h, base);
             }
             if (tracers.get()) {
-                ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
-                        pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, w, h);
+                ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectClamped(
+                        pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, w, h, 4, 4, 4);
                 if (pt != null) {
                     RenderUtils.drawLine(ctx, cx, cy, pt.x(), pt.y(), tracerColor);
                 }
             }
             if (waypoint.get() && waypointLine.get()) {
-                ProjectionUtils.ScreenPoint top = ProjectionUtils.projectToScreen(
-                        pos.getX() + 0.5, waypointY.get(), pos.getZ() + 0.5, w, h);
-                ProjectionUtils.ScreenPoint bottom = ProjectionUtils.projectToScreen(
+                float[] seg = ProjectionUtils.projectSegment(
+                        pos.getX() + 0.5, waypointY.get(), pos.getZ() + 0.5,
                         pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, w, h);
-                if (top != null && bottom != null) {
-                    RenderUtils.drawLine(ctx, top.x(), top.y(), bottom.x(), bottom.y(), tracerColor);
+                if (seg != null) {
+                    RenderUtils.drawLine(ctx, seg[0], seg[1], seg[2], seg[3], tracerColor);
                 }
             }
         }
@@ -283,8 +282,10 @@ public class WindSpawnerBypassModule extends Module {
                 }
             }
             if (waypoint.get()) {
-                ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
-                        pos.getX() + 0.5, waypointY.get(), pos.getZ() + 0.5, w, h);
+                // Clamped to the screen edge: the waypoint never disappears, even when it is
+                // far above/below you or behind you while you stand next to the spawner.
+                ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectClamped(
+                        pos.getX() + 0.5, waypointY.get(), pos.getZ() + 0.5, w, h, 80, 44, 20);
                 if (pt != null) {
                     String coords = pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
                     drawPill(ctx, mc, pt, "Waypoint: " + s.label() + " " + s.distance + "m", coords, base);

@@ -60,6 +60,10 @@ public class ClickGuiScreen extends Screen {
     private static final int TEXT_SETTING = 0xFFC3CAD6;
     private static final int PILL_BG = 0xFF1A1C23;
     private static final Set<Module> EXPANDED = new HashSet<>();
+    /** Window stacking order: first = bottom, last = top. Holds PanelState objects and SEARCH_WINDOW. */
+    private static final Object SEARCH_WINDOW = new Object();
+    private static final List<Object> Z_ORDER = new ArrayList<>();
+    private Object hoverWindow;
     private static final Set<ColorSetting> COLOR_OPEN = new HashSet<>();
     private static final Map<ColorSetting, float[]> COLOR_HSV = new java.util.HashMap<>();
     private static final int PICKER_BAR_H = 7;
@@ -167,6 +171,52 @@ public class ClickGuiScreen extends Screen {
         }
         searchPanelX = x;
         searchPanelY = y;
+        Z_ORDER.clear();
+        for (Category cat : cats) {
+            PanelState ps = PANEL_STATES.get(cat);
+            if (ps != null) {
+                Z_ORDER.add(ps);
+            }
+        }
+        Z_ORDER.add(SEARCH_WINDOW);
+    }
+
+    private void ensureZOrder() {
+        if (Z_ORDER.size() != PANEL_STATES.size() + 1 || !Z_ORDER.contains(SEARCH_WINDOW)
+                || !Z_ORDER.containsAll(PANEL_STATES.values())) {
+            Z_ORDER.clear();
+            Z_ORDER.addAll(PANEL_STATES.values());
+            Z_ORDER.add(SEARCH_WINDOW);
+        }
+    }
+
+    private void bringToFront(Object window) {
+        if (window != null && Z_ORDER.remove(window)) {
+            Z_ORDER.add(window);
+        }
+    }
+
+    /** Topmost window under the cursor (scaled GUI coordinates), or null. */
+    private Object topWindowAt(double mx, double my) {
+        NeonClient neon = NeonClient.getInstance();
+        ensureZOrder();
+        for (int i = Z_ORDER.size() - 1; i >= 0; i--) {
+            Object w = Z_ORDER.get(i);
+            if (w == SEARCH_WINDOW) {
+                if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY, PANEL_WIDTH, HEADER_HEIGHT + 22)) {
+                    return w;
+                }
+            } else if (w instanceof PanelState panel) {
+                int h = HEADER_HEIGHT;
+                if (!panel.collapsed && neon != null) {
+                    h += bodyHeight(panel, buildRows(neon, panel));
+                }
+                if (RenderUtils.isHovered(mx, my, panel.x, panel.y, PANEL_WIDTH, h)) {
+                    return w;
+                }
+            }
+        }
+        return null;
     }
 
     @Override
@@ -221,15 +271,15 @@ public class ClickGuiScreen extends Screen {
         if (neon == null) return;
 
         // Render all category dropdown panels side by side
-        for (Category cat : Category.values()) {
-            PanelState panel = PANEL_STATES.get(cat);
-            if (panel != null) {
+        // Bottom to top: the last window in Z_ORDER is drawn last (on top)
+        hoverWindow = activeModal == ModalType.NONE ? topWindowAt(mouseX, mouseY) : null;
+        for (Object window : new ArrayList<>(Z_ORDER)) {
+            if (window == SEARCH_WINDOW) {
+                renderSearchPanel(ctx, mouseX, mouseY);
+            } else if (window instanceof PanelState panel) {
                 renderCategoryPanel(ctx, neon, panel, mouseX, mouseY);
             }
         }
-
-        // Top-right SEARCH panel
-        renderSearchPanel(ctx, mouseX, mouseY);
 
         // Bottom-center CONFIGS (+ HUD / FRIENDS) bar
         renderBottomBar(ctx, mouseX, mouseY);
@@ -321,7 +371,7 @@ public class ClickGuiScreen extends Screen {
         String headerTitle = panel.category.getDisplayName().toUpperCase(Locale.ROOT);
         int headerTextY = panel.y + (HEADER_HEIGHT - 8) / 2;
         ctx.drawTextWithShadow(this.textRenderer, headerTitle, panel.x + 7, headerTextY, TEXT_PRIMARY);
-        boolean overCollapse = activeModal == ModalType.NONE
+        boolean overCollapse = activeModal == ModalType.NONE && hoverWindow == panel
                 && RenderUtils.isHovered(mouseX, mouseY, panel.x + PANEL_WIDTH - COLLAPSE_BTN_W, panel.y, COLLAPSE_BTN_W, HEADER_HEIGHT);
         String collapseGlyph = panel.collapsed ? "+" : "-";
         ctx.drawTextWithShadow(this.textRenderer, collapseGlyph,
@@ -345,7 +395,7 @@ public class ClickGuiScreen extends Screen {
         int maxScroll = Math.max(0, contentH - viewH);
         panel.scrollOffset = Math.max(0, Math.min(maxScroll, panel.scrollOffset));
 
-        boolean inBody = activeModal == ModalType.NONE
+        boolean inBody = activeModal == ModalType.NONE && hoverWindow == panel
                 && RenderUtils.isHovered(mouseX, mouseY, panel.x, bodyY, PANEL_WIDTH, bodyH);
 
         ctx.enableScissor(panel.x + 1, bodyY + 1, panel.x + PANEL_WIDTH - 1, bodyY + viewH);
@@ -917,26 +967,25 @@ public class ClickGuiScreen extends Screen {
             }
         }
 
-        // Search panel header drag or input focus
-        if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY, PANEL_WIDTH, HEADER_HEIGHT)) {
-            if (button == 0) {
-                draggingSearch = true;
-                dragOffsetX = mx - searchPanelX;
-                dragOffsetY = my - searchPanelY;
+        // Z-order: only the topmost window under the cursor gets the click, and it comes to the front
+        Object target = topWindowAt(mx, my);
+        bringToFront(target);
+
+        if (target == SEARCH_WINDOW) {
+            if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY, PANEL_WIDTH, HEADER_HEIGHT)) {
+                if (button == 0) {
+                    draggingSearch = true;
+                    dragOffsetX = mx - searchPanelX;
+                    dragOffsetY = my - searchPanelY;
+                }
+                return true;
             }
-            return true;
-        }
-        if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY + HEADER_HEIGHT, PANEL_WIDTH, 22)) {
             searchFocused = true;
             return true;
         }
         searchFocused = false;
 
-        // Category panels
-        for (Category cat : Category.values()) {
-            PanelState panel = PANEL_STATES.get(cat);
-            if (panel == null) continue;
-
+        if (target instanceof PanelState panel) {
             if (RenderUtils.isHovered(mx, my, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT)) {
                 if (button == 0 && mx >= panel.x + PANEL_WIDTH - COLLAPSE_BTN_W) {
                     panel.collapsed = !panel.collapsed;
@@ -949,13 +998,12 @@ public class ClickGuiScreen extends Screen {
                 }
                 return true;
             }
-            if (panel.collapsed) continue;
+            if (panel.collapsed) {
+                return true;
+            }
 
             List<Row> rows = buildRows(neon, panel);
-            int bodyH = bodyHeight(panel, rows);
             int bodyY = panel.y + HEADER_HEIGHT;
-            if (!RenderUtils.isHovered(mx, my, panel.x, bodyY, PANEL_WIDTH, bodyH)) continue;
-
             int curY = bodyY - panel.scrollOffset;
             for (Row row : rows) {
                 if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, row.height())) {
@@ -980,6 +1028,7 @@ public class ClickGuiScreen extends Screen {
                 }
                 curY += row.height();
             }
+            return true;
         }
         return super.mouseClicked(click, doubled);
     }
@@ -1289,13 +1338,13 @@ public class ClickGuiScreen extends Screen {
         double mx = mouseX / scale();
         double my = mouseY / scale();
         if (neon != null) {
-            for (PanelState panel : PANEL_STATES.values()) {
-                if (panel.collapsed) continue;
-                int bodyH = bodyHeight(panel, buildRows(neon, panel));
-                if (RenderUtils.isHovered(mx, my, panel.x, panel.y + HEADER_HEIGHT, PANEL_WIDTH, bodyH)) {
-                    panel.scrollOffset -= (int) Math.round(verticalAmount * 14.0);
-                    return true;
-                }
+            Object target = topWindowAt(mx, my);
+            if (target instanceof PanelState panel && !panel.collapsed) {
+                panel.scrollOffset -= (int) Math.round(verticalAmount * 14.0);
+                return true;
+            }
+            if (target != null) {
+                return true;
             }
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);

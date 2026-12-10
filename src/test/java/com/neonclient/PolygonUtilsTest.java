@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.neonclient.util.HsvUtil;
 import com.neonclient.util.PolygonRasterizer;
+import com.neonclient.util.ProjectionUtils;
 import org.junit.jupiter.api.Test;
 
 class PolygonUtilsTest {
@@ -31,5 +32,13 @@ class PolygonUtilsTest {
         int back = HsvUtil.toRgb(hsv[0], hsv[1], hsv[2]);
         assertTrue(Math.abs(((back >> 8) & 0xFF) - 0xE5) <= 1);
         assertEquals(0xFF0000, HsvUtil.toRgb(0f, 1f, 1f));
+    }
+
+    @Test
+    void segmentClipKeepsInsidePartAndDropsOutside() {
+        float[] kept = ProjectionUtils.clipSegmentToRect(new float[]{-100, 5, 100, 5}, 0, 0, 50, 50);
+        assertEquals(0f, kept[0], 0.001f);
+        assertEquals(50f, kept[2], 0.001f);
+        assertEquals(null, ProjectionUtils.clipSegmentToRect(new float[]{-10, -10, -5, -2}, 0, 0, 50, 50));
     }
 }

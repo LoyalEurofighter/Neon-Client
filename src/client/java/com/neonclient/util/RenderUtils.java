@@ -281,21 +281,18 @@ public final class RenderUtils {
             int scaledW, int scaledH,
             int color
     ) {
-        ProjectionUtils.ScreenPoint[] pts = new ProjectionUtils.ScreenPoint[8];
-        pts[0] = ProjectionUtils.projectToScreen(minX, minY, minZ, scaledW, scaledH);
-        pts[1] = ProjectionUtils.projectToScreen(maxX, minY, minZ, scaledW, scaledH);
-        pts[2] = ProjectionUtils.projectToScreen(maxX, minY, maxZ, scaledW, scaledH);
-        pts[3] = ProjectionUtils.projectToScreen(minX, minY, maxZ, scaledW, scaledH);
-        pts[4] = ProjectionUtils.projectToScreen(minX, maxY, minZ, scaledW, scaledH);
-        pts[5] = ProjectionUtils.projectToScreen(maxX, maxY, minZ, scaledW, scaledH);
-        pts[6] = ProjectionUtils.projectToScreen(maxX, maxY, maxZ, scaledW, scaledH);
-        pts[7] = ProjectionUtils.projectToScreen(minX, maxY, maxZ, scaledW, scaledH);
-
+        double[][] c = {
+                {minX, minY, minZ}, {maxX, minY, minZ}, {maxX, minY, maxZ}, {minX, minY, maxZ},
+                {minX, maxY, minZ}, {maxX, maxY, minZ}, {maxX, maxY, maxZ}, {minX, maxY, maxZ}
+        };
+        // Each edge is clipped against the near plane individually so the box keeps drawing
+        // when you are right next to it or standing inside it.
         for (int[] edge : BOX_EDGES) {
-            ProjectionUtils.ScreenPoint a = pts[edge[0]];
-            ProjectionUtils.ScreenPoint b = pts[edge[1]];
-            if (a != null && b != null) {
-                drawLine(ctx, a.x(), a.y(), b.x(), b.y(), color);
+            double[] a = c[edge[0]];
+            double[] b = c[edge[1]];
+            float[] seg = ProjectionUtils.projectSegment(a[0], a[1], a[2], b[0], b[1], b[2], scaledW, scaledH);
+            if (seg != null) {
+                drawLine(ctx, seg[0], seg[1], seg[2], seg[3], color);
             }
         }
     }
