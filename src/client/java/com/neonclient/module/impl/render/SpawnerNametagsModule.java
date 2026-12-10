@@ -106,7 +106,7 @@ public class SpawnerNametagsModule extends Module {
                 text += active ? " [active]" : String.format(" [%dm to range]", (int) Math.ceil(dist - ACTIVATION_RANGE));
             }
             int color = !showActivation.get() ? 0xFFE04040 : active ? 0xFF55FF55 : 0xFFE0A040;
-            WorldDraw.label(event.getContext(), mc, t.pos.getX() + 0.5, t.pos.getY() + 1.3, t.pos.getZ() + 0.5, text, color);
+            WorldDraw.tag(event.getContext(), mc, t.pos.getX() + 0.5, t.pos.getY() + 1.3, t.pos.getZ() + 0.5, text, color, dist);
         }
     }
 }

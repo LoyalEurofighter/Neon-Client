@@ -55,7 +55,7 @@ public class HoleEspModule extends Module {
             new NumberSetting("MaxRendered", "Most spots drawn at once (closest first)", 64.0, 8.0, 256.0, 8.0)
     );
     private final BooleanSetting tracers = addSetting(new BooleanSetting("Tracers", "Draw lines to the closest spots", false));
-    private final BooleanSetting hudList = addSetting(new BooleanSetting("HudList", "Small list of the closest spots", true));
+    private final BooleanSetting hudList = addSetting(new BooleanSetting("HudList", "Small list of the closest spots", false));
     private final ColorSetting bedrockColor = addSetting(new ColorSetting("BedrockColor", "All-bedrock hole", 0xFF22C55E));
     private final ColorSetting obsidianColor = addSetting(new ColorSetting("ObsidianColor", "Obsidian / bedrock hole", 0xFFA855F7));
     private final ColorSetting mixedColor = addSetting(new ColorSetting("MixedColor", "Hole with other walls", 0xFFEAB308));

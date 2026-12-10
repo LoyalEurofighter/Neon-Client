@@ -13,6 +13,7 @@ import com.neonclient.setting.NumberSetting;
 import com.neonclient.util.ChatUtils;
 import com.neonclient.util.ProjectionUtils;
 import com.neonclient.util.RenderUtils;
+import com.neonclient.util.WorldDraw;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.block.entity.MobSpawnerBlockEntity;
@@ -242,7 +243,7 @@ public class WindSpawnerBypassModule extends Module {
         float cx = w * 0.5f;
         float cy = h * 0.5f;
         int base = color.get();
-        int tracerColor = (base & 0x00FFFFFF) | 0xB8000000;
+        int tracerColor = (base & 0x00FFFFFF) | 0xA0000000;
         int limit = Math.min(maxRendered.getInt(), renderList.size());
 
         for (int i = 0; i < limit; i++) {
@@ -253,7 +254,7 @@ public class WindSpawnerBypassModule extends Module {
                         pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0,
                         w, h, base);
             }
-            if (tracers.get()) {
+            if (tracers.get() && i < 6) { // only the nearest few
                 ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectClamped(
                         pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, w, h, 4, 4, 4);
                 if (pt != null) {
@@ -271,14 +272,15 @@ public class WindSpawnerBypassModule extends Module {
         }
 
         // Labels last, farthest first, so near ones stay readable
-        for (int i = limit - 1; i >= 0; i--) {
+        for (int i = 0; i < limit; i++) {
             Spawner s = renderList.get(i);
             BlockPos pos = s.pos;
             if (nametags.get()) {
                 ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
                         pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5, w, h);
-                if (pt != null) {
-                    drawPill(ctx, mc, pt, s.label() + " " + s.distance + "m", null, base);
+                if (pt != null && s.distance <= 256) {
+                    WorldDraw.tag(ctx, mc, pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5,
+                            s.label() + " " + s.distance + "m", base, s.distance);
                 }
             }
             if (waypoint.get()) {

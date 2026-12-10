@@ -15,6 +15,7 @@ import com.neonclient.setting.NumberSetting;
 import com.neonclient.util.ChatUtils;
 import com.neonclient.util.ProjectionUtils;
 import com.neonclient.util.RenderUtils;
+import com.neonclient.util.WorldDraw;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.block.entity.MobSpawnerBlockEntity;
@@ -59,7 +60,7 @@ public class StorageEspModule extends Module {
             new BooleanSetting("SpawnerTagsOnly", "Only show floating nametags on spawners", false)
     );
     private final BooleanSetting hudList = addSetting(
-            new BooleanSetting("HudList", "Show nearby storage list overlay", true)
+            new BooleanSetting("HudList", "Show nearby storage list overlay", false)
     );
     private final BooleanSetting useServerNbt = addSetting(
             new BooleanSetting("ServerNBT", "Track storage directly from server-sent chunk/block-entity NBT packets", true)
@@ -258,7 +259,8 @@ public class StorageEspModule extends Module {
             for (int i = 0; i < limit; i++) {
                 StorageEntry entry = renderList.get(i);
                 BlockPos pos = entry.pos;
-                int color = colorOf(entry.kind);
+                int baseColor = colorOf(entry.kind);
+                int color = WorldDraw.alpha(baseColor, WorldDraw.fadeAlpha(entry.distance));
 
                 if (drawBorders) {
                     RenderUtils.drawProjectedBox(
@@ -270,13 +272,13 @@ public class StorageEspModule extends Module {
                     );
                 }
 
-                if (drawTracers) {
+                if (drawTracers && i < 6) { // only the nearest few: a fan of lines is just noise
                     ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
                             pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                             scaledW, scaledH
                     );
                     if (pt != null) {
-                        int tracerColor = (color & 0x00FFFFFF) | 0xB8000000;
+                        int tracerColor = WorldDraw.alpha(baseColor, Math.min(170, WorldDraw.fadeAlpha(entry.distance)));
                         RenderUtils.drawLine(ctx, centerX, centerY, pt.x(), pt.y(), tracerColor);
                     }
                 }
@@ -285,32 +287,17 @@ public class StorageEspModule extends Module {
 
         // Second pass (farthest-to-nearest) so nametags render crisply on top of tracers & borders
         if (drawNametags) {
-            for (int i = limit - 1; i >= 0; i--) {
+            for (int i = 0; i < limit; i++) { // nearest first, so close tags get the free spot
                 StorageEntry entry = renderList.get(i);
                 if (spawnersOnly && entry.kind != StorageKind.SPAWNER) {
                     continue;
                 }
-                BlockPos pos = entry.pos;
-                ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
-                        pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5,
-                        scaledW, scaledH
-                );
-                if (pt == null) {
+                if (entry.distance > 192) {
                     continue;
                 }
-
-                String text = entry.label + " " + entry.distance + "m";
-                int textW = mc.textRenderer.getWidth(text);
-                int padX = 4;
-                int boxW = textW + padX * 2 + 2;
-                int boxH = 12;
-                int bx = Math.round(pt.x()) - boxW / 2;
-                int by = Math.round(pt.y()) - boxH;
-
-                // Lightweight crisp dark pill with colored left accent bar
-                ctx.fill(bx, by, bx + boxW, by + boxH, 0xB80A0E14);
-                ctx.fill(bx, by, bx + 2, by + boxH, colorOf(entry.kind));
-                ctx.drawTextWithShadow(mc.textRenderer, text, bx + padX + 1, by + 2, colorOf(entry.kind));
+                BlockPos pos = entry.pos;
+                WorldDraw.tag(ctx, mc, pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5,
+                        entry.label + " " + entry.distance + "m", colorOf(entry.kind), entry.distance);
             }
         }
 

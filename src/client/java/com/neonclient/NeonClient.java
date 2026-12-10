@@ -175,7 +175,7 @@ public class NeonClient implements ClientModInitializer {
 
         // Render
         HudModule hud = moduleManager.register(new HudModule());
-        hud.setEnabled(true); // Enabled by default unless overridden by saved profile
+        // HUDs are off by default; a saved profile can still turn them on
         moduleManager.register(new FullbrightModule());
         moduleManager.register(new ZoomModule());
         moduleManager.register(new FreecamModule());

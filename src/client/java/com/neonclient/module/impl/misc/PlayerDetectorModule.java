@@ -40,7 +40,7 @@ public class PlayerDetectorModule extends Module {
             new BooleanSetting("ChatAlert", "Send a chat message when a player enters / leaves", true)
     );
     private final BooleanSetting overlay = addSetting(
-            new BooleanSetting("Overlay", "Show a small list of nearby players on screen", true)
+            new BooleanSetting("Overlay", "Show a small list of nearby players on screen", false)
     );
 
     private final Map<UUID, String> present = new HashMap<>();

@@ -64,14 +64,14 @@ public class ItemEspModule extends Module {
             }
             Vec3d p = e.getLerpedPos(delta);
             Box b = new Box(p.x - 0.25, p.y, p.z - 0.25, p.x + 0.25, p.y + 0.5, p.z + 0.25);
-            WorldDraw.box(event.getContext(), mc, b, c);
+            WorldDraw.box(event.getContext(), mc, b, WorldDraw.alpha(c, WorldDraw.fadeAlpha(mc.player.distanceTo(e))));
             if (tracers.get()) {
                 WorldDraw.tracer(event.getContext(), mc, false, p.x, p.y + 0.25, p.z, WorldDraw.alpha(c, 200));
             }
             if (labels.get()) {
                 ItemStack s = item.getStack();
                 String name = s.getName().getString() + (s.getCount() > 1 ? " x" + s.getCount() : "");
-                WorldDraw.label(event.getContext(), mc, p.x, p.y + 0.8, p.z, name, c);
+                WorldDraw.tag(event.getContext(), mc, p.x, p.y + 0.8, p.z, name, c, mc.player.distanceTo(e));
             }
         }
     }
