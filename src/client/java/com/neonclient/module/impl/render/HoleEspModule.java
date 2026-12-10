@@ -6,124 +6,304 @@ import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.event.events.WorldChangeEvent;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
+import com.neonclient.setting.BooleanSetting;
+import com.neonclient.setting.ColorSetting;
 import com.neonclient.setting.NumberSetting;
 import com.neonclient.util.RenderUtils;
+import com.neonclient.util.WorldDraw;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Render/BaseFinding module: caches nearby 1x1 obsidian/bedrock
- * safe holes every 10 ticks and displays the closest holes in a Liquid Glass overlay.
+ * Finds 1x1 holes (bedrock / obsidian safe holes and plain pits), 1x1 tunnels and diagonal staircases around
+ * you and outlines them in the world. Tunnels and staircases are what players dig to move around bases.
  */
 public class HoleEspModule extends Module {
-    private final NumberSetting radius = addSetting(
-            new NumberSetting("Radius", "Horizontal search radius in blocks", 8.0, 4.0, 14.0, 1.0)
-    );
+    private enum Kind { BEDROCK_HOLE, OBSIDIAN_HOLE, MIXED_HOLE, TUNNEL, STAIRCASE }
 
-    private final List<HoleEntry> holes = new ArrayList<>();
-    private int tickCounter = 0;
+    private record Spot(BlockPos pos, Kind kind, int dist) { }
+
+    private final BooleanSetting holes = addSetting(new BooleanSetting("Holes", "1x1 holes (walls on all four sides)", true));
+    private final BooleanSetting tunnels = addSetting(new BooleanSetting("Tunnels", "1x1 straight tunnels", true));
+    private final BooleanSetting stairs = addSetting(new BooleanSetting("Staircases", "1x1 diagonal staircases", true));
+    private final BooleanSetting safeOnly = addSetting(
+            new BooleanSetting("SafeHolesOnly", "Only show holes made of bedrock / obsidian", false)
+    );
+    private final NumberSetting radius = addSetting(
+            new NumberSetting("Radius", "Horizontal search radius in blocks", 14.0, 4.0, 32.0, 1.0)
+    );
+    private final NumberSetting vertical = addSetting(
+            new NumberSetting("Vertical", "Vertical search range in blocks", 10.0, 3.0, 24.0, 1.0)
+    );
+    private final NumberSetting minTunnel = addSetting(
+            new NumberSetting("MinLength", "Shortest tunnel / staircase to show (blocks)", 4.0, 2.0, 16.0, 1.0)
+    );
+    private final NumberSetting maxRendered = addSetting(
+            new NumberSetting("MaxRendered", "Most spots drawn at once (closest first)", 64.0, 8.0, 256.0, 8.0)
+    );
+    private final BooleanSetting tracers = addSetting(new BooleanSetting("Tracers", "Draw lines to the closest spots", false));
+    private final BooleanSetting hudList = addSetting(new BooleanSetting("HudList", "Small list of the closest spots", true));
+    private final ColorSetting bedrockColor = addSetting(new ColorSetting("BedrockColor", "All-bedrock hole", 0xFF22C55E));
+    private final ColorSetting obsidianColor = addSetting(new ColorSetting("ObsidianColor", "Obsidian / bedrock hole", 0xFFA855F7));
+    private final ColorSetting mixedColor = addSetting(new ColorSetting("MixedColor", "Hole with other walls", 0xFFEAB308));
+    private final ColorSetting tunnelColor = addSetting(new ColorSetting("TunnelColor", "Tunnel", 0xFF38BDF8));
+    private final ColorSetting stairColor = addSetting(new ColorSetting("StairColor", "Staircase", 0xFFFB923C));
+
+    private final List<Spot> spots = new ArrayList<>();
+    private int tickCounter;
 
     public HoleEspModule() {
-        super("HoleESP", "Locates nearby 1x1 bedrock/obsidian safe holes", Category.RENDER);
+        super("HoleESP", "Outlines 1x1 holes, tunnels and staircases", Category.RENDER);
+    }
+
+    @Override
+    protected void onEnable() {
+        tickCounter = 20;
+    }
+
+    @Override
+    protected void onDisable() {
+        spots.clear();
     }
 
     @EventHandler
     private void onWorldChange(WorldChangeEvent event) {
-        holes.clear();
-        tickCounter = 0;
+        spots.clear();
+        tickCounter = 20;
     }
 
     @EventHandler
     private void onTick(InGameTickEvent.Post event) {
-        if (++tickCounter < 10) {
+        if (++tickCounter < 20) {
             return;
         }
         tickCounter = 0;
-        refreshHoles();
+        scan();
+    }
+
+    // ---- scanning ---------------------------------------------------------------------------
+
+    private static boolean solid(ClientWorld w, BlockPos p) {
+        BlockState s = w.getBlockState(p);
+        return !s.isAir() && s.getFluidState().isEmpty() && s.isFullCube(w, p);
+    }
+
+    private static boolean open(ClientWorld w, BlockPos p) {
+        BlockState s = w.getBlockState(p);
+        return s.isAir() || (!s.isFullCube(w, p) && s.getFluidState().isEmpty() && s.getCollisionShape(w, p).isEmpty());
+    }
+
+    private static boolean blastResistant(Block b) {
+        return b == Blocks.BEDROCK || b == Blocks.OBSIDIAN || b == Blocks.CRYING_OBSIDIAN
+                || b == Blocks.ANCIENT_DEBRIS || b == Blocks.NETHERITE_BLOCK || b == Blocks.RESPAWN_ANCHOR;
+    }
+
+    private void scan() {
+        spots.clear();
+        MinecraftClient mc = getMc();
+        if (mc == null || mc.player == null || mc.world == null) {
+            return;
+        }
+        ClientWorld w = mc.world;
+        BlockPos origin = mc.player.getBlockPos();
+        int r = radius.getInt();
+        int v = vertical.getInt();
+        int minLen = minTunnel.getInt();
+        Set<BlockPos> tunnelCells = new HashSet<>();
+        Set<BlockPos> stairCells = new HashSet<>();
+        BlockPos.Mutable m = new BlockPos.Mutable();
+        List<Spot> found = new ArrayList<>();
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                if (!w.isChunkLoaded((origin.getX() + dx) >> 4, (origin.getZ() + dz) >> 4)) {
+                    continue;
+                }
+                for (int dy = -v; dy <= v; dy++) {
+                    BlockPos p = origin.add(dx, dy, dz);
+                    if (!open(w, p) || !open(w, p.up())) {
+                        continue;
+                    }
+                    BlockPos floorPos = p.down();
+                    if (!solid(w, floorPos)) {
+                        continue;
+                    }
+                    boolean n = solid(w, p.north()) && solid(w, p.up().north());
+                    boolean s = solid(w, p.south()) && solid(w, p.up().south());
+                    boolean e = solid(w, p.east()) && solid(w, p.up().east());
+                    boolean wst = solid(w, p.west()) && solid(w, p.up().west());
+                    int walls = (n ? 1 : 0) + (s ? 1 : 0) + (e ? 1 : 0) + (wst ? 1 : 0);
+                    if (holes.get() && walls == 4) {
+                        Block floor = w.getBlockState(floorPos).getBlock();
+                        Block bn = w.getBlockState(p.north()).getBlock();
+                        Block bs = w.getBlockState(p.south()).getBlock();
+                        Block be = w.getBlockState(p.east()).getBlock();
+                        Block bw = w.getBlockState(p.west()).getBlock();
+                        boolean allResist = blastResistant(floor) && blastResistant(bn) && blastResistant(bs)
+                                && blastResistant(be) && blastResistant(bw);
+                        boolean allBedrock = floor == Blocks.BEDROCK && bn == Blocks.BEDROCK && bs == Blocks.BEDROCK
+                                && be == Blocks.BEDROCK && bw == Blocks.BEDROCK;
+                        Kind kind = allBedrock ? Kind.BEDROCK_HOLE : allResist ? Kind.OBSIDIAN_HOLE : Kind.MIXED_HOLE;
+                        if (!safeOnly.get() || allResist) {
+                            found.add(new Spot(p.toImmutable(), kind, dist(origin, p)));
+                        }
+                    } else if (walls == 2 && ((n && s) || (e && wst))) {
+                        if (tunnels.get() && solid(w, p.up(2))) {
+                            tunnelCells.add(p.toImmutable());
+                        }
+                    }
+                }
+            }
+        }
+        if (tunnels.get()) {
+            // keep only cells that belong to a straight run of at least minLen cells
+            for (BlockPos p : tunnelCells) {
+                for (Direction d : new Direction[]{Direction.EAST, Direction.SOUTH}) {
+                    if (tunnelCells.contains(p.offset(d.getOpposite()))) {
+                        continue; // not the start of a run
+                    }
+                    int len = 0;
+                    BlockPos c = p;
+                    while (tunnelCells.contains(c)) {
+                        len++;
+                        c = c.offset(d);
+                    }
+                    if (len >= minLen) {
+                        BlockPos run = p;
+                        for (int i = 0; i < len; i++) {
+                            found.add(new Spot(run, Kind.TUNNEL, dist(origin, run)));
+                            run = run.offset(d);
+                        }
+                    }
+                }
+            }
+        }
+        if (stairs.get()) {
+            findStairs(w, origin, r, v, minLen, stairCells);
+            for (BlockPos p : stairCells) {
+                found.add(new Spot(p, Kind.STAIRCASE, dist(origin, p)));
+            }
+        }
+        found.sort(Comparator.comparingInt(Spot::dist));
+        int limit = maxRendered.getInt();
+        for (int i = 0; i < found.size() && i < limit; i++) {
+            spots.add(found.get(i));
+        }
+    }
+
+    /** A staircase is a chain of open 1x2 cells, each one block over and one block up (or down) from the last. */
+    private void findStairs(ClientWorld w, BlockPos origin, int r, int v, int minLen, Set<BlockPos> out) {
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                if (!w.isChunkLoaded((origin.getX() + dx) >> 4, (origin.getZ() + dz) >> 4)) {
+                    continue;
+                }
+                for (int dy = -v; dy <= v; dy++) {
+                    BlockPos start = origin.add(dx, dy, dz);
+                    if (!stairCell(w, start)) {
+                        continue;
+                    }
+                    for (Direction d : Direction.Type.HORIZONTAL) {
+                        for (int rise : new int[]{1, -1}) {
+                            BlockPos prev = start.offset(d.getOpposite()).add(0, -rise, 0);
+                            if (stairCell(w, prev)) {
+                                continue; // not the start of a chain
+                            }
+                            List<BlockPos> chain = new ArrayList<>();
+                            BlockPos c = start;
+                            while (stairCell(w, c) && chain.size() < 64) {
+                                chain.add(c);
+                                c = c.offset(d).add(0, rise, 0);
+                            }
+                            if (chain.size() >= minLen) {
+                                out.addAll(chain);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean stairCell(ClientWorld w, BlockPos p) {
+        return open(w, p) && open(w, p.up()) && solid(w, p.down()) && solid(w, p.up(2));
+    }
+
+    private static int dist(BlockPos a, BlockPos b) {
+        return (int) Math.round(Math.sqrt(a.getSquaredDistance(b)));
+    }
+
+    // ---- drawing ----------------------------------------------------------------------------
+
+    private int colorOf(Kind k) {
+        return switch (k) {
+            case BEDROCK_HOLE -> bedrockColor.get();
+            case OBSIDIAN_HOLE -> obsidianColor.get();
+            case MIXED_HOLE -> mixedColor.get();
+            case TUNNEL -> tunnelColor.get();
+            case STAIRCASE -> stairColor.get();
+        };
+    }
+
+    private static String label(Kind k) {
+        return switch (k) {
+            case BEDROCK_HOLE -> "BR";
+            case OBSIDIAN_HOLE -> "OB";
+            case MIXED_HOLE -> "HOLE";
+            case TUNNEL -> "TUNNEL";
+            case STAIRCASE -> "STAIRS";
+        };
     }
 
     @EventHandler
     private void onRender2D(Render2DEvent event) {
         MinecraftClient mc = getMc();
-        if (mc == null || mc.player == null || holes.isEmpty()) {
+        if (mc == null || mc.player == null || spots.isEmpty()) {
             return;
         }
         DrawContext ctx = event.getContext();
-        int maxShown = Math.min(5, holes.size());
+        int tracerShown = 0;
+        for (Spot s : spots) {
+            int c = colorOf(s.kind);
+            BlockPos p = s.pos;
+            WorldDraw.box(ctx, mc, new Box(p.getX(), p.getY(), p.getZ(), p.getX() + 1, p.getY() + 2, p.getZ() + 1), c);
+            if (tracers.get() && tracerShown++ < 8) {
+                WorldDraw.tracer(ctx, mc, false, p.getX() + 0.5, p.getY() + 1.0, p.getZ() + 0.5, WorldDraw.alpha(c, 190));
+            }
+        }
+        if (!hudList.get()) {
+            return;
+        }
+        int shown = Math.min(5, spots.size());
         int x = 6;
         int y = 92;
-        int w = 148;
-        int h = (maxShown + 1) * 11 + 6;
+        int w = 150;
+        int h = (shown + 1) * 11 + 6;
         RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, 0xFF22C55E, false);
-        ctx.drawTextWithShadow(mc.textRenderer, "Safe Holes (" + holes.size() + ")", x + 6, y + 4, 0xFF22C55E);
-
+        ctx.drawTextWithShadow(mc.textRenderer, "Holes / Tunnels (" + spots.size() + ")", x + 6, y + 4, 0xFF22C55E);
         int cy = y + 15;
-        for (int i = 0; i < maxShown; i++) {
-            HoleEntry entry = holes.get(i);
-            String tag = entry.bedrock ? "[BR]" : "[OB]";
-            String line = tag + " " + entry.pos.getX() + ", " + entry.pos.getY() + ", " + entry.pos.getZ() + " (" + entry.dist + "m)";
-            ctx.drawTextWithShadow(mc.textRenderer, line, x + 6, cy, entry.bedrock ? 0xFF22C55E : 0xFFA855F7);
+        for (int i = 0; i < shown; i++) {
+            Spot s = spots.get(i);
+            String line = "[" + label(s.kind) + "] " + s.pos.getX() + ", " + s.pos.getY() + ", " + s.pos.getZ() + " (" + s.dist + "m)";
+            ctx.drawTextWithShadow(mc.textRenderer, line, x + 6, cy, colorOf(s.kind));
             cy += 11;
         }
     }
 
-    private void refreshHoles() {
-        holes.clear();
-        MinecraftClient mc = getMc();
-        if (mc == null || mc.player == null || mc.world == null) {
-            return;
-        }
-        BlockPos origin = mc.player.getBlockPos();
-        int r = radius.getInt();
-
-        for (int dx = -r; dx <= r; dx++) {
-            for (int dz = -r; dz <= r; dz++) {
-                for (int dy = -3; dy <= 3; dy++) {
-                    BlockPos p = origin.add(dx, dy, dz);
-                    if (!mc.world.getBlockState(p).isAir() || !mc.world.getBlockState(p.up()).isAir()) {
-                        continue;
-                    }
-                    Block floor = mc.world.getBlockState(p.down()).getBlock();
-                    if (!isBlastResistant(floor)) continue;
-
-                    Block n = mc.world.getBlockState(p.north()).getBlock();
-                    Block s = mc.world.getBlockState(p.south()).getBlock();
-                    Block e = mc.world.getBlockState(p.east()).getBlock();
-                    Block w = mc.world.getBlockState(p.west()).getBlock();
-
-                    if (isBlastResistant(n) && isBlastResistant(s) && isBlastResistant(e) && isBlastResistant(w)) {
-                        boolean allBedrock = floor == Blocks.BEDROCK && n == Blocks.BEDROCK
-                                && s == Blocks.BEDROCK && e == Blocks.BEDROCK && w == Blocks.BEDROCK;
-                        int dist = (int) Math.round(Math.sqrt(origin.getSquaredDistance(p)));
-                        holes.add(new HoleEntry(p, dist, allBedrock));
-                    }
-                }
-            }
-        }
-        holes.sort(Comparator.comparingInt(h -> h.dist));
-    }
-
-    private static boolean isBlastResistant(Block b) {
-        return b == Blocks.BEDROCK || b == Blocks.OBSIDIAN || b == Blocks.CRYING_OBSIDIAN || b == Blocks.ANCIENT_DEBRIS;
-    }
-
-    @Override
-    protected void onDisable() {
-        holes.clear();
-    }
-
     @Override
     public String getHudSuffix() {
-        return String.valueOf(holes.size());
-    }
-
-    private record HoleEntry(BlockPos pos, int dist, boolean bedrock) {
+        return String.valueOf(spots.size());
     }
 }

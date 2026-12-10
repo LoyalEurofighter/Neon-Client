@@ -55,6 +55,7 @@ import com.neonclient.module.impl.render.NametagsModule;
 import com.neonclient.module.impl.render.NoRenderModule;
 import com.neonclient.module.impl.render.StorageEspModule;
 import com.neonclient.module.impl.misc.FakeStatsModule;
+import com.neonclient.module.impl.misc.MediaHudModule;
 import com.neonclient.module.impl.render.LowHealthWarningModule;
 import com.neonclient.module.impl.render.TracersModule;
 import com.neonclient.module.impl.render.ItemEspModule;
@@ -185,6 +186,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new NameProtectModule());
         moduleManager.register(new PlayerDetectorModule());
         moduleManager.register(new FakeStatsModule());
+        moduleManager.register(new MediaHudModule());
         moduleManager.register(new LowHealthWarningModule());
         moduleManager.register(new TracersModule());
         moduleManager.register(new ItemEspModule());

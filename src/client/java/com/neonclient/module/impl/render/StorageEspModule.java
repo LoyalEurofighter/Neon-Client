@@ -85,6 +85,22 @@ public class StorageEspModule extends Module {
     private final BooleanSetting spawners = addSetting(new BooleanSetting("Spawners", "Track mob & trial spawners", true));
     private final BooleanSetting hoppers = addSetting(new BooleanSetting("Hoppers", "Track hoppers", false));
 
+    private final BooleanSetting trappedChests = addSetting(new BooleanSetting("TrappedChests", "Show trapped chests in their own color", true));
+    private final BooleanSetting furnaces = addSetting(new BooleanSetting("Furnaces", "Track furnaces, blast furnaces and smokers", false));
+    private final BooleanSetting dispensers = addSetting(new BooleanSetting("Dispensers", "Track dispensers and droppers", false));
+    private final java.util.Map<StorageKind, com.neonclient.setting.ColorSetting> kindColors = new java.util.EnumMap<>(StorageKind.class);
+
+    {
+        for (StorageKind kind : StorageKind.values()) {
+            kindColors.put(kind, addSetting(new com.neonclient.setting.ColorSetting(
+                    kind.label.replace(" ", "") + "Color", "Color of " + kind.label.toLowerCase() + " boxes, tracers and tags", kind.color)));
+        }
+    }
+
+    private int colorOf(StorageKind kind) {
+        return kindColors.get(kind).get();
+    }
+
     // Persistent map: discovered storage stays pinned until manually refreshed!
     private final Map<BlockPos, StorageEntry> persistentEntries = new ConcurrentHashMap<>();
     private final List<StorageEntry> renderList = new ArrayList<>();
@@ -242,7 +258,7 @@ public class StorageEspModule extends Module {
             for (int i = 0; i < limit; i++) {
                 StorageEntry entry = renderList.get(i);
                 BlockPos pos = entry.pos;
-                int color = entry.kind.color;
+                int color = colorOf(entry.kind);
 
                 if (drawBorders) {
                     RenderUtils.drawProjectedBox(
@@ -293,8 +309,8 @@ public class StorageEspModule extends Module {
 
                 // Lightweight crisp dark pill with colored left accent bar
                 ctx.fill(bx, by, bx + boxW, by + boxH, 0xB80A0E14);
-                ctx.fill(bx, by, bx + 2, by + boxH, entry.kind.color);
-                ctx.drawTextWithShadow(mc.textRenderer, text, bx + padX + 1, by + 2, entry.kind.color);
+                ctx.fill(bx, by, bx + 2, by + boxH, colorOf(entry.kind));
+                ctx.drawTextWithShadow(mc.textRenderer, text, bx + padX + 1, by + 2, colorOf(entry.kind));
             }
         }
 
@@ -325,7 +341,7 @@ public class StorageEspModule extends Module {
         ctx.drawTextWithShadow(mc.textRenderer, header, x + 7, y + 4, 0xFFF5F8FC);
         int cy = y + 15;
         for (int i = 0; i < maxShown; i++) {
-            ctx.drawTextWithShadow(mc.textRenderer, lines.get(i), x + 7, cy, renderList.get(i).kind.color);
+            ctx.drawTextWithShadow(mc.textRenderer, lines.get(i), x + 7, cy, colorOf(renderList.get(i).kind));
             cy += 11;
         }
     }
@@ -384,11 +400,17 @@ public class StorageEspModule extends Module {
             case SHULKER -> shulkers.get();
             case SPAWNER -> spawners.get();
             case HOPPER -> hoppers.get();
+            case TRAPPED_CHEST -> trappedChests.get();
+            case FURNACE -> furnaces.get();
+            case DISPENSER -> dispensers.get();
         };
     }
 
     private static StorageKind classifyType(BlockEntityType<?> type) {
-        if (type == BlockEntityType.CHEST || type == BlockEntityType.TRAPPED_CHEST) return StorageKind.CHEST;
+        if (type == BlockEntityType.CHEST) return StorageKind.CHEST;
+        if (type == BlockEntityType.TRAPPED_CHEST) return StorageKind.TRAPPED_CHEST;
+        if (type == BlockEntityType.FURNACE || type == BlockEntityType.BLAST_FURNACE || type == BlockEntityType.SMOKER) return StorageKind.FURNACE;
+        if (type == BlockEntityType.DISPENSER || type == BlockEntityType.DROPPER) return StorageKind.DISPENSER;
         if (type == BlockEntityType.BARREL) return StorageKind.BARREL;
         if (type == BlockEntityType.ENDER_CHEST) return StorageKind.ENDER_CHEST;
         if (type == BlockEntityType.SHULKER_BOX) return StorageKind.SHULKER;
@@ -420,7 +442,10 @@ public class StorageEspModule extends Module {
         ENDER_CHEST("EnderChest", 0xFFC084FC),
         SHULKER("Shulker", 0xFFFF66CC),
         SPAWNER("Spawner", 0xFFFF4444),
-        HOPPER("Hopper", 0xFF38BDF8);
+        HOPPER("Hopper", 0xFF38BDF8),
+        TRAPPED_CHEST("Trapped Chest", 0xFFFF5555),
+        FURNACE("Furnace", 0xFF9CA3AF),
+        DISPENSER("Dispenser", 0xFFA3E635);
 
         final String label;
         final int color;
