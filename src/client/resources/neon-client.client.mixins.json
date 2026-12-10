@@ -23,6 +23,7 @@
     "PressableWidgetMixin",
     "SliderWidgetMixin",
     "PlayerListEntryMixin",
+    "ScoreboardFakeStatsMixin",
     "EntityNameProtectMixin",
     "ChatHudNameProtectMixin",
     "BossBarNameProtectMixin",
