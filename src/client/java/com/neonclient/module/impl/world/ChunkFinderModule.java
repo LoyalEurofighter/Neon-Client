@@ -87,6 +87,24 @@ public class ChunkFinderModule extends Module {
     private final ColorSetting color = addSetting(
             new ColorSetting("Color", "Color of the chunk fill, outline and label", 0xFF00E5FF)
     );
+    private final EnumSetting<InfoDisplay> infoDisplay = addSetting(
+            new EnumSetting<>("InfoDisplay", "WORLD_LABEL: floating label | SCREEN_PANEL: info box on your screen for the chunk you look at | BOTH", InfoDisplay.SCREEN_PANEL)
+    );
+    private final EnumSetting<PanelPos> panelPosition = addSetting(
+            new EnumSetting<>("PanelPosition", "Where the screen info box sits", PanelPos.TOP_CENTER)
+    );
+    private final NumberSetting panelScale = addSetting(
+            new NumberSetting("PanelScale", "Size of the screen info box", 0.9, 0.4, 2.0, 0.05)
+    );
+    private final NumberSetting panelOffsetX = addSetting(
+            new NumberSetting("PanelOffsetX", "Move the info box horizontally (pixels)", 0.0, -400.0, 400.0, 1.0)
+    );
+    private final NumberSetting panelOffsetY = addSetting(
+            new NumberSetting("PanelOffsetY", "Move the info box vertically (pixels)", 0.0, -300.0, 300.0, 1.0)
+    );
+    private final NumberSetting lookAngle = addSetting(
+            new NumberSetting("LookAngle", "How close (degrees) the crosshair must be to a chunk to show its info", 12.0, 2.0, 45.0, 1.0)
+    );
     private final BooleanSetting showLabel = addSetting(
             new BooleanSetting("Label", "Show the info label (reasons) above each flagged chunk", true)
     );
@@ -134,6 +152,13 @@ public class ChunkFinderModule extends Module {
     public ChunkFinderModule() {
         super("ChunkFinder", "Wind SUS Chunk: flags chunks with farm/base parts sent by the server", Category.WORLD);
         maxY.visibleWhen(undergroundOnly::get);
+        panelPosition.visibleWhen(() -> infoDisplay.get() != InfoDisplay.WORLD_LABEL);
+        panelScale.visibleWhen(() -> infoDisplay.get() != InfoDisplay.WORLD_LABEL);
+        panelOffsetX.visibleWhen(() -> infoDisplay.get() != InfoDisplay.WORLD_LABEL);
+        panelOffsetY.visibleWhen(() -> infoDisplay.get() != InfoDisplay.WORLD_LABEL);
+        lookAngle.visibleWhen(() -> infoDisplay.get() != InfoDisplay.WORLD_LABEL);
+        labelScale.visibleWhen(() -> infoDisplay.get() != InfoDisplay.SCREEN_PANEL);
+        tagHeightOffset.visibleWhen(() -> infoDisplay.get() != InfoDisplay.SCREEN_PANEL);
         fillOpacity.visibleWhen(fill::get);
         fillPlane.visibleWhen(fill::get);
         fillY.visibleWhen(() -> fill.get() && fillPlane.get() == FillPlane.SURFACE);
@@ -210,6 +235,111 @@ public class ChunkFinderModule extends Module {
         }
     }
 
+    private enum InfoDisplay { WORLD_LABEL, SCREEN_PANEL, BOTH }
+
+    private enum PanelPos { TOP_CENTER, TOP_LEFT, TOP_RIGHT, BOTTOM_CENTER, BOTTOM_LEFT, BOTTOM_RIGHT, CENTER_LEFT, CENTER_RIGHT }
+
+    private record InfoBox(String title, List<Line> lines, int w, int h, int accent, boolean perReason, int baseColor) {
+    }
+
+    private InfoBox buildBox(MinecraftClient mc, SusChunk chunk, int dist) {
+        int baseColor = color.get();
+        boolean perReason = reasonColors.get();
+        int maxLines = maxReasonLines.getInt();
+        String title = TITLE + " [" + chunk.cx + ", " + chunk.cz + "] " + dist + "m";
+        List<Line> shown = new ArrayList<>();
+        List<Line> all = chunk.lines;
+        if (all.size() <= maxLines) {
+            shown.addAll(all);
+        } else {
+            shown.addAll(all.subList(0, Math.max(0, maxLines - 1)));
+            shown.add(new Line("+" + (all.size() - shown.size()) + " more", baseColor, 0));
+        }
+        int accent = perReason && !all.isEmpty() ? all.get(0).color : baseColor;
+        int w = mc.textRenderer.getWidth(title);
+        for (Line line : shown) {
+            w = Math.max(w, mc.textRenderer.getWidth(line.text));
+        }
+        return new InfoBox(title, shown, w + 12, 14 + 11 * shown.size(), accent, perReason, baseColor);
+    }
+
+    private void drawBox(DrawContext ctx, MinecraftClient mc, InfoBox box, int x, int y) {
+        RenderUtils.drawLiquidGlassAccent(ctx, x, y, box.w, box.h, box.accent, false);
+        ctx.drawTextWithShadow(mc.textRenderer, box.title, x + 6, y + 3, 0xFFF5F8FC);
+        int ly = y + 14;
+        for (Line line : box.lines) {
+            int lineColor = box.perReason ? line.color : box.baseColor;
+            ctx.drawTextWithShadow(mc.textRenderer, line.text, x + 6, ly, lineColor);
+            ly += 11;
+        }
+    }
+
+    /** The flagged chunk the crosshair is on: ground hit first, otherwise the closest direction within LookAngle. */
+    private SusChunk findLookedChunk(MinecraftClient mc) {
+        var eye = mc.player.getEyePos();
+        var look = mc.player.getRotationVec(1.0f);
+        if (look.y < -0.02) {
+            double planeY = fillPlane.get() == FillPlane.SURFACE ? fillY.get() : mc.player.getY() - 2.0;
+            double t = (planeY - eye.y) / look.y;
+            if (t > 0 && t < 400) {
+                int cx = (int) Math.floor((eye.x + look.x * t) / 16.0);
+                int cz = (int) Math.floor((eye.z + look.z * t) / 16.0);
+                SusChunk hit = susChunks.get(ChunkPos.toLong(cx, cz));
+                if (hit != null) {
+                    return hit;
+                }
+            }
+        }
+        double minCos = Math.cos(Math.toRadians(lookAngle.get()));
+        double best = minCos;
+        SusChunk found = null;
+        for (SusChunk c : susChunks.values()) {
+            double dx = c.worldX - eye.x, dy = c.featureY - eye.y, dz = c.worldZ - eye.z;
+            double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (len < 1.0) {
+                continue;
+            }
+            double cos = (dx * look.x + dy * look.y + dz * look.z) / len;
+            if (cos > best) {
+                best = cos;
+                found = c;
+            }
+        }
+        return found;
+    }
+
+    private void drawInfoPanel(DrawContext ctx, MinecraftClient mc, int scaledW, int scaledH) {
+        SusChunk chunk = findLookedChunk(mc);
+        if (chunk == null) {
+            return;
+        }
+        int dist = (int) Math.round(Math.sqrt(mc.player.squaredDistanceTo(chunk.worldX, chunk.featureY, chunk.worldZ)));
+        InfoBox box = buildBox(mc, chunk, dist);
+        float s = panelScale.get().floatValue();
+        float bw = box.w * s;
+        float bh = box.h * s;
+        int margin = 8;
+        PanelPos pos = panelPosition.get();
+        float px = switch (pos) {
+            case TOP_LEFT, BOTTOM_LEFT, CENTER_LEFT -> margin;
+            case TOP_RIGHT, BOTTOM_RIGHT, CENTER_RIGHT -> scaledW - bw - margin;
+            default -> (scaledW - bw) / 2f;
+        };
+        float py = switch (pos) {
+            case BOTTOM_CENTER, BOTTOM_LEFT, BOTTOM_RIGHT -> scaledH - bh - 40;
+            case CENTER_LEFT, CENTER_RIGHT -> (scaledH - bh) / 2f;
+            default -> margin + 4;
+        };
+        px += panelOffsetX.get().floatValue();
+        py += panelOffsetY.get().floatValue();
+        var matrices = ctx.getMatrices();
+        matrices.pushMatrix();
+        matrices.translate(px, py);
+        matrices.scale(s, s);
+        drawBox(ctx, mc, box, 0, 0);
+        matrices.popMatrix();
+    }
+
     private enum FillPlane { SURFACE, FEATURE, PLAYER }
 
     private void drawChunkFills(DrawContext ctx, MinecraftClient mc, List<SusChunk> farthestFirst, int scaledW, int scaledH) {
@@ -261,21 +391,18 @@ public class ChunkFinderModule extends Module {
         sorted.sort(Comparator.comparingDouble((SusChunk c) ->
                 mc.player.squaredDistanceTo(c.worldX, c.featureY, c.worldZ)).reversed());
 
-        if (!fill.get() && !showLabel.get()) {
-            return;
-        }
         if (fill.get()) {
             drawChunkFills(ctx, mc, sorted, scaledW, scaledH);
         }
 
-        double heightBoost = tagHeightOffset.get();
-        int maxLines = maxReasonLines.getInt();
-        boolean perReason = reasonColors.get();
-        int baseColor = color.get();
-
-        if (!showLabel.get()) {
+        if (infoDisplay.get() != InfoDisplay.WORLD_LABEL) {
+            drawInfoPanel(ctx, mc, scaledW, scaledH);
+        }
+        if (!showLabel.get() || infoDisplay.get() == InfoDisplay.SCREEN_PANEL) {
             return;
         }
+
+        double heightBoost = tagHeightOffset.get();
         for (SusChunk chunk : sorted) {
             double tagY = chunk.featureY + heightBoost;
             ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
@@ -284,48 +411,17 @@ public class ChunkFinderModule extends Module {
             if (pt == null) {
                 continue;
             }
-
             int dist = (int) Math.round(Math.sqrt(mc.player.squaredDistanceTo(chunk.worldX, chunk.featureY, chunk.worldZ)));
-            String title = TITLE + " [" + chunk.cx + ", " + chunk.cz + "] " + dist + "m";
-
-            // Reason lines (trimmed to MaxReasonLines, rest collapsed into "+N more")
-            List<Line> shown = new ArrayList<>();
-            List<Line> all = chunk.lines;
-            if (all.size() <= maxLines) {
-                shown.addAll(all);
-            } else {
-                shown.addAll(all.subList(0, Math.max(0, maxLines - 1)));
-                shown.add(new Line("+" + (all.size() - shown.size()) + " more", baseColor, 0));
-            }
-
-            int accent = perReason && !all.isEmpty() ? all.get(0).color : baseColor;
-
-            int w = mc.textRenderer.getWidth(title);
-            for (Line line : shown) {
-                w = Math.max(w, mc.textRenderer.getWidth(line.text));
-            }
-            w += 12;
-            int h = 14 + 11 * shown.size();
+            InfoBox box = buildBox(mc, chunk, dist);
             // Max size = LabelScale; only ever shrinks with distance (never grows when far away)
             float s = (float) (labelScale.get() * Math.max(0.5, Math.min(1.0, 48.0 / Math.max(1, dist))));
             var matrices = ctx.getMatrices();
             matrices.pushMatrix();
             matrices.translate(pt.x(), pt.y());
             matrices.scale(s, s);
-            int x = -w / 2;
-            int y = -h - 3;
-
-            RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, accent, false);
-            ctx.drawTextWithShadow(mc.textRenderer, title, x + 6, y + 3, 0xFFF5F8FC);
-            int ly = y + 14;
-            for (Line line : shown) {
-                int lineColor = perReason ? line.color : baseColor;
-                ctx.drawTextWithShadow(mc.textRenderer, line.text, x + 6, ly, lineColor);
-                ly += 11;
-            }
-
-            // Downward indicator pip pointing toward the marked chunk
-            ctx.fill(-1, y + h, 2, y + h + 3, accent);
+            int y = -box.h - 3;
+            drawBox(ctx, mc, box, -box.w / 2, y);
+            ctx.fill(-1, y + box.h, 2, y + box.h + 3, box.accent);
             matrices.popMatrix();
         }
     }

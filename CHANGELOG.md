@@ -2,6 +2,10 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.10.7] - 2026-12-10
+### Added
+- **Wind SUS Chunk screen info box:** `InfoDisplay` (WORLD_LABEL / SCREEN_PANEL / BOTH, default SCREEN_PANEL): the reasons are shown in a box on your screen for the chunk you are looking at, instead of floating labels. Customizable with `PanelPosition`, `PanelScale`, `PanelOffsetX/Y` and `LookAngle`.
+
 ## [0.10.6] - 2026-12-10
 ### Changed
 - **Wind SUS Chunk label:** smaller, pinned to the chunk (`TagHeight`, default 10 blocks above the found height) instead of following your height, new `LabelScale` max size (shrinks with distance, never grows), new `Label` toggle (chunk fill already has `ChunkFill`).
