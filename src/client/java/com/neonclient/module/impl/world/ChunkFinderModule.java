@@ -17,9 +17,12 @@ import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.ShulkerBoxBlock;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.MobSpawnerBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.entity.Entity;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.World;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
@@ -252,6 +255,7 @@ public class ChunkFinderModule extends Module {
         final int yCap = maxY.getInt();
 
         int[] counts = new int[Part.values().length];
+        Map<String, Integer> spawnerTypes = new HashMap<>();
 
         double sumY = 0.0;
         int ySamples = 0;
@@ -267,6 +271,12 @@ public class ChunkFinderModule extends Module {
                 continue;
             }
             counts[part.ordinal()]++;
+            if (part == Part.SPAWNER && be instanceof MobSpawnerBlockEntity spawner) {
+                String mob = spawnerMobName(spawner, chunk.getWorld());
+                spawnerTypes.merge(mob != null ? mob : "Empty", 1, Integer::sum);
+            } else if (part == Part.TRIAL_SPAWNER) {
+                spawnerTypes.merge("Trial", 1, Integer::sum);
+            }
             sumY += y;
             ySamples++;
         }
@@ -328,7 +338,10 @@ public class ChunkFinderModule extends Module {
             for (Group group : Group.values()) {
                 int sum = groupSum[group.ordinal()];
                 if (sum > 0) {
-                    lines.add(new Line(groupLine(group, sum, counts), group.color, sum));
+                    String text = group == Group.SPAWNER
+                            ? spawnerGroupLine(sum, spawnerTypes)
+                            : groupLine(group, sum, counts);
+                    lines.add(new Line(text, group.color, sum));
                 }
             }
         }
@@ -340,6 +353,48 @@ public class ChunkFinderModule extends Module {
 
         double featureY = ySamples > 0 ? (sumY / ySamples) : 64.0;
         return new SusChunk(cx, cz, cx * 16 + 8.0, featureY, cz * 16 + 8.0, List.copyOf(lines));
+    }
+
+    /** "Spawner x1 (Zombie)" or "Spawner x3 (Cave Spider 2, Skeleton 1)" when Detailed is on. */
+    private String spawnerGroupLine(int sum, Map<String, Integer> spawnerTypes) {
+        StringBuilder sb = new StringBuilder(Group.SPAWNER.label).append(" x").append(sum);
+        if (!detailed.get() || spawnerTypes.isEmpty()) {
+            return sb.toString();
+        }
+        List<Map.Entry<String, Integer>> entries = new ArrayList<>(spawnerTypes.entrySet());
+        entries.sort(Comparator.<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue).reversed()
+                .thenComparing(Map.Entry::getKey));
+        sb.append(" (");
+        for (int i = 0; i < entries.size() && i < 3; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            Map.Entry<String, Integer> entry = entries.get(i);
+            sb.append(entry.getKey());
+            if (sum > 1) {
+                sb.append(' ').append(entry.getValue());
+            }
+        }
+        if (entries.size() > 3) {
+            sb.append(", +").append(entries.size() - 3);
+        }
+        return sb.append(')').toString();
+    }
+
+    /** Returns the localized mob name for a mob spawner (e.g. "Zombie", "Cave Spider"), or null if empty/unavailable. */
+    public static String spawnerMobName(MobSpawnerBlockEntity spawner, World world) {
+        if (spawner == null || world == null) {
+            return null;
+        }
+        try {
+            Entity rendered = spawner.getLogic().getRenderedEntity(world, spawner.getPos());
+            if (rendered != null) {
+                return rendered.getType().getName().getString();
+            }
+        } catch (Throwable ignored) {
+            // Fall back to generic label if entity instantiation fails on a modded/corrupt spawner
+        }
+        return null;
     }
 
     /** "Farm x14 (Hopper 9, Crafter 3, Dropper 2)" or just "Farm x14" when Detailed is off. */
