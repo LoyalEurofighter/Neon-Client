@@ -2,6 +2,10 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.10.2] - 2026-12-10
+### Added
+- **`WindSpawnerBypass` (`Render`):** Dedicated spawner finder. Pins every mob/trial spawner the server sent (chunk-packet block-entity NBT plus loaded chunks as fallback), drops it when the block entity is gone, and draws a 3D box, tracer and nametag with the mob type. Optional **Y waypoint** (`WaypointY`, default 70) floats above each spawner with a vertical guide line to it. Settings: `Boxes`, `Tracers`, `Nametags`, `Waypoint`, `WaypointY`, `WaypointLine`, `TrialSpawners`, `Color`, `MaxDistance`, `MaxRendered`, `ChunkRadius`, `ChatAlert`.
+
 ## [0.10.1] - 2026-12-10
 ### Added
 - **`AutoDebrisMiner` (`World`):** Original Ancient Debris miner. Scans the chunks the server sent (Y `MinY`..`MaxY`, default 8..119) for Ancient Debris, picks the nearest one, digs a 1x2 tunnel (stairs for height differences) until it is in reach, mines it with the best hotbar pickaxe, walks over to collect the drop, then continues with the next one. Safety: `SafeMode` (no breaking next to lava, skips debris near lava, avoids drops of 2+ blocks), `MinHealth`, `StopWhenFull`, `MinDurability`, `NetherOnly`, stuck/timeout detection. Uses only block data the client already has.
