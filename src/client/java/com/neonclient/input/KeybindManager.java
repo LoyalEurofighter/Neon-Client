@@ -13,6 +13,7 @@ import com.neonclient.setting.KeybindSetting;
 import com.neonclient.ui.clickgui.ClickGuiScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Objects;
@@ -20,8 +21,8 @@ import java.util.Objects;
 /**
  * Handles keyboard and mouse module binds with Toggle/Hold support, user macros,
  * and a strict menu guard ({@code mc.currentScreen != null}) so typing in chat/menus
- * never triggers binds accidentally. {@code Right Shift} (or the configured ClickGUI bind)
- * opens {@link ClickGuiScreen} both in-game and on the Title Screen and cancels
+ * never triggers binds accidentally. The vanilla "Open ClickGUI" key (default Right Shift,
+ * rebindable in Options > Controls) opens {@link ClickGuiScreen} both in-game and on the Title Screen and cancels
  * the opening keypress so the newly opened screen never immediately self-closes.
  */
 public class KeybindManager {
@@ -37,7 +38,7 @@ public class KeybindManager {
         if (event.getKey() == GLFW.GLFW_KEY_UNKNOWN) {
             return;
         }
-        if (event.getAction() == GLFW.GLFW_PRESS && tryOpenClickGui(event.getKey())) {
+        if (event.getAction() == GLFW.GLFW_PRESS && tryOpenClickGui(InputUtil.Type.KEYSYM, event.getKey())) {
             // Cancel the GLFW key event so Keyboard.onKey doesn't immediately forward
             // the same Right Shift press into ClickGuiScreen.keyPressed and close it!
             event.cancel();
@@ -48,10 +49,15 @@ public class KeybindManager {
 
     @EventHandler
     private void onMouseButton(MouseButtonEvent event) {
+        if (event.getAction() == GLFW.GLFW_PRESS && event.getButton() > 1
+                && tryOpenClickGui(InputUtil.Type.MOUSE, event.getButton())) {
+            event.cancel();
+            return;
+        }
         handleInput(KeybindSetting.InputType.MOUSE, event.getButton(), event.getAction());
     }
 
-    private boolean tryOpenClickGui(int keyCode) {
+    private boolean tryOpenClickGui(InputUtil.Type type, int code) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc == null) {
             return false;
@@ -61,12 +67,8 @@ public class KeybindManager {
         if (!canOpenHere) {
             return false;
         }
-        ClickGuiModule guiMod = moduleManager.get(ClickGuiModule.class);
-        boolean matchesBind = guiMod != null
-                && guiMod.getKeybind().isBound()
-                && guiMod.getKeybind().inputType() == KeybindSetting.InputType.KEYBOARD
-                && guiMod.getKeybind().code() == keyCode;
-        if (matchesBind || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+        // The only open key is the vanilla "Open ClickGUI" binding (Options > Controls > Key Binds).
+        if (NeonClient.isOpenGuiKey(type, code)) {
             mc.setScreen(new ClickGuiScreen(mc.currentScreen));
             return true;
         }

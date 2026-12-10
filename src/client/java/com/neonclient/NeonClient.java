@@ -5,6 +5,11 @@ import com.neonclient.config.ConfigManager;
 import com.neonclient.event.EventBus;
 import com.neonclient.friend.FriendManager;
 import com.neonclient.input.KeybindManager;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
 import com.neonclient.macro.MacroManager;
 import com.neonclient.module.ModuleManager;
 import com.neonclient.module.impl.combat.AimAssistModule;
@@ -75,6 +80,7 @@ public class NeonClient implements ClientModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger(NAME);
 
     private static NeonClient instance;
+    private static KeyBinding openGuiKey;
 
     private EventBus eventBus;
     private FriendManager friendManager;
@@ -90,10 +96,32 @@ public class NeonClient implements ClientModInitializer {
         return instance;
     }
 
+    /**
+     * True if {@code code} of the given input type is the key the player bound to "Open ClickGUI"
+     * in Minecraft's Options > Controls > Key Binds > Neon Client (default: Right Shift).
+     */
+    public static boolean isOpenGuiKey(InputUtil.Type type, int code) {
+        if (openGuiKey == null) {
+            return type == InputUtil.Type.KEYSYM && code == GLFW.GLFW_KEY_RIGHT_SHIFT;
+        }
+        InputUtil.Key bound = KeyBindingHelper.getBoundKeyOf(openGuiKey);
+        return bound != null && bound.getCategory() == type && bound.getCode() == code;
+    }
+
+    /** Localized name of the current "Open ClickGUI" key, for on-screen hints. */
+    public static String getOpenGuiKeyName() {
+        return openGuiKey == null ? "RIGHT SHIFT" : openGuiKey.getBoundKeyLocalizedText().getString();
+    }
+
     @Override
     public void onInitializeClient() {
         instance = this;
         LOGGER.info("Initializing {}...", NAME);
+
+        // Shows up in Minecraft's own Options > Controls > Key Binds menu under "Neon Client"
+        KeyBinding.Category keyCategory = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
+        openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key." + MOD_ID + ".open_gui", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, keyCategory));
 
         this.eventBus = new EventBus();
         this.friendManager = new FriendManager();
