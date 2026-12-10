@@ -4,7 +4,7 @@ All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documente
 
 ## [0.10.9] - 2026-12-10
 ### Added
-- **`FakeScoreboard` (Misc):** client-side editable sidebar scoreboard: `Title` + 10 text lines (`&a`/`&l` color codes, placeholders `%player% %x% %y% %z% %fps% %time%`), `HideReal` (hides the server sidebar on your screen), `Background`, `OffsetY`, `Scale`. Only you see it.
+- **`FakeScoreboard` (Misc):** client-side editable sidebar scoreboard: `Title`, text fields for `Money`, `Shards`, `Playtime` (`auto` = session time), `Kills`, `Deaths` (empty = hidden) plus 4 `Custom` lines (`&a`/`&l` color codes, placeholders `%player% %x% %y% %z% %fps% %time%`), `HideReal`, `Background`, `OffsetY`, `Scale`. Only you see it.
 - **`PlayerDetector` (Misc):** reports other players entering / leaving range (never yourself), `Range`, `IgnoreFriends`, `ChatAlert` and a small on-screen list.
 
 ### Changed

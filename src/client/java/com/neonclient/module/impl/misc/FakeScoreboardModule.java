@@ -24,18 +24,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Client-side editable sidebar scoreboard. Type a title and up to 10 lines (use &amp;a, &amp;c, &amp;l ...
+ * Client-side editable sidebar scoreboard. Type a title, Money / Shards / Playtime / Kills / Deaths values and custom lines (use &amp;a, &amp;c, &amp;l ...
  * for colors; placeholders %player% %x% %y% %z% %fps% %time%). Optionally hides the server's real
  * sidebar on your screen. Only you see it; nothing is sent to the server.
  */
 public class FakeScoreboardModule extends Module {
-    private static final int LINES = 10;
+    private static final int CUSTOM_LINES = 4;
+    private static final String[] STAT_LABELS = {"Money", "Shards", "Playtime", "Kills", "Deaths"};
+    private static final String[] STAT_COLORS = {"&a", "&d", "&b", "&f", "&f"};
+    private static final String[] STAT_DEFAULTS = {"$6.81B", "1.29K", "auto", "0", "0"};
+    private final long startMs = System.currentTimeMillis();
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
     private final StringSetting title = addSetting(
             new StringSetting("Title", "Scoreboard title (&a, &l ... color codes work)", "&b&lWINDSMP", 32)
     );
-    private final StringSetting[] lines = new StringSetting[LINES];
+    private final StringSetting[] stats = new StringSetting[STAT_LABELS.length];
+    private final StringSetting[] custom = new StringSetting[CUSTOM_LINES];
     private final BooleanSetting hideReal = addSetting(
             new BooleanSetting("HideReal", "Hide the server's real sidebar scoreboard on your screen", true)
     );
@@ -53,10 +58,14 @@ public class FakeScoreboardModule extends Module {
     private boolean savedValid;
 
     public FakeScoreboardModule() {
-        super("FakeScoreboard", "Edit your own sidebar scoreboard (title + 10 lines, client-side only)", Category.MISC);
-        String[] defaults = {"&7Money &a$6.81B", "&7Points &e1.29K", "", "&7Kills &f0", "&7Deaths &f0", "", "&bwindsmp.net", "", "", ""};
-        for (int i = 0; i < LINES; i++) {
-            lines[i] = addSetting(new StringSetting("Line" + (i + 1), "Line " + (i + 1) + " (empty = blank line)", defaults[i], 40));
+        super("FakeScoreboard", "Edit your own sidebar scoreboard: Money, Shards, Playtime, Kills, Deaths + custom lines (client-side only)", Category.MISC);
+        for (int i = 0; i < STAT_LABELS.length; i++) {
+            String hint = i == 2 ? "Playtime text, or 'auto' for your session time" : STAT_LABELS[i] + " text (empty = hide this line)";
+            stats[i] = addSetting(new StringSetting(STAT_LABELS[i], hint, STAT_DEFAULTS[i], 24));
+        }
+        String[] customDefaults = {"", "&bwindsmp.net", "", ""};
+        for (int i = 0; i < CUSTOM_LINES; i++) {
+            custom[i] = addSetting(new StringSetting("Custom" + (i + 1), "Your own line (&a/&l color codes, empty = skip)", customDefaults[i], 40));
         }
     }
 
@@ -154,14 +163,30 @@ public class FakeScoreboardModule extends Module {
         var tr = mc.textRenderer;
 
         List<Text> rows = new ArrayList<>();
-        int last = -1;
-        for (int i = 0; i < LINES; i++) {
-            if (!lines[i].get().isEmpty()) {
-                last = i;
+        for (int i = 0; i < STAT_LABELS.length; i++) {
+            String v = stats[i].get().trim();
+            if (v.isEmpty()) {
+                continue;
+            }
+            if (i == 2 && v.equalsIgnoreCase("auto")) {
+                long mins = (System.currentTimeMillis() - startMs) / 60000L;
+                v = (mins / 60) + "h " + (mins % 60) + "m";
+            }
+            rows.add(parse("&7" + STAT_LABELS[i] + " " + STAT_COLORS[i] + fill(v, mc)));
+        }
+        boolean anyCustom = false;
+        for (StringSetting c : custom) {
+            if (!c.get().isEmpty()) {
+                anyCustom = true;
             }
         }
-        for (int i = 0; i <= last; i++) {
-            rows.add(parse(fill(lines[i].get(), mc)));
+        if (anyCustom && !rows.isEmpty()) {
+            rows.add(Text.empty());
+        }
+        for (StringSetting c : custom) {
+            if (!c.get().isEmpty()) {
+                rows.add(parse(fill(c.get(), mc)));
+            }
         }
         Text head = parse(fill(title.get(), mc));
 
