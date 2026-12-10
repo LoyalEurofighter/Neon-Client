@@ -75,6 +75,8 @@ public class ClickGuiScreen extends Screen {
 
     private static final int PANEL_RADIUS = 6;
     private static final int PANEL_PAD = 3;
+    /** Empty space after every module (and after its expanded settings). */
+    private static final int MODULE_GAP = 3;
     private static final int BG_PANEL = 0xDC0B0C10;
     private static final int BG_HEADER = 0xF2111217;
     private static final int BG_INPUT = 0xE00A0B0F;
@@ -325,10 +327,11 @@ public class ClickGuiScreen extends Screen {
     private List<Row> buildRows(NeonClient neon, PanelState panel) {
         List<Row> rows = new ArrayList<>();
         for (Module mod : getFilteredModules(neon, panel.category)) {
-            rows.add(new Row(RowKind.MODULE, mod, null, ROW_HEIGHT));
             if (!EXPANDED.contains(mod)) {
+                rows.add(new Row(RowKind.MODULE, mod, null, ROW_HEIGHT + MODULE_GAP));
                 continue;
             }
+            rows.add(new Row(RowKind.MODULE, mod, null, ROW_HEIGHT));
             for (Setting<?> setting : mod.getSettings()) {
                 if (!setting.isVisible()) {
                     continue;
@@ -339,7 +342,7 @@ public class ClickGuiScreen extends Screen {
                 }
                 rows.add(new Row(RowKind.SETTING, mod, setting, rowH));
             }
-            rows.add(new Row(RowKind.MODULE_BIND, mod, null, ROW_HEIGHT));
+            rows.add(new Row(RowKind.MODULE_BIND, mod, null, ROW_HEIGHT + MODULE_GAP));
         }
         return rows;
     }
@@ -404,7 +407,8 @@ public class ClickGuiScreen extends Screen {
         int curY = bodyY - panel.scrollOffset;
         for (Row row : rows) {
             if (curY + row.height() > bodyY && curY < bodyY + bodyH) {
-                boolean hovered = inBody && RenderUtils.isHovered(mouseX, mouseY, panel.x, curY, PANEL_WIDTH, row.height());
+                boolean hovered = inBody && RenderUtils.isHovered(mouseX, mouseY, panel.x, curY, PANEL_WIDTH,
+                        row.kind() == RowKind.SETTING ? row.height() : ROW_HEIGHT);
                 switch (row.kind()) {
                     case MODULE -> renderModuleRow(ctx, panel, row.module(), curY, hovered);
                     case SETTING -> renderSettingRow(ctx, panel, row.setting(), curY, row.height(), hovered);
@@ -1025,6 +1029,9 @@ public class ClickGuiScreen extends Screen {
             int curY = bodyY - panel.scrollOffset;
             for (Row row : rows) {
                 if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, row.height())) {
+                    if (row.kind() != RowKind.SETTING && my - curY >= ROW_HEIGHT) {
+                        return true; // clicked the empty gap between modules
+                    }
                     if (row.kind() == RowKind.SETTING && row.setting() instanceof ColorSetting cs
                             && COLOR_OPEN.contains(cs) && button == 0 && my - curY >= ROW_HEIGHT + 1) {
                         int ch = (int) ((my - curY - ROW_HEIGHT - 1) / (PICKER_BAR_H + PICKER_BAR_GAP));
