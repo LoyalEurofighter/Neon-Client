@@ -11,6 +11,8 @@ import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Client-side only name changer. Replaces YOUR name with the text you type: in the tab list,
@@ -46,6 +48,12 @@ public class NameProtectModule extends Module {
     private final EnumSetting<Rank> rank = addSetting(
             new EnumSetting<>("Rank", "Rank label in front of your name in the tab list and above your head", Rank.NONE)
     );
+    private final BooleanSetting bossBars = addSetting(
+            new BooleanSetting("BossBars", "Also replace your name in boss bar titles", true)
+    );
+    private final BooleanSetting actionBar = addSetting(
+            new BooleanSetting("ActionBar", "Also replace your name in action bar messages", true)
+    );
     private final BooleanSetting colorName = addSetting(
             new BooleanSetting("NameColor", "Color your name in the rank color", true)
     );
@@ -66,10 +74,66 @@ public class NameProtectModule extends Module {
         return mc.player.getGameProfile().name();
     }
 
-    /** The shown name (typed name, or your real one when the field is empty). */
-    private String shownName(String real) {
+    private String lastRefused = "";
+    private Pattern cachedPattern;
+    private String cachedFor = "";
+
+    /**
+     * The alias that is actually used: the typed name if it is a valid username-like text and does not
+     * impersonate another player who is online right now. Otherwise empty (= keep the real name).
+     */
+    private String alias() {
         String typed = name.get() == null ? "" : name.get().trim();
-        return typed.isEmpty() ? real : typed;
+        if (typed.isEmpty()) {
+            return "";
+        }
+        String problem = null;
+        if (!typed.matches("[A-Za-z0-9_]{1,16}")) {
+            problem = "only letters, digits and _ (max 16)";
+        } else {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            String real = realName();
+            if (mc != null && mc.getNetworkHandler() != null) {
+                for (var entry : mc.getNetworkHandler().getPlayerList()) {
+                    String other = entry.getProfile().name();
+                    if (other != null && other.equalsIgnoreCase(typed) && !other.equalsIgnoreCase(real)) {
+                        problem = "that is another player's name";
+                        break;
+                    }
+                }
+            }
+        }
+        if (problem != null) {
+            if (!typed.equals(lastRefused)) {
+                lastRefused = typed;
+                com.neonclient.util.ChatUtils.warn("NameProtect: '" + typed + "' not used: " + problem);
+            }
+            return "";
+        }
+        lastRefused = "";
+        return typed;
+    }
+
+    /** The shown name (typed alias, or your real one when the field is empty / refused). */
+    private String shownName(String real) {
+        String a = alias();
+        return a.isEmpty() ? real : a;
+    }
+
+    private Pattern patternFor(String real) {
+        if (cachedPattern == null || !real.equals(cachedFor)) {
+            cachedPattern = Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(real) + "(?![A-Za-z0-9_])", Pattern.CASE_INSENSITIVE);
+            cachedFor = real;
+        }
+        return cachedPattern;
+    }
+
+    public boolean replacesBossBars() {
+        return bossBars.get();
+    }
+
+    public boolean replacesActionBar() {
+        return actionBar.get();
     }
 
     /** Styled name (+ rank label) for the tab list and the name above your head. */
@@ -93,16 +157,21 @@ public class NameProtectModule extends Module {
         return out;
     }
 
-    /** Replaces your real name with the typed one inside a chat message, keeping all styles. */
+    /** Replaces your real name (whole word, any case) with the alias inside a text, keeping all styles. */
     public Text protectChat(Text message) {
         String real = realName();
-        String typed = name.get() == null ? "" : name.get().trim();
-        if (real == null || typed.isEmpty() || message == null || !message.getString().contains(real)) {
+        String typed = alias();
+        if (real == null || typed.isEmpty() || message == null) {
             return message;
         }
+        Pattern pattern = patternFor(real);
+        if (!pattern.matcher(message.getString()).find()) {
+            return message;
+        }
+        String replacement = Matcher.quoteReplacement(typed);
         MutableText out = Text.empty();
         message.visit((style, str) -> {
-            out.append(Text.literal(str.replace(real, typed)).setStyle(style));
+            out.append(Text.literal(pattern.matcher(str).replaceAll(replacement)).setStyle(style));
             return Optional.empty();
         }, Style.EMPTY);
         return out;

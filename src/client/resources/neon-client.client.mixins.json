@@ -25,6 +25,8 @@
     "PlayerListEntryMixin",
     "EntityNameProtectMixin",
     "ChatHudNameProtectMixin",
+    "BossBarNameProtectMixin",
+    "InGameHudNameProtectMixin",
     "ScreenMixin"
   ],
   "injectors": {
