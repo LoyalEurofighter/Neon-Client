@@ -6,6 +6,7 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.widget.CyclingButtonWidget;
 import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,11 +30,18 @@ public abstract class PressableWidgetMixin extends ClickableWidget {
         if (mc == null) {
             return;
         }
-        if (!((Object) this instanceof ButtonWidget)) {
+        Object self = this;
+        if (!(self instanceof ButtonWidget) && !(self instanceof CyclingButtonWidget<?>)) {
             return;
         }
         Text msg = this.getMessage();
         if (msg == null || msg.getString().isBlank()) {
+            return;
+        }
+
+        // Narrow icon-only buttons (lock, accessibility, language) keep vanilla rendering
+        // so their icon shows instead of an overflowing narration text.
+        if (this.getWidth() < 40) {
             return;
         }
 
@@ -47,8 +55,13 @@ public abstract class PressableWidgetMixin extends ClickableWidget {
 
         TextRenderer tr = mc.textRenderer;
         int textColor = this.active ? (hovered ? 0xFFFFFFFF : 0xFFE6ECF5) : 0xFF7B8598;
-        int tw = tr.getWidth(msg);
-        ctx.drawTextWithShadow(tr, msg, x + (w - tw) / 2, y + (h - tr.fontHeight) / 2 + 1, textColor);
+        String full = msg.getString();
+        int maxW = w - 12;
+        if (tr.getWidth(full) > maxW) {
+            full = tr.trimToWidth(full, maxW - tr.getWidth("...")) + "...";
+        }
+        int tw = tr.getWidth(full);
+        ctx.drawTextWithShadow(tr, full, x + (w - tw) / 2, y + (h - tr.fontHeight) / 2 + 1, textColor);
 
         ci.cancel();
     }

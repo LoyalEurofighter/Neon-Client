@@ -87,6 +87,12 @@ public class ChunkFinderModule extends Module {
     private final ColorSetting color = addSetting(
             new ColorSetting("Color", "Color of the chunk fill, outline and label", 0xFF00E5FF)
     );
+    private final BooleanSetting showLabel = addSetting(
+            new BooleanSetting("Label", "Show the info label (reasons) above each flagged chunk", true)
+    );
+    private final NumberSetting labelScale = addSetting(
+            new NumberSetting("LabelScale", "Max label size (shrinks with distance, never grows)", 0.7, 0.3, 1.5, 0.05)
+    );
     private final BooleanSetting fill = addSetting(
             new BooleanSetting("ChunkFill", "Draw a translucent filled square over each flagged chunk", true)
     );
@@ -115,7 +121,7 @@ public class ChunkFinderModule extends Module {
             new NumberSetting("MaxReasonLines", "Max reason lines under the title", 4.0, 1.0, 8.0, 1.0)
     );
     private final NumberSetting tagHeightOffset = addSetting(
-            new NumberSetting("TagHeight", "Blocks above the detected feature Y to float the label", 12.0, 2.0, 48.0, 2.0)
+            new NumberSetting("TagHeight", "Blocks above the detected feature Y where the label is pinned", 10.0, 0.0, 48.0, 1.0)
     );
     private final BooleanSetting chatAlert = addSetting(
             new BooleanSetting("ChatAlert", "Announce newly discovered Wind SUS Chunks in chat", true)
@@ -255,6 +261,9 @@ public class ChunkFinderModule extends Module {
         sorted.sort(Comparator.comparingDouble((SusChunk c) ->
                 mc.player.squaredDistanceTo(c.worldX, c.featureY, c.worldZ)).reversed());
 
+        if (!fill.get() && !showLabel.get()) {
+            return;
+        }
         if (fill.get()) {
             drawChunkFills(ctx, mc, sorted, scaledW, scaledH);
         }
@@ -264,8 +273,11 @@ public class ChunkFinderModule extends Module {
         boolean perReason = reasonColors.get();
         int baseColor = color.get();
 
+        if (!showLabel.get()) {
+            return;
+        }
         for (SusChunk chunk : sorted) {
-            double tagY = Math.max(chunk.featureY + heightBoost, mc.player.getY() + 4.0);
+            double tagY = chunk.featureY + heightBoost;
             ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
                     chunk.worldX, tagY, chunk.worldZ, scaledW, scaledH
             );
@@ -294,8 +306,14 @@ public class ChunkFinderModule extends Module {
             }
             w += 12;
             int h = 14 + 11 * shown.size();
-            int x = Math.round(pt.x() - w / 2.0f);
-            int y = Math.round(pt.y() - h);
+            // Max size = LabelScale; only ever shrinks with distance (never grows when far away)
+            float s = (float) (labelScale.get() * Math.max(0.5, Math.min(1.0, 48.0 / Math.max(1, dist))));
+            var matrices = ctx.getMatrices();
+            matrices.pushMatrix();
+            matrices.translate(pt.x(), pt.y());
+            matrices.scale(s, s);
+            int x = -w / 2;
+            int y = -h - 3;
 
             RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, accent, false);
             ctx.drawTextWithShadow(mc.textRenderer, title, x + 6, y + 3, 0xFFF5F8FC);
@@ -307,8 +325,8 @@ public class ChunkFinderModule extends Module {
             }
 
             // Downward indicator pip pointing toward the marked chunk
-            int midX = Math.round(pt.x());
-            ctx.fill(midX - 1, y + h, midX + 2, y + h + 3, accent);
+            ctx.fill(-1, y + h, 2, y + h + 3, accent);
+            matrices.popMatrix();
         }
     }
 

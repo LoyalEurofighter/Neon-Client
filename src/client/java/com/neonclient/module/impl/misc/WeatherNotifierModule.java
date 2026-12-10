@@ -132,13 +132,13 @@ public class WeatherNotifierModule extends Module {
         int y = Math.round(-h + (h + 8) * ease);
 
         int accent = accent(toastState);
-        RenderUtils.fillRoundedRect(ctx, x, y, w, h, 6, 0xF2111318);
-        RenderUtils.drawBorder(ctx, x, y, w, h, 0xFF23262E);
+        RenderUtils.fillRoundedRect(ctx, x, y, w, h, 10, 0xF2111318);
+        RenderUtils.drawRoundedRim(ctx, x, y, w, h, 10, 0xFF23262E, 0xFF23262E, 0xFF23262E);
 
         // icon square
         int ix = x + 5;
         int iy = y + 5;
-        RenderUtils.fillRoundedRect(ctx, ix, iy, 24, 24, 4, 0xFF1C1F27);
+        RenderUtils.fillRoundedRect(ctx, ix, iy, 24, 24, 8, 0xFF1C1F27);
         drawIcon(ctx, toastState, ix, iy, accent);
 
         ctx.drawTextWithShadow(mc.textRenderer, title, x + 36, y + 7, 0xFFF3F4F6);

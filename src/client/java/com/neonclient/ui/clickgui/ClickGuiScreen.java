@@ -68,6 +68,8 @@ public class ClickGuiScreen extends Screen {
     private static float layoutScale = -1.0f;
     private static final int MAX_PANEL_BODY_HEIGHT = 600;
 
+    private static final int PANEL_RADIUS = 6;
+    private static final int PANEL_PAD = 3;
     private static final int BG_PANEL = 0xDC0B0C10;
     private static final int BG_HEADER = 0xF2111217;
     private static final int BG_INPUT = 0xE00A0B0F;
@@ -303,7 +305,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private int bodyHeight(PanelState panel, List<Row> rows) {
-        return panel.collapsed ? 0 : Math.min(maxBodyHeight(panel), Math.max(ROW_HEIGHT, totalHeight(rows)));
+        return panel.collapsed ? 0 : Math.min(maxBodyHeight(panel), Math.max(ROW_HEIGHT, totalHeight(rows)) + PANEL_PAD);
     }
 
     private void renderCategoryPanel(DrawContext ctx, NeonClient neon, PanelState panel, int mouseX, int mouseY) {
@@ -312,10 +314,16 @@ public class ClickGuiScreen extends Screen {
         int bodyH = bodyHeight(panel, rows);
 
         // Ambient shadow
-        ctx.fill(panel.x + 2, panel.y + 2, panel.x + PANEL_WIDTH + 2, panel.y + HEADER_HEIGHT + bodyH + 2, 0x44000000);
+        RenderUtils.fillRoundedRect(ctx, panel.x + 1, panel.y + 2, PANEL_WIDTH, HEADER_HEIGHT + bodyH, PANEL_RADIUS + 1, 0x44000000);
 
         // Header
-        ctx.fill(panel.x, panel.y, panel.x + PANEL_WIDTH, panel.y + HEADER_HEIGHT, BG_HEADER);
+        if (!panel.collapsed) {
+            RenderUtils.fillRoundedRect(ctx, panel.x, panel.y + HEADER_HEIGHT, PANEL_WIDTH, bodyH, PANEL_RADIUS, BG_PANEL);
+        }
+        RenderUtils.fillRoundedRect(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT + (panel.collapsed ? 0 : PANEL_RADIUS), PANEL_RADIUS, BG_HEADER);
+        if (!panel.collapsed) {
+            ctx.fill(panel.x, panel.y + HEADER_HEIGHT, panel.x + PANEL_WIDTH, panel.y + HEADER_HEIGHT + PANEL_RADIUS, BG_PANEL);
+        }
         String headerTitle = panel.category.getDisplayName().toUpperCase(Locale.ROOT);
         int headerTextY = panel.y + (HEADER_HEIGHT - 8) / 2;
         ctx.drawTextWithShadow(this.textRenderer, headerTitle, panel.x + 7, headerTextY, TEXT_PRIMARY);
@@ -327,27 +335,27 @@ public class ClickGuiScreen extends Screen {
                 headerTextY, overCollapse ? TEXT_PRIMARY : TEXT_MUTED);
 
         if (panel.collapsed) {
-            RenderUtils.drawBorder(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT, BORDER_PANEL);
+            RenderUtils.drawRoundedRim(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT, PANEL_RADIUS, BORDER_PANEL, BORDER_PANEL, BORDER_PANEL);
             return;
         }
 
         int bodyY = panel.y + HEADER_HEIGHT;
-        ctx.fill(panel.x, bodyY, panel.x + PANEL_WIDTH, bodyY + bodyH, BG_PANEL);
-        ctx.drawHorizontalLine(panel.x, panel.x + PANEL_WIDTH - 1, bodyY, BORDER_PANEL);
-        RenderUtils.drawBorder(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT + bodyH, BORDER_PANEL);
+        ctx.drawHorizontalLine(panel.x + 1, panel.x + PANEL_WIDTH - 2, bodyY, BORDER_PANEL);
+        RenderUtils.drawRoundedRim(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT + bodyH, PANEL_RADIUS, BORDER_PANEL, BORDER_PANEL, BORDER_PANEL);
 
         if (rows.isEmpty()) {
             ctx.drawTextWithShadow(this.textRenderer, "NONE", panel.x + 7, bodyY + 4, TEXT_MUTED);
             return;
         }
 
-        int maxScroll = Math.max(0, contentH - bodyH);
+        int viewH = bodyH - PANEL_PAD;
+        int maxScroll = Math.max(0, contentH - viewH);
         panel.scrollOffset = Math.max(0, Math.min(maxScroll, panel.scrollOffset));
 
         boolean inBody = activeModal == ModalType.NONE
                 && RenderUtils.isHovered(mouseX, mouseY, panel.x, bodyY, PANEL_WIDTH, bodyH);
 
-        ctx.enableScissor(panel.x + 1, bodyY + 1, panel.x + PANEL_WIDTH - 1, bodyY + bodyH - 1);
+        ctx.enableScissor(panel.x + 1, bodyY + 1, panel.x + PANEL_WIDTH - 1, bodyY + viewH);
         int curY = bodyY - panel.scrollOffset;
         for (Row row : rows) {
             if (curY + row.height() > bodyY && curY < bodyY + bodyH) {

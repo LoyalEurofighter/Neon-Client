@@ -127,7 +127,7 @@ public final class RenderUtils {
 
     public static void drawLiquidGlass(DrawContext ctx, int x, int y, int width, int height, int accentColor) {
         if (width <= 4 || height <= 4) return;
-        int radius = Math.min(4, Math.min(width / 3, height / 3));
+        int radius = Math.min(7, Math.min(width / 3, height / 3));
 
         fillRoundedRect(ctx, x + 1, y + 2, width, height, radius, 0x3E000000);
         fillRoundedGradient(ctx, x, y, width, height, radius, 0x72181E2C, 0x8E0A0D16);

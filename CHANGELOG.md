@@ -2,6 +2,14 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.10.6] - 2026-12-10
+### Changed
+- **Wind SUS Chunk label:** smaller, pinned to the chunk (`TagHeight`, default 10 blocks above the found height) instead of following your height, new `LabelScale` max size (shrinks with distance, never grows), new `Label` toggle (chunk fill already has `ChunkFill`).
+- Rounder UI: ClickGUI panels, glass labels and weather popup now have iPhone-style rounded corners.
+
+### Fixed
+- Vanilla menus: Difficulty / Accessibility / Language icon buttons no longer draw overflowing text; Difficulty and other cycling buttons are restyled; sliders (FOV etc.) are restyled; long button text is shortened with "...".
+
 ## [0.10.5] - 2026-12-10
 ### Added
 - **`ChunkFinder` chunk fill:** flagged chunks get a translucent filled square (like a chunk overlay) plus outline. Settings: `Color` (now controls fill, outline and label, default cyan), `ChunkFill`, `FillOpacity`, `FillPlane` (SURFACE/FEATURE/PLAYER), `FillY`, `ChunkOutline`, `MaxFilled`. Near-plane clipping + scanline rasterizer (`ProjectionUtils.projectPolygon`, `PolygonRasterizer`).

@@ -21,6 +21,7 @@
     "InGameOverlayRendererMixin",
     "WorldRendererMixin",
     "PressableWidgetMixin",
+    "SliderWidgetMixin",
     "ScreenMixin"
   ],
   "injectors": {
