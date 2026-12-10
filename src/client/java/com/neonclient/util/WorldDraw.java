@@ -83,7 +83,42 @@ public final class WorldDraw {
     }
 
     public static void box(DrawContext ctx, MinecraftClient mc, Box b, int color) {
-        RenderUtils.drawProjectedBox(ctx, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, width(mc), height(mc), color);
+        int w = width(mc);
+        int h = height(mc);
+        ProjectionUtils.ScreenPoint c = ProjectionUtils.projectToScreen(
+                (b.minX + b.maxX) * 0.5, (b.minY + b.maxY) * 0.5, (b.minZ + b.maxZ) * 0.5, w, h);
+        if (c == null) {
+            return;
+        }
+        double hx = (b.maxX - b.minX) * 0.5;
+        double hy = (b.maxY - b.minY) * 0.5;
+        double cx = (b.minX + b.maxX) * 0.5;
+        double cy = (b.minY + b.maxY) * 0.5;
+        double cz = (b.minZ + b.maxZ) * 0.5;
+        ProjectionUtils.ScreenPoint e = ProjectionUtils.projectToScreen(cx, cy + hy, cz, w, h);
+        float px = e == null ? 99f : Math.abs(e.y() - c.y()) * 2f;
+        if (px < 7f) {
+            // too small for a readable wireframe: small filled marker instead
+            int x = Math.round(c.x());
+            int y = Math.round(c.y());
+            int r = 2;
+            ctx.fill(x - r - 1, y - r - 1, x + r + 2, y + r + 2, 0x90000000);
+            ctx.fill(x - r, y - r, x + r + 1, y + r + 1, color);
+            return;
+        }
+        RenderUtils.drawProjectedBox(ctx, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, w, h, color);
+    }
+
+    /** Tracer line that starts a bit away from the crosshair so lines do not pile up in the middle. */
+    public static void line(DrawContext ctx, float cx, float cy, float px, float py, int color) {
+        float dx = px - cx;
+        float dy = py - cy;
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
+        if (len < 40f) {
+            return;
+        }
+        float k = 22f / len;
+        RenderUtils.drawLine(ctx, cx + dx * k, cy + dy * k, px, py, color);
     }
 
     /** Line from the screen center / bottom to a world point; points off screen are clamped to the edge. */
@@ -92,7 +127,11 @@ public final class WorldDraw {
         int h = height(mc);
         ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectClamped(x, y, z, w, h, 4, 4, 4);
         if (pt != null) {
-            RenderUtils.drawLine(ctx, w * 0.5f, fromBottom ? h : h * 0.5f, pt.x(), pt.y(), color);
+            if (fromBottom) {
+                RenderUtils.drawLine(ctx, w * 0.5f, h, pt.x(), pt.y(), color);
+            } else {
+                line(ctx, w * 0.5f, h * 0.5f, pt.x(), pt.y(), color);
+            }
         }
     }
 

@@ -272,13 +272,7 @@ public class StorageEspModule extends Module {
                 int color = WorldDraw.alpha(baseColor, WorldDraw.fadeAlpha(entry.distance));
 
                 if (drawBorders) {
-                    RenderUtils.drawProjectedBox(
-                            ctx,
-                            pos.getX(), pos.getY(), pos.getZ(),
-                            pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0,
-                            scaledW, scaledH,
-                            color
-                    );
+                    com.neonclient.util.WorldDraw.box(ctx, mc, new net.minecraft.util.math.Box(pos), color);
                 }
 
                 if (drawTracers && i < 6) { // only the nearest few: a fan of lines is just noise
@@ -288,7 +282,7 @@ public class StorageEspModule extends Module {
                     );
                     if (pt != null) {
                         int tracerColor = WorldDraw.alpha(baseColor, Math.min(170, WorldDraw.fadeAlpha(entry.distance)));
-                        RenderUtils.drawLine(ctx, centerX, centerY, pt.x(), pt.y(), tracerColor);
+                        com.neonclient.util.WorldDraw.line(ctx, centerX, centerY, pt.x(), pt.y(), tracerColor);
                     }
                 }
             }

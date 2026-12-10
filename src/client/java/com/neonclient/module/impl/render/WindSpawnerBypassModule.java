@@ -249,16 +249,14 @@ public class WindSpawnerBypassModule extends Module {
         for (int i = 0; i < limit; i++) {
             BlockPos pos = renderList.get(i).pos;
             if (boxes.get()) {
-                RenderUtils.drawProjectedBox(ctx,
-                        pos.getX(), pos.getY(), pos.getZ(),
-                        pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0,
-                        w, h, base);
+                com.neonclient.util.WorldDraw.box(ctx, mc,
+                        new net.minecraft.util.math.Box(pos), base);
             }
             if (tracers.get() && i < 6) { // only the nearest few
                 ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectClamped(
                         pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, w, h, 4, 4, 4);
                 if (pt != null) {
-                    RenderUtils.drawLine(ctx, cx, cy, pt.x(), pt.y(), tracerColor);
+                    com.neonclient.util.WorldDraw.line(ctx, cx, cy, pt.x(), pt.y(), tracerColor);
                 }
             }
             if (waypoint.get() && waypointLine.get()) {
