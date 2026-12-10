@@ -5,7 +5,7 @@ All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documente
 ## [0.10.9] - 2026-12-10
 ### Added
 - **`FakeStats` (Wind SMP, replaces FakeScoreboard):** client-side only. Redraws the server's real sidebar: lines it recognises (`Money`, `Shards`, `Kills`, `Deaths`, `Playtime`, `Team`) show the text you type (empty = number scrambled), `Name` replaces your name on the sidebar, all other numbers are scrambled. Ported from Anubis FakeStats (GPL-3.0, see `THIRD_PARTY_NOTICES.md`); tab list money is not ported.
-- **`PlayerDetector` (Wind SMP):** reports other players entering / leaving range (never yourself), `Range`, `IgnoreFriends`, `ChatAlert` and a small on-screen list.
+- **`PlayerDetector` (Wind SMP):** reports other players entering / leaving range (never yourself), `Range`, `IgnoreFriends`, `ChatAlert` and a small on-screen list. `Whitelist` text field (default `herobrine`): listed players are never reported.
 
 ### Changed
 - ClickGUI: small gap between every module for a cleaner look.

@@ -9,6 +9,7 @@ import com.neonclient.module.Category;
 import com.neonclient.module.Module;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.NumberSetting;
+import com.neonclient.setting.StringSetting;
 import com.neonclient.util.ChatUtils;
 import com.neonclient.util.RenderUtils;
 import net.minecraft.client.MinecraftClient;
@@ -31,6 +32,9 @@ public class PlayerDetectorModule extends Module {
     );
     private final BooleanSetting ignoreFriends = addSetting(
             new BooleanSetting("IgnoreFriends", "Do not report players on your friends list", true)
+    );
+    private final StringSetting whitelist = addSetting(
+            new StringSetting("Whitelist", "Players that are never reported (names separated by commas)", "herobrine", 100)
     );
     private final BooleanSetting chatAlert = addSetting(
             new BooleanSetting("ChatAlert", "Send a chat message when a player enters / leaves", true)
@@ -64,6 +68,9 @@ public class PlayerDetectorModule extends Module {
             }
             String name = p.getGameProfile().name();
             if (ignoreFriends.get() && friends != null && friends.isFriend(name)) {
+                continue;
+            }
+            if (isWhitelisted(name)) {
                 continue;
             }
             double dist = Math.sqrt(mc.player.squaredDistanceTo(p));
@@ -114,5 +121,14 @@ public class PlayerDetectorModule extends Module {
     protected void onDisconnect() {
         present.clear();
         overlayLines.clear();
+    }
+
+    private boolean isWhitelisted(String name) {
+        for (String entry : whitelist.get().split("[,;\\s]+")) {
+            if (!entry.isEmpty() && entry.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
