@@ -4,7 +4,7 @@ All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documente
 
 ## [0.10.9] - 2026-12-10
 ### Added
-- **`FakeRank` (Wind SMP):** cosmetic, client-side only. Shows your own tab list entry with a rank label and colored name (`Rank`: OWNER, ADMIN, DEV, MOD, HELPER, MEDIA, PLUS, VIP, NONE; `NameColor`). `GoldenTicket` turns your name gold. Only you see it; nothing is sent to the server.
+- **`NameProtect` (Wind SMP):** client-side only name changer with a text field (`Name`, click the row and type, Enter to confirm). Replaces your name in the tab list, above your head and in chat. Optional `Rank` label (OWNER, ADMIN, DEV, MOD, HELPER, MEDIA, PLUS, VIP), `NameColor` and `GoldenTicket` (gold name). New `StringSetting` type with ClickGUI text editing. Only you see it; nothing is sent to the server.
 
 ## [0.10.8] - 2026-12-10
 ### Added

@@ -23,6 +23,8 @@
     "PressableWidgetMixin",
     "SliderWidgetMixin",
     "PlayerListEntryMixin",
+    "EntityNameProtectMixin",
+    "ChatHudNameProtectMixin",
     "ScreenMixin"
   ],
   "injectors": {

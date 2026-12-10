@@ -12,6 +12,7 @@ import com.neonclient.setting.EnumSetting;
 import com.neonclient.setting.KeybindSetting;
 import com.neonclient.setting.NumberSetting;
 import com.neonclient.setting.Setting;
+import com.neonclient.setting.StringSetting;
 import com.neonclient.ui.hud.HudEditorScreen;
 import com.neonclient.util.KeyNameUtils;
 import com.neonclient.util.HsvUtil;
@@ -112,6 +113,7 @@ public class ClickGuiScreen extends Screen {
     private double dragOffsetX;
     private double dragOffsetY;
 
+    private StringSetting editingString;
     private ColorSetting draggingColor;
     private int colorChannel;
     private int colorBarX;
@@ -470,6 +472,11 @@ public class ClickGuiScreen extends Screen {
             if (COLOR_OPEN.contains(colorSetting)) {
                 renderColorPicker(ctx, colorSetting, x + 7, y + ROW_HEIGHT + 1, PANEL_WIDTH - 14);
             }
+        } else if (setting instanceof StringSetting stringSetting) {
+            boolean editing = editingString == stringSetting;
+            String shown = stringSetting.get().isEmpty() && !editing ? "(none)" : stringSetting.get() + (editing ? "_" : "");
+            int pillW = drawValuePill(ctx, right, y, h, truncate(shown, 64), editing ? 0xFFFFFFFF : ACCENT_TEXT_ON);
+            drawLabel(ctx, name, x + 7, textY, PANEL_WIDTH - 14 - pillW - 6);
         } else if (setting instanceof KeybindSetting keybindSetting) {
             boolean listening = listeningBindSetting == keybindSetting;
             String val = listening ? "..." : KeyNameUtils.formatBind(keybindSetting.get());
@@ -723,6 +730,12 @@ public class ClickGuiScreen extends Screen {
         } else if (setting instanceof ColorSetting colorSetting) {
             ctx.drawTextWithShadow(this.textRenderer, name, x + 4, y + 4, TEXT_PRIMARY);
             RenderUtils.drawBox(ctx, x + w - 18, y + 4, 14, 9, colorSetting.get(), BORDER_PANEL);
+        } else if (setting instanceof StringSetting stringSetting) {
+            ctx.drawTextWithShadow(this.textRenderer, name, x + 4, y + 4, TEXT_PRIMARY);
+            boolean editing = editingString == stringSetting;
+            String val = stringSetting.get().isEmpty() && !editing ? "(none)" : stringSetting.get() + (editing ? "_" : "");
+            int vw = this.textRenderer.getWidth(val);
+            ctx.drawTextWithShadow(this.textRenderer, val, x + w - vw - 4, y + 4, editing ? 0xFFFFFFFF : ACCENT_TEXT_ON);
         } else if (setting instanceof KeybindSetting keybindSetting) {
             ctx.drawTextWithShadow(this.textRenderer, name, x + 4, y + 4, TEXT_PRIMARY);
             boolean listening = listeningBindSetting == keybindSetting;
@@ -874,6 +887,11 @@ public class ClickGuiScreen extends Screen {
         double mx = (click.x() / scale());
         double my = (click.y() / scale());
         int button = click.button();
+
+        if (editingString != null) {
+            editingString = null;
+            saveSoon();
+        }
 
         if (listeningBindModule != null) {
             if (button > 1) {
@@ -1252,6 +1270,10 @@ public class ClickGuiScreen extends Screen {
             return;
         }
         if (button != 0) return;
+        if (setting instanceof StringSetting stringSetting) {
+            editingString = stringSetting;
+            return;
+        }
         if (setting instanceof BooleanSetting boolSetting) {
             boolSetting.toggle();
             saveSoon();
@@ -1354,6 +1376,19 @@ public class ClickGuiScreen extends Screen {
     public boolean keyPressed(KeyInput input) {
         int key = input.key();
 
+        if (editingString != null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+                editingString = null;
+                saveSoon();
+            } else if (key == GLFW.GLFW_KEY_BACKSPACE) {
+                String cur = editingString.get();
+                if (!cur.isEmpty()) {
+                    editingString.set(cur.substring(0, cur.length() - 1));
+                }
+            }
+            return true;
+        }
+
         if (listeningBindModule != null) {
             if (key == GLFW.GLFW_KEY_ESCAPE) {
                 listeningBindModule.setKeybind(KeybindSetting.Keybind.NONE);
@@ -1435,6 +1470,12 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean charTyped(CharInput input) {
+        if (editingString != null) {
+            if (input.isValidChar() && editingString.get().length() < editingString.getMaxLength()) {
+                editingString.set(editingString.get() + input.asString());
+            }
+            return true;
+        }
         if (listeningBindModule != null || listeningBindSetting != null || listeningNewMacroBind || rebindingMacroName != null) {
             return true;
         }
