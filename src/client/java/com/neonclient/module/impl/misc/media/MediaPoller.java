@@ -24,6 +24,7 @@ public final class MediaPoller {
             "$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]",
             "function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }",
             "[void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]",
+            "[void][Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime]",
             "$mgrType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]",
             "$propType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]",
             "$mgr = Await ($mgrType::RequestAsync()) $mgrType");
@@ -37,9 +38,25 @@ public final class MediaPoller {
             "      $tl = $s.GetTimelineProperties()",
             "      $pos = [math]::Round($tl.Position.TotalSeconds, 1)",
             "      $dur = [math]::Round($tl.EndTime.TotalSeconds - $tl.StartTime.TotalSeconds, 1)",
+            "      $art = ''",
+            "      try {",
+            "        if ($p.Thumbnail -ne $null) {",
+            "          $sha = [System.Security.Cryptography.SHA1]::Create()",
+            "          $hash = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($s.SourceAppUserModelId + '|' + $p.Title + '|' + $p.Artist))) -replace '-', '')",
+            "          $file = Join-Path $env:TEMP ('neon_art_' + $hash + '.img')",
+            "          if (-not (Test-Path $file)) {",
+            "            $rs = Await ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])",
+            "            $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($rs)",
+            "            $fs = [System.IO.File]::Create($file)",
+            "            $net.CopyTo($fs)",
+            "            $fs.Dispose(); $net.Dispose(); $rs.Dispose()",
+            "          }",
+            "          if ((Get-Item $file).Length -gt 0) { $art = $file }",
+            "        }",
+            "      } catch { }",
             "      $t = ($p.Title -replace \"[`t`r`n]\", ' ')",
             "      $a = ($p.Artist -replace \"[`t`r`n]\", ' ')",
-            "      Write-Output (($s.SourceAppUserModelId, $t, $a, $st, $pos, $dur) -join \"`t\")",
+            "      Write-Output (($s.SourceAppUserModelId, $t, $a, $st, $pos, $dur, $art) -join \"`t\")",
             "    }",
             "  } catch { }",
             "  Write-Output '--'",
@@ -136,7 +153,8 @@ public final class MediaPoller {
                 }
                 String[] f = line.split("\t", -1);
                 if (f.length >= 6) {
-                    batch.add(new MediaSession(f[0], f[1], f[2], f[3].equalsIgnoreCase("Playing"), num(f[4]), num(f[5])));
+                    batch.add(new MediaSession(f[0], f[1], f[2], f[3].equalsIgnoreCase("Playing"), num(f[4]), num(f[5]),
+                            f.length >= 7 ? f[6] : ""));
                 }
             }
         } finally {
@@ -148,7 +166,7 @@ public final class MediaPoller {
         while (running) {
             try {
                 ProcessBuilder pb = new ProcessBuilder("playerctl", "-a", "metadata", "--format",
-                        "{{playerName}}\t{{title}}\t{{artist}}\t{{status}}\t{{position}}\t{{mpris:length}}");
+                        "{{playerName}}\t{{title}}\t{{artist}}\t{{status}}\t{{position}}\t{{mpris:length}}\t{{mpris:artUrl}}");
                 pb.redirectErrorStream(true);
                 Process p = pb.start();
                 List<MediaSession> batch = new ArrayList<>();
@@ -158,7 +176,8 @@ public final class MediaPoller {
                         String[] f = line.split("\t", -1);
                         if (f.length >= 6) {
                             batch.add(new MediaSession(f[0], f[1], f[2], f[3].equalsIgnoreCase("Playing"),
-                                    num(f[4]) / 1_000_000.0, num(f[5]) / 1_000_000.0));
+                                    num(f[4]) / 1_000_000.0, num(f[5]) / 1_000_000.0,
+                                    f.length >= 7 ? localArt(f[6]) : ""));
                         }
                     }
                 }
@@ -169,6 +188,38 @@ public final class MediaPoller {
                 sessions = List.of(); // playerctl not installed
             }
             Thread.sleep(1000);
+        }
+    }
+
+    /** Cover art from playerctl: a file:// path is used directly, an http(s) link is downloaded once and cached. */
+    private static String localArt(String url) {
+        if (url == null || url.isBlank()) {
+            return "";
+        }
+        try {
+            if (url.startsWith("file://")) {
+                return java.nio.file.Path.of(java.net.URI.create(url)).toString();
+            }
+            if (!url.startsWith("https://") && !url.startsWith("http://")) {
+                return "";
+            }
+            java.nio.file.Path file = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"),
+                    "neon_art_" + Integer.toHexString(url.hashCode()) + ".img");
+            if (!java.nio.file.Files.exists(file)) {
+                java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                        .connectTimeout(java.time.Duration.ofSeconds(5))
+                        .followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
+                java.net.http.HttpResponse<byte[]> res = client.send(
+                        java.net.http.HttpRequest.newBuilder(java.net.URI.create(url)).timeout(java.time.Duration.ofSeconds(8)).build(),
+                        java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+                if (res.statusCode() != 200 || res.body().length == 0 || res.body().length > 4_000_000) {
+                    return "";
+                }
+                java.nio.file.Files.write(file, res.body());
+            }
+            return file.toString();
+        } catch (Exception e) {
+            return "";
         }
     }
 

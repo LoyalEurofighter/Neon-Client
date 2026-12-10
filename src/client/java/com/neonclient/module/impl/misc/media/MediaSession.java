@@ -1,7 +1,7 @@
 package com.neonclient.module.impl.misc.media;
 
 /** One player the operating system knows about (Spotify, a browser tab playing YouTube Music / SoundCloud ...). */
-public record MediaSession(String app, String title, String artist, boolean playing, double positionSec, double durationSec) {
+public record MediaSession(String app, String title, String artist, boolean playing, double positionSec, double durationSec, String artPath) {
     public String source() {
         String a = app == null ? "" : app.toLowerCase();
         if (a.contains("spotify")) return "Spotify";

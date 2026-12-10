@@ -15,6 +15,10 @@ import com.neonclient.setting.StringSetting;
 import com.neonclient.util.RenderUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.RenderPipelines;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.util.Identifier;
 import org.joml.Matrix3x2fStack;
 
 import java.util.List;
@@ -44,7 +48,15 @@ public class MediaHudModule extends Module {
     private final KeybindSetting nextKey = addSetting(new KeybindSetting("NextKey", "Key for the next track"));
     private final KeybindSetting previousKey = addSetting(new KeybindSetting("PreviousKey", "Key for the previous track"));
 
+    private final BooleanSetting albumArt = addSetting(new BooleanSetting("AlbumArt", "Show the cover image", true));
+    private final BooleanSetting remaining = addSetting(new BooleanSetting("TimeLeft", "Show how much of the song is left", true));
+
+    private static final Identifier ART_ID = Identifier.of("neon-client", "media_art");
+
     private final MediaPoller poller = new MediaPoller();
+    private String artLoaded = "";
+    private boolean artOk;
+    private NativeImageBackedTexture artTexture;
 
     public MediaHudModule() {
         super("MediaHUD", "Now-playing card for Spotify, YouTube Music, SoundCloud and other players, with media keys", Category.MISC);
@@ -58,6 +70,54 @@ public class MediaHudModule extends Module {
     @Override
     protected void onDisable() {
         poller.stop();
+        dropArt();
+    }
+
+    private void dropArt() {
+        MinecraftClient mc = getMc();
+        if (mc != null && artTexture != null) {
+            mc.getTextureManager().destroyTexture(ART_ID);
+        }
+        artTexture = null;
+        artLoaded = "";
+        artOk = false;
+    }
+
+    /** Loads the cover (scaled down to 64x64) into a texture when the track changes. */
+    private boolean updateArt(MinecraftClient mc, String path) {
+        if (path == null || path.isBlank()) {
+            if (!artLoaded.isEmpty()) {
+                dropArt();
+            }
+            return false;
+        }
+        if (path.equals(artLoaded)) {
+            return artOk;
+        }
+        dropArt();
+        artLoaded = path;
+        try {
+            java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(new java.io.File(path));
+            if (src == null) {
+                return false;
+            }
+            int side = Math.min(src.getWidth(), src.getHeight());
+            java.awt.image.BufferedImage square = src.getSubimage((src.getWidth() - side) / 2, (src.getHeight() - side) / 2, side, side);
+            java.awt.image.BufferedImage small = new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            java.awt.Graphics2D g = small.createGraphics();
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(square, 0, 0, 64, 64, null);
+            g.dispose();
+            java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(small, "png", png);
+            NativeImage image = NativeImage.read(new java.io.ByteArrayInputStream(png.toByteArray()));
+            artTexture = new NativeImageBackedTexture(() -> "neon_media_art", image);
+            mc.getTextureManager().registerTexture(ART_ID, artTexture);
+            artOk = true;
+        } catch (Exception | LinkageError e) {
+            artOk = false;
+        }
+        return artOk;
     }
 
     @Override
@@ -146,6 +206,7 @@ public class MediaHudModule extends Module {
         String title;
         String artist;
         int accent;
+        String artPath = "";
         double pos = 0;
         double dur = 0;
         String source;
@@ -171,6 +232,7 @@ public class MediaHudModule extends Module {
             artist = s.artist();
             accent = s.accent();
             source = s.source();
+            artPath = s.artPath();
             playing = s.playing();
             dur = s.durationSec();
             pos = s.positionSec() + (playing ? (System.currentTimeMillis() - poller.sampledAt()) / 1000.0 : 0.0);
@@ -181,8 +243,13 @@ public class MediaHudModule extends Module {
 
         DrawContext ctx = event.getContext();
         float sc = scale.getFloat();
-        int w = 170;
-        int h = progress.get() ? 44 : 32;
+        boolean hasArt = albumArt.get() && updateArt(mc, artPath);
+        if (!albumArt.get() && !artLoaded.isEmpty()) {
+            dropArt();
+        }
+        int w = hasArt ? 200 : 170;
+        int h = progress.get() ? 46 : 36;
+        int tx = hasArt ? 46 : 8;
         int sw = mc.getWindow().getScaledWidth();
         int sh = mc.getWindow().getScaledHeight();
         float ox = offsetX.getFloat();
@@ -200,18 +267,27 @@ public class MediaHudModule extends Module {
         m.translate(x, y);
         m.scale(sc, sc);
         RenderUtils.drawLiquidGlassAccent(ctx, 0, 0, w, h, accent, false);
-        String head = (playing ? "▶ " : "⏸ ") + source;
-        ctx.drawTextWithShadow(mc.textRenderer, head, 8, 4, accent);
-        ctx.drawTextWithShadow(mc.textRenderer, fit(mc, title, w - 14), 8, 15, 0xFFFFFFFF);
+        if (hasArt) {
+            ctx.drawTexture(RenderPipelines.GUI_TEXTURED, ART_ID, 6, 6, 0.0f, 0.0f, 34, 34, 64, 64);
+        }
+        String head = (playing ? "\u25B6 " : "\u23F8 ") + source;
+        ctx.drawTextWithShadow(mc.textRenderer, head, tx, 4, accent);
+        ctx.drawTextWithShadow(mc.textRenderer, fit(mc, title, w - tx - 6), tx, 15, 0xFFFFFFFF);
         if (!artist.isBlank()) {
-            ctx.drawTextWithShadow(mc.textRenderer, fit(mc, artist, w - 14), 8, 25, 0xFFB8C0CC);
+            ctx.drawTextWithShadow(mc.textRenderer, fit(mc, artist, w - tx - 6), tx, 25, 0xFFB8C0CC);
         }
         if (progress.get() && dur > 0) {
             int bx = 8;
-            int by = h - 7;
+            int by = h - 9;
             int bw = w - 16;
             ctx.fill(bx, by, bx + bw, by + 2, 0x55FFFFFF);
             ctx.fill(bx, by, bx + (int) (bw * (pos / dur)), by + 2, accent);
+            String left = time(pos) + " / " + time(dur);
+            ctx.drawTextWithShadow(mc.textRenderer, left, w - 8 - mc.textRenderer.getWidth(left), 4, 0xFFFFFFFF);
+            if (remaining.get()) {
+                String end = "-" + time(dur - pos);
+                ctx.drawTextWithShadow(mc.textRenderer, end, w - 8 - mc.textRenderer.getWidth(end), 25, accent);
+            }
         }
         m.popMatrix();
     }
