@@ -14,6 +14,7 @@ import com.neonclient.setting.NumberSetting;
 import com.neonclient.setting.Setting;
 import com.neonclient.ui.hud.HudEditorScreen;
 import com.neonclient.util.KeyNameUtils;
+import com.neonclient.util.HsvUtil;
 import com.neonclient.util.RenderUtils;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
@@ -59,6 +60,11 @@ public class ClickGuiScreen extends Screen {
     private static final int TEXT_SETTING = 0xFFC3CAD6;
     private static final int PILL_BG = 0xFF1A1C23;
     private static final Set<Module> EXPANDED = new HashSet<>();
+    private static final Set<ColorSetting> COLOR_OPEN = new HashSet<>();
+    private static final Map<ColorSetting, float[]> COLOR_HSV = new java.util.HashMap<>();
+    private static final int PICKER_BAR_H = 7;
+    private static final int PICKER_BAR_GAP = 3;
+    private static final int PICKER_HEIGHT = 3 * (PICKER_BAR_H + PICKER_BAR_GAP) + 3;
     private static float layoutScale = -1.0f;
     private static final int MAX_PANEL_BODY_HEIGHT = 600;
 
@@ -100,6 +106,10 @@ public class ClickGuiScreen extends Screen {
     private double dragOffsetX;
     private double dragOffsetY;
 
+    private ColorSetting draggingColor;
+    private int colorChannel;
+    private int colorBarX;
+    private int colorBarW;
     private NumberSetting draggingSlider;
     private int sliderX;
     private int sliderWidth;
@@ -269,8 +279,11 @@ public class ClickGuiScreen extends Screen {
                 if (!setting.isVisible()) {
                     continue;
                 }
-                rows.add(new Row(RowKind.SETTING, mod, setting,
-                        setting instanceof NumberSetting ? SLIDER_ROW_HEIGHT : ROW_HEIGHT));
+                int rowH = setting instanceof NumberSetting ? SLIDER_ROW_HEIGHT : ROW_HEIGHT;
+                if (setting instanceof ColorSetting cs && COLOR_OPEN.contains(cs)) {
+                    rowH += PICKER_HEIGHT;
+                }
+                rows.add(new Row(RowKind.SETTING, mod, setting, rowH));
             }
             rows.add(new Row(RowKind.MODULE_BIND, mod, null, ROW_HEIGHT));
         }
@@ -402,7 +415,10 @@ public class ClickGuiScreen extends Screen {
             drawLabel(ctx, name, x + 7, textY, PANEL_WIDTH - 14 - pillW - 6);
         } else if (setting instanceof ColorSetting colorSetting) {
             drawLabel(ctx, name, x + 7, textY, PANEL_WIDTH - 40);
-            RenderUtils.fillRoundedRect(ctx, x + PANEL_WIDTH - 21, y + (h - 9) / 2, 13, 9, 2, 0xFF000000 | colorSetting.get());
+            RenderUtils.fillRoundedRect(ctx, x + PANEL_WIDTH - 21, y + (ROW_HEIGHT - 9) / 2, 13, 9, 2, 0xFF000000 | colorSetting.get());
+            if (COLOR_OPEN.contains(colorSetting)) {
+                renderColorPicker(ctx, colorSetting, x + 7, y + ROW_HEIGHT + 1, PANEL_WIDTH - 14);
+            }
         } else if (setting instanceof KeybindSetting keybindSetting) {
             boolean listening = listeningBindSetting == keybindSetting;
             String val = listening ? "..." : KeyNameUtils.formatBind(keybindSetting.get());
@@ -411,6 +427,45 @@ public class ClickGuiScreen extends Screen {
         } else if (setting instanceof BlockListSetting listSetting) {
             drawLabel(ctx, name + " (" + listSetting.get().size() + ")", x + 7, textY, PANEL_WIDTH - 14);
         }
+    }
+
+    private float[] hsvOf(ColorSetting cs) {
+        float[] hsv = COLOR_HSV.get(cs);
+        int rgb = cs.get() & 0xFFFFFF;
+        if (hsv == null || HsvUtil.toRgb(hsv[0], hsv[1], hsv[2]) != rgb) {
+            hsv = HsvUtil.fromRgb(rgb);
+            COLOR_HSV.put(cs, hsv);
+        }
+        return hsv;
+    }
+
+    private void renderColorPicker(DrawContext ctx, ColorSetting cs, int x, int y, int w) {
+        float[] hsv = hsvOf(cs);
+        for (int ch = 0; ch < 3; ch++) {
+            int by = y + ch * (PICKER_BAR_H + PICKER_BAR_GAP);
+            for (int i = 0; i < w; i++) {
+                float t = w <= 1 ? 0f : (float) i / (w - 1);
+                int rgb = switch (ch) {
+                    case 0 -> HsvUtil.toRgb(t, 1f, 1f);
+                    case 1 -> HsvUtil.toRgb(hsv[0], t, Math.max(hsv[2], 0.35f));
+                    default -> HsvUtil.toRgb(hsv[0], hsv[1], t);
+                };
+                ctx.fill(x + i, by, x + i + 1, by + PICKER_BAR_H, 0xFF000000 | rgb);
+            }
+            float pos = ch == 0 ? hsv[0] : ch == 1 ? hsv[1] : hsv[2];
+            int kx = x + Math.round(pos * (w - 1));
+            ctx.fill(kx - 1, by - 1, kx + 2, by + PICKER_BAR_H + 1, 0xFFFFFFFF);
+            ctx.fill(kx, by, kx + 1, by + PICKER_BAR_H, 0xFF000000);
+        }
+    }
+
+    private void updateColorDrag(double mouseX) {
+        if (draggingColor == null || colorBarW <= 1) return;
+        float t = (float) Math.max(0.0, Math.min(1.0, (mouseX - colorBarX) / (colorBarW - 1)));
+        float[] hsv = hsvOf(draggingColor).clone();
+        hsv[colorChannel] = t;
+        COLOR_HSV.put(draggingColor, hsv);
+        draggingColor.set((draggingColor.get() & 0xFF000000) | HsvUtil.toRgb(hsv[0], hsv[1], hsv[2]));
     }
 
     private void renderBindRow(DrawContext ctx, PanelState panel, Module mod, int y, boolean hovered) {
@@ -896,6 +951,22 @@ public class ClickGuiScreen extends Screen {
             int curY = bodyY - panel.scrollOffset;
             for (Row row : rows) {
                 if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, row.height())) {
+                    if (row.kind() == RowKind.SETTING && row.setting() instanceof ColorSetting cs
+                            && COLOR_OPEN.contains(cs) && button == 0 && my - curY >= ROW_HEIGHT + 1) {
+                        int ch = (int) ((my - curY - ROW_HEIGHT - 1) / (PICKER_BAR_H + PICKER_BAR_GAP));
+                        draggingColor = cs;
+                        colorChannel = Math.max(0, Math.min(2, ch));
+                        colorBarX = panel.x + 7;
+                        colorBarW = PANEL_WIDTH - 14;
+                        updateColorDrag(mx);
+                        return true;
+                    }
+                    if (row.kind() == RowKind.SETTING && row.setting() instanceof ColorSetting cs && button == 0) {
+                        if (!COLOR_OPEN.remove(cs)) {
+                            COLOR_OPEN.add(cs);
+                        }
+                        return true;
+                    }
                     handleRowClick(panel, row, mx, button);
                     return true;
                 }
@@ -1158,6 +1229,10 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+        if (draggingColor != null) {
+            updateColorDrag(click.x() / scale());
+            return true;
+        }
         if (draggingSlider != null) {
             updateSlider((click.x() / scale()));
             return true;
@@ -1177,6 +1252,11 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseReleased(Click click) {
+        if (draggingColor != null) {
+            draggingColor = null;
+            saveSoon();
+            return true;
+        }
         if (draggingSlider != null) {
             draggingSlider = null;
             frozenScale = -1.0f;

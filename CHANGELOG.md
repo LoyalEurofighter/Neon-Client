@@ -2,6 +2,12 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.10.5] - 2026-12-10
+### Added
+- **`ChunkFinder` chunk fill:** flagged chunks get a translucent filled square (like a chunk overlay) plus outline. Settings: `Color` (now controls fill, outline and label, default cyan), `ChunkFill`, `FillOpacity`, `FillPlane` (SURFACE/FEATURE/PLAYER), `FillY`, `ChunkOutline`, `MaxFilled`. Near-plane clipping + scanline rasterizer (`ProjectionUtils.projectPolygon`, `PolygonRasterizer`).
+- **ClickGUI color picker:** left-click a color setting to open Hue / Saturation / Brightness bars inline.
+- **`WeatherNotifier` popup:** top-center toast with weather icon, title, subtitle and timer bar (`Popup`, `PopupSeconds`, `ClearColor`, `RainColor`, `ThunderColor`). Chat message is now optional (`Chat`, default off).
+
 ## [0.10.1] - 2026-12-10
 ### Added
 - **`AutoDebrisMiner` (`World`):** Original Ancient Debris miner. Scans the chunks the server sent (Y `MinY`..`MaxY`, default 8..119) for Ancient Debris, picks the nearest one, digs a 1x2 tunnel (stairs for height differences) until it is in reach, mines it with the best hotbar pickaxe, walks over to collect the drop, then continues with the next one. Safety: `SafeMode` (no breaking next to lava, skips debris near lava, avoids drops of 2+ blocks), `MinHealth`, `StopWhenFull`, `MinDurability`, `NetherOnly`, stuck/timeout detection. Uses only block data the client already has.

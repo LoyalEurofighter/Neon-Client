@@ -8,6 +8,7 @@ import com.neonclient.module.Category;
 import com.neonclient.module.Module;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.ColorSetting;
+import com.neonclient.setting.EnumSetting;
 import com.neonclient.setting.NumberSetting;
 import com.neonclient.util.ChatUtils;
 import com.neonclient.util.ProjectionUtils;
@@ -84,7 +85,25 @@ public class ChunkFinderModule extends Module {
     );
     // ---- look --------------------------------------------------------------------------------
     private final ColorSetting color = addSetting(
-            new ColorSetting("Color", "Accent/text color of the Wind SUS Chunk label", 0xFFF59E0B)
+            new ColorSetting("Color", "Color of the chunk fill, outline and label", 0xFF00E5FF)
+    );
+    private final BooleanSetting fill = addSetting(
+            new BooleanSetting("ChunkFill", "Draw a translucent filled square over each flagged chunk", true)
+    );
+    private final NumberSetting fillOpacity = addSetting(
+            new NumberSetting("FillOpacity", "Opacity of the chunk fill", 0.35, 0.05, 0.9, 0.05)
+    );
+    private final EnumSetting<FillPlane> fillPlane = addSetting(
+            new EnumSetting<>("FillPlane", "Height of the fill: SURFACE (FillY), FEATURE (where parts were found) or PLAYER", FillPlane.SURFACE)
+    );
+    private final NumberSetting fillY = addSetting(
+            new NumberSetting("FillY", "Y level of the fill in SURFACE mode", 63.0, -64.0, 320.0, 1.0)
+    );
+    private final BooleanSetting outline = addSetting(
+            new BooleanSetting("ChunkOutline", "Draw an outline around the filled chunk", true)
+    );
+    private final NumberSetting maxFilled = addSetting(
+            new NumberSetting("MaxFilled", "Max number of nearest chunks to fill (performance)", 12.0, 1.0, 64.0, 1.0)
     );
     private final BooleanSetting reasonColors = addSetting(
             new BooleanSetting("ReasonColors", "Color each reason line by its type instead of using Color", false)
@@ -109,7 +128,10 @@ public class ChunkFinderModule extends Module {
     public ChunkFinderModule() {
         super("ChunkFinder", "Wind SUS Chunk: flags chunks with farm/base parts sent by the server", Category.WORLD);
         maxY.visibleWhen(undergroundOnly::get);
-        color.visibleWhen(() -> !reasonColors.get());
+        fillOpacity.visibleWhen(fill::get);
+        fillPlane.visibleWhen(fill::get);
+        fillY.visibleWhen(() -> fill.get() && fillPlane.get() == FillPlane.SURFACE);
+        maxFilled.visibleWhen(fill::get);
 
         // Rescan when detection criteria change (look-only settings do not need a rescan)
         Runnable rescan = this::clearCache;
@@ -182,6 +204,42 @@ public class ChunkFinderModule extends Module {
         }
     }
 
+    private enum FillPlane { SURFACE, FEATURE, PLAYER }
+
+    private void drawChunkFills(DrawContext ctx, MinecraftClient mc, List<SusChunk> farthestFirst, int scaledW, int scaledH) {
+        int alpha = (int) Math.round(Math.max(0.05, Math.min(0.9, fillOpacity.get())) * 255.0);
+        int rgb = color.get() & 0xFFFFFF;
+        int fillColor = (alpha << 24) | rgb;
+        int edgeColor = 0xFF000000 | rgb;
+        int from = Math.max(0, farthestFirst.size() - maxFilled.getInt());
+        for (int i = from; i < farthestFirst.size(); i++) {
+            SusChunk c = farthestFirst.get(i);
+            double y = switch (fillPlane.get()) {
+                case SURFACE -> fillY.get();
+                case FEATURE -> c.featureY;
+                case PLAYER -> mc.player.getY();
+            };
+            double x0 = c.cx * 16.0, z0 = c.cz * 16.0, x1 = x0 + 16.0, z1 = z0 + 16.0;
+            float[] poly = ProjectionUtils.projectPolygon(
+                    new double[]{x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1}, scaledW, scaledH);
+            if (poly == null) {
+                continue;
+            }
+            RenderUtils.fillConvexPolygon(ctx, poly, scaledW, scaledH, fillColor);
+            if (outline.get()) {
+                int n = poly.length / 2;
+                for (int k = 0; k < n; k++) {
+                    int j = (k + 1) % n;
+                    float ax = Math.max(-2000f, Math.min(2000f, poly[k * 2]));
+                    float ay = Math.max(-2000f, Math.min(2000f, poly[k * 2 + 1]));
+                    float bx = Math.max(-2000f, Math.min(2000f, poly[j * 2]));
+                    float by = Math.max(-2000f, Math.min(2000f, poly[j * 2 + 1]));
+                    RenderUtils.drawLine(ctx, ax, ay, bx, by, edgeColor);
+                }
+            }
+        }
+    }
+
     @EventHandler
     private void onRender2D(Render2DEvent event) {
         MinecraftClient mc = getMc();
@@ -196,6 +254,10 @@ public class ChunkFinderModule extends Module {
         List<SusChunk> sorted = new ArrayList<>(susChunks.values());
         sorted.sort(Comparator.comparingDouble((SusChunk c) ->
                 mc.player.squaredDistanceTo(c.worldX, c.featureY, c.worldZ)).reversed());
+
+        if (fill.get()) {
+            drawChunkFills(ctx, mc, sorted, scaledW, scaledH);
+        }
 
         double heightBoost = tagHeightOffset.get();
         int maxLines = maxReasonLines.getInt();

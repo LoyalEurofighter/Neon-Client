@@ -317,4 +317,9 @@ public final class RenderUtils {
         int b = Math.round(b1 + (b2 - b1) * t);
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
+
+    /** Fills a convex polygon (flat screen xy coordinates) with scanline spans, clipped to the screen. */
+    public static void fillConvexPolygon(DrawContext ctx, float[] pts, int screenW, int screenH, int color) {
+        PolygonRasterizer.rasterize(pts, screenW, screenH, (x0, y, x1) -> ctx.fill(x0, y, x1, y + 1, color));
+    }
 }

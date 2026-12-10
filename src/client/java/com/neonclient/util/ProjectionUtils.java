@@ -65,4 +65,57 @@ public final class ProjectionUtils {
         float screenY = (0.5f - ndcY * 0.5f) * scaledHeight;
         return new ScreenPoint(screenX, screenY, clip.w);
     }
+
+    /**
+     * Projects a world-space convex polygon, clipping it against the near plane so that
+     * partially-behind-camera polygons still fill correctly. Returns flat screen {x,y,...}
+     * coordinates (may lie outside the screen), or {@code null} if nothing is visible.
+     * {@code worldXyz} is {x0,y0,z0,x1,y1,z1,...}.
+     */
+    public static float[] projectPolygon(double[] worldXyz, int scaledWidth, int scaledHeight) {
+        if (!valid || scaledWidth <= 0 || scaledHeight <= 0) {
+            return null;
+        }
+        int n = worldXyz.length / 3;
+        float[][] in = new float[n][];
+        for (int i = 0; i < n; i++) {
+            Vector4f c = new Vector4f(
+                    (float) (worldXyz[i * 3] - camX),
+                    (float) (worldXyz[i * 3 + 1] - camY),
+                    (float) (worldXyz[i * 3 + 2] - camZ), 1.0f);
+            MODEL_VIEW_PROJECTION.transform(c);
+            in[i] = new float[]{c.x, c.y, c.w};
+        }
+        float[][] clipped = clipNear(in, 0.05f);
+        if (clipped.length < 3) {
+            return null;
+        }
+        float[] out = new float[clipped.length * 2];
+        for (int i = 0; i < clipped.length; i++) {
+            float[] c = clipped[i];
+            out[i * 2] = (c[0] / c[2] * 0.5f + 0.5f) * scaledWidth;
+            out[i * 2 + 1] = (0.5f - c[1] / c[2] * 0.5f) * scaledHeight;
+        }
+        return out;
+    }
+
+    /** Sutherland-Hodgman clip of {x,y,w} clip-space points against w >= nearW. */
+    static float[][] clipNear(float[][] in, float nearW) {
+        java.util.List<float[]> out = new java.util.ArrayList<>();
+        int n = in.length;
+        for (int i = 0; i < n; i++) {
+            float[] a = in[i];
+            float[] b = in[(i + 1) % n];
+            boolean aIn = a[2] >= nearW;
+            boolean bIn = b[2] >= nearW;
+            if (aIn) {
+                out.add(a);
+            }
+            if (aIn != bIn) {
+                float t = (nearW - a[2]) / (b[2] - a[2]);
+                out.add(new float[]{a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, nearW});
+            }
+        }
+        return out.toArray(new float[0][]);
+    }
 }
