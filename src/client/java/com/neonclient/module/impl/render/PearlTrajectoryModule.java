@@ -57,7 +57,7 @@ public class PearlTrajectoryModule extends Module {
                 Vec3d start = eye.add(-Math.cos(yawRad) * 0.16, -0.1, -Math.sin(yawRad) * 0.16);
                 Vec3d motion = mc.player.getVelocity();
                 Vec3d vel = look.multiply(1.5).add(motion.x, mc.player.isOnGround() ? 0.0 : motion.y, motion.z);
-                draw(event, mc, start, vel, heldColor.get());
+                draw(event, mc, start, vel, heldColor.get(), delta);
             }
         }
         if (thrown.get()) {
@@ -67,19 +67,19 @@ public class PearlTrajectoryModule extends Module {
                 if (!othersOnly.get() && pearl.getOwner() != mc.player) {
                     continue;
                 }
-                draw(event, mc, pearl.getLerpedPos(delta), pearl.getVelocity(), thrownColor.get());
+                draw(event, mc, pearl.getLerpedPos(delta), pearl.getVelocity(), thrownColor.get(), delta);
             }
         }
     }
 
-    private void draw(Render2DEvent event, MinecraftClient mc, Vec3d start, Vec3d vel, int color) {
+    private void draw(Render2DEvent event, MinecraftClient mc, Vec3d start, Vec3d vel, int color, float delta) {
         HitResult[] hit = new HitResult[1];
         List<Vec3d> path = TrajectoriesModule.simulate(mc, start, vel, 0.03, 0.99, maxSteps.getInt(), hit);
         TrajectoriesModule.drawPath(event.getContext(), mc, path, color, landingColor.get(), true, hit[0] != null);
         if (labels.get() && hit[0] != null && !path.isEmpty()) {
             Vec3d end = path.get(path.size() - 1);
             WorldDraw.label(event.getContext(), mc, end.x, end.y + 0.5, end.z,
-                    String.format("%.0fm", mc.player.getPos().distanceTo(end)), landingColor.get());
+                    String.format("%.0fm", mc.player.getLerpedPos(delta).distanceTo(end)), landingColor.get());
         }
     }
 }
