@@ -6,7 +6,8 @@ public enum Category {
     PLAYER("Player"),
     RENDER("Render"),
     WORLD("World"),
-    MISC("Misc");
+    MISC("Misc"),
+    CLIENT("Client");
 
     private final String displayName;
 

@@ -27,6 +27,7 @@ import com.neonclient.module.impl.combat.ReachModule;
 import com.neonclient.module.impl.combat.ShieldBreakerModule;
 import com.neonclient.module.impl.combat.TriggerBotModule;
 import com.neonclient.module.impl.misc.AutoLogModule;
+import com.neonclient.module.impl.client.ClientSettingsModule;
 import com.neonclient.module.impl.misc.ClickGuiModule;
 import com.neonclient.module.impl.misc.FakePlayerModule;
 import com.neonclient.module.impl.misc.KeyPearlModule;
@@ -144,6 +145,9 @@ public class NeonClient implements ClientModInitializer {
     }
 
     private void registerModules() {
+        // Client
+        moduleManager.register(new ClientSettingsModule());
+
         // Misc
         moduleManager.register(new ClickGuiModule());
         moduleManager.register(new FakePlayerModule());

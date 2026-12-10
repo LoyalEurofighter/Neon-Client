@@ -4,6 +4,7 @@ import com.neonclient.NeonClient;
 import com.neonclient.macro.MacroManager;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
+import com.neonclient.module.impl.client.ClientSettingsModule;
 import com.neonclient.setting.BlockListSetting;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.ColorSetting;
@@ -23,11 +24,15 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
+import org.joml.Matrix3x2fStack;
+
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Floating multi-column ClickGUI with translucent dark-slate category panels,
@@ -45,11 +50,17 @@ public class ClickGuiScreen extends Screen {
     }
 
     // Translucent dark-slate + electric-blue palette matching the target layout
-    private static final int PANEL_WIDTH = 118;
+    private static final int PANEL_WIDTH = 112;
     private static final int HEADER_HEIGHT = 17;
     private static final int ROW_HEIGHT = 15;
     private static final int COLLAPSE_BTN_W = 16;
-    private static final int MAX_PANEL_BODY_HEIGHT = 330;
+    private static final int SLIDER_ROW_HEIGHT = 24;
+    private static final int SETTING_BG = 0x30000000;
+    private static final int TEXT_SETTING = 0xFFC3CAD6;
+    private static final int PILL_BG = 0xFF1A1C23;
+    private static final Set<Module> EXPANDED = new HashSet<>();
+    private static float layoutScale = -1.0f;
+    private static final int MAX_PANEL_BODY_HEIGHT = 600;
 
     private static final int BG_PANEL = 0xDC0B0C10;
     private static final int BG_HEADER = 0xF2111217;
@@ -92,6 +103,8 @@ public class ClickGuiScreen extends Screen {
     private NumberSetting draggingSlider;
     private int sliderX;
     private int sliderWidth;
+    private String tooltip;
+    private float frozenScale = -1.0f;
     private Module listeningBindModule;
     private KeybindSetting listeningBindSetting;
     private boolean listeningNewMacroBind = false;
@@ -110,31 +123,33 @@ public class ClickGuiScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        if (PANEL_STATES.isEmpty() || searchPanelX < 0) {
+        frozenScale = -1.0f;
+        if (PANEL_STATES.isEmpty() || searchPanelX < 0 || Math.abs(layoutScale - scale()) > 0.001f) {
             layoutDefaultPanels();
         }
     }
 
     private void layoutDefaultPanels() {
         PANEL_STATES.clear();
+        layoutScale = scale();
         Category[] cats = Category.values();
         int totalCols = cats.length + 1; // +1 for SEARCH panel on the right
-        int gap = 6;
+        int gap = 5;
         int totalW = totalCols * PANEL_WIDTH + (totalCols - 1) * gap;
-        int startX = Math.max(8, (this.width - totalW) / 2);
+        int startX = Math.max(8, (vw() - totalW) / 2);
         int startY = 18;
 
         int x = startX;
         int y = startY;
         for (Category cat : cats) {
-            if (x + PANEL_WIDTH > this.width - 6 && x > startX) {
+            if (x + PANEL_WIDTH > vw() - 6 && x > startX) {
                 x = startX;
                 y += HEADER_HEIGHT + 190;
             }
             PANEL_STATES.put(cat, new PanelState(cat, x, y));
             x += PANEL_WIDTH + gap;
         }
-        if (x + PANEL_WIDTH > this.width - 6) {
+        if (x + PANEL_WIDTH > vw() - 6) {
             x = startX;
             y += HEADER_HEIGHT + 190;
         }
@@ -147,10 +162,48 @@ public class ClickGuiScreen extends Screen {
         return false;
     }
 
+    private float scale() {
+        // While a slider is being dragged the size stays fixed (otherwise the slider would run away
+        // from the cursor when GuiScale itself is the slider); the new size applies on release.
+        if (frozenScale > 0.0f && draggingSlider != null) {
+            return frozenScale;
+        }
+        NeonClient neon = NeonClient.getInstance();
+        ClientSettingsModule settings = neon == null ? null : neon.getModuleManager().get(ClientSettingsModule.class);
+        return settings == null ? 1.0f : Math.max(0.5f, settings.getScale());
+    }
+
+    private int vw() {
+        return Math.max(1, Math.round(this.width / scale()));
+    }
+
+    private int vh() {
+        return Math.max(1, Math.round(this.height / scale()));
+    }
+
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        // Light dim so live world / Title Screen shows right through behind panels
-        ctx.fill(0, 0, this.width, this.height, 0x66000000);
+        float sc = scale();
+        if (Math.abs(sc - layoutScale) > 0.001f && draggingSlider == null) {
+            layoutDefaultPanels();
+        }
+        NeonClient neon0 = NeonClient.getInstance();
+        ClientSettingsModule settings = neon0 == null ? null : neon0.getModuleManager().get(ClientSettingsModule.class);
+        int dimAlpha = Math.round(255.0f * (settings == null ? 0.4f : settings.getBackgroundDim()));
+        ctx.fill(0, 0, this.width, this.height, dimAlpha << 24);
+
+        Matrix3x2fStack matrices = ctx.getMatrices();
+        matrices.pushMatrix();
+        matrices.scale(sc, sc);
+        try {
+            renderScaled(ctx, (int) Math.floor(mouseX / sc), (int) Math.floor(mouseY / sc));
+        } finally {
+            matrices.popMatrix();
+        }
+    }
+
+    private void renderScaled(DrawContext ctx, int mouseX, int mouseY) {
+        tooltip = null;
 
         NeonClient neon = NeonClient.getInstance();
         if (neon == null) return;
@@ -170,7 +223,9 @@ public class ClickGuiScreen extends Screen {
         renderBottomBar(ctx, mouseX, mouseY);
 
         String hint = NeonClient.getOpenGuiKeyName() + " closes this menu  |  change it in Options > Controls > Key Binds > Neon Client";
-        ctx.drawTextWithShadow(this.textRenderer, hint, (this.width - this.textRenderer.getWidth(hint)) / 2, this.height - 33, TEXT_MUTED);
+        ctx.drawTextWithShadow(this.textRenderer, hint, (vw() - this.textRenderer.getWidth(hint)) / 2, vh() - 33, TEXT_MUTED);
+        String hint2 = "LEFT CLICK: TOGGLE  |  RIGHT CLICK: SETTINGS  |  MIDDLE CLICK: ADVANCED";
+        ctx.drawTextWithShadow(this.textRenderer, hint2, (vw() - this.textRenderer.getWidth(hint2)) / 2, vh() - 43, TEXT_MUTED);
 
         // Active modal overlay (Module Settings, Configs, Friends, or Macros)
         if (activeModal == ModalType.MODULE_SETTINGS && editingModule != null) {
@@ -182,12 +237,66 @@ public class ClickGuiScreen extends Screen {
         } else if (activeModal == ModalType.MACROS) {
             renderMacrosModal(ctx, neon, mouseX, mouseY);
         }
+
+        if (tooltip != null && !tooltip.isBlank() && activeModal == ModalType.NONE && draggingSlider == null) {
+            String text = truncate(tooltip, 260);
+            int tw = this.textRenderer.getWidth(text);
+            int bx = Math.max(2, Math.min(mouseX + 10, vw() - tw - 12));
+            int by = Math.max(2, Math.min(mouseY + 12, vh() - 18));
+            RenderUtils.drawBox(ctx, bx, by, tw + 10, 14, BG_MODAL, BORDER_PANEL);
+            ctx.drawTextWithShadow(this.textRenderer, text, bx + 5, by + 3, TEXT_PRIMARY);
+        }
+    }
+
+    private enum RowKind {
+        MODULE,
+        SETTING,
+        MODULE_BIND
+    }
+
+    private record Row(RowKind kind, Module module, Setting<?> setting, int height) {
+    }
+
+    /** Module rows, each followed by its settings + KEYBIND row while expanded (right-click a module). */
+    private List<Row> buildRows(NeonClient neon, PanelState panel) {
+        List<Row> rows = new ArrayList<>();
+        for (Module mod : getFilteredModules(neon, panel.category)) {
+            rows.add(new Row(RowKind.MODULE, mod, null, ROW_HEIGHT));
+            if (!EXPANDED.contains(mod)) {
+                continue;
+            }
+            for (Setting<?> setting : mod.getSettings()) {
+                if (!setting.isVisible()) {
+                    continue;
+                }
+                rows.add(new Row(RowKind.SETTING, mod, setting,
+                        setting instanceof NumberSetting ? SLIDER_ROW_HEIGHT : ROW_HEIGHT));
+            }
+            rows.add(new Row(RowKind.MODULE_BIND, mod, null, ROW_HEIGHT));
+        }
+        return rows;
+    }
+
+    private static int totalHeight(List<Row> rows) {
+        int total = 0;
+        for (Row row : rows) {
+            total += row.height();
+        }
+        return total;
+    }
+
+    private int maxBodyHeight(PanelState panel) {
+        return Math.min(MAX_PANEL_BODY_HEIGHT, Math.max(120, vh() - panel.y - HEADER_HEIGHT - 50));
+    }
+
+    private int bodyHeight(PanelState panel, List<Row> rows) {
+        return panel.collapsed ? 0 : Math.min(maxBodyHeight(panel), Math.max(ROW_HEIGHT, totalHeight(rows)));
     }
 
     private void renderCategoryPanel(DrawContext ctx, NeonClient neon, PanelState panel, int mouseX, int mouseY) {
-        List<Module> modules = getFilteredModules(neon, panel.category);
-        int contentH = modules.size() * ROW_HEIGHT;
-        int bodyH = panel.collapsed ? 0 : Math.min(MAX_PANEL_BODY_HEIGHT, Math.max(ROW_HEIGHT, contentH));
+        List<Row> rows = buildRows(neon, panel);
+        int contentH = totalHeight(rows);
+        int bodyH = bodyHeight(panel, rows);
 
         // Ambient shadow
         ctx.fill(panel.x + 2, panel.y + 2, panel.x + PANEL_WIDTH + 2, panel.y + HEADER_HEIGHT + bodyH + 2, 0x44000000);
@@ -214,7 +323,7 @@ public class ClickGuiScreen extends Screen {
         ctx.drawHorizontalLine(panel.x, panel.x + PANEL_WIDTH - 1, bodyY, BORDER_PANEL);
         RenderUtils.drawBorder(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT + bodyH, BORDER_PANEL);
 
-        if (modules.isEmpty()) {
+        if (rows.isEmpty()) {
             ctx.drawTextWithShadow(this.textRenderer, "NONE", panel.x + 7, bodyY + 4, TEXT_MUTED);
             return;
         }
@@ -222,33 +331,141 @@ public class ClickGuiScreen extends Screen {
         int maxScroll = Math.max(0, contentH - bodyH);
         panel.scrollOffset = Math.max(0, Math.min(maxScroll, panel.scrollOffset));
 
+        boolean inBody = activeModal == ModalType.NONE
+                && RenderUtils.isHovered(mouseX, mouseY, panel.x, bodyY, PANEL_WIDTH, bodyH);
+
         ctx.enableScissor(panel.x + 1, bodyY + 1, panel.x + PANEL_WIDTH - 1, bodyY + bodyH - 1);
         int curY = bodyY - panel.scrollOffset;
-
-        for (Module mod : modules) {
-            boolean hovered = activeModal == ModalType.NONE
-                    && RenderUtils.isHovered(mouseX, mouseY, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)
-                    && RenderUtils.isHovered(mouseX, mouseY, panel.x, bodyY, PANEL_WIDTH, bodyH);
-
-            if (mod.isEnabled()) {
-                ctx.fill(panel.x + 1, curY, panel.x + PANEL_WIDTH - 1, curY + ROW_HEIGHT, ACCENT_FILL);
-                ctx.fill(panel.x + 1, curY, panel.x + 3, curY + ROW_HEIGHT, ACCENT);
-            } else if (hovered) {
-                ctx.fill(panel.x + 1, curY, panel.x + PANEL_WIDTH - 1, curY + ROW_HEIGHT, BG_ROW_HOVER);
+        for (Row row : rows) {
+            if (curY + row.height() > bodyY && curY < bodyY + bodyH) {
+                boolean hovered = inBody && RenderUtils.isHovered(mouseX, mouseY, panel.x, curY, PANEL_WIDTH, row.height());
+                switch (row.kind()) {
+                    case MODULE -> renderModuleRow(ctx, panel, row.module(), curY, hovered);
+                    case SETTING -> renderSettingRow(ctx, panel, row.setting(), curY, row.height(), hovered);
+                    case MODULE_BIND -> renderBindRow(ctx, panel, row.module(), curY, hovered);
+                }
+                if (hovered) {
+                    tooltip = switch (row.kind()) {
+                        case MODULE -> row.module().getDescription();
+                        case SETTING -> row.setting().getDescription();
+                        case MODULE_BIND -> "Left click: set key  |  Right click: toggle / hold";
+                    };
+                }
             }
-
-            String upperName = formatModuleName(mod.getName());
-            int maxTextW = PANEL_WIDTH - 34;
-            String display = truncate(upperName, maxTextW);
-            ctx.drawTextWithShadow(this.textRenderer, display, panel.x + 7, curY + (ROW_HEIGHT - 8) / 2,
-                    mod.isEnabled() ? ACCENT_TEXT_ON : TEXT_PRIMARY);
-
-            // Compact pill toggle switch on the right of each row
-            drawToggleSwitch(ctx, panel.x + PANEL_WIDTH - 24, curY + (ROW_HEIGHT - 9) / 2, mod.isEnabled());
-
-            curY += ROW_HEIGHT;
+            curY += row.height();
         }
         ctx.disableScissor();
+    }
+
+    private void renderModuleRow(DrawContext ctx, PanelState panel, Module mod, int curY, boolean hovered) {
+        if (mod.isEnabled()) {
+            ctx.fill(panel.x + 1, curY, panel.x + PANEL_WIDTH - 1, curY + ROW_HEIGHT, ACCENT_FILL);
+            ctx.fill(panel.x + 1, curY, panel.x + 3, curY + ROW_HEIGHT, ACCENT);
+        } else if (hovered) {
+            ctx.fill(panel.x + 1, curY, panel.x + PANEL_WIDTH - 1, curY + ROW_HEIGHT, BG_ROW_HOVER);
+        }
+        String display = truncate(formatModuleName(mod.getName()), PANEL_WIDTH - 34);
+        ctx.drawTextWithShadow(this.textRenderer, display, panel.x + 7, curY + (ROW_HEIGHT - 8) / 2,
+                mod.isEnabled() ? ACCENT_TEXT_ON : TEXT_PRIMARY);
+        drawToggleSwitch(ctx, panel.x + PANEL_WIDTH - 24, curY + (ROW_HEIGHT - 9) / 2, mod.isEnabled());
+    }
+
+    private void renderSettingRow(DrawContext ctx, PanelState panel, Setting<?> setting, int y, int h, boolean hovered) {
+        int x = panel.x;
+        ctx.fill(x + 1, y, x + PANEL_WIDTH - 1, y + h, hovered ? BG_ROW_HOVER : SETTING_BG);
+        String name = formatModuleName(setting.getName());
+        int textY = y + (ROW_HEIGHT - 8) / 2;
+        int right = x + PANEL_WIDTH - 8;
+
+        if (setting instanceof BooleanSetting boolSetting) {
+            drawLabel(ctx, name, x + 7, textY, PANEL_WIDTH - 40);
+            drawToggleSwitch(ctx, x + PANEL_WIDTH - 24, y + (h - 9) / 2, boolSetting.get());
+        } else if (setting instanceof NumberSetting numSetting) {
+            String val = String.format(Locale.ROOT, "%.2f", numSetting.get()).replaceAll("\\.?0+$", "");
+            int valW = this.textRenderer.getWidth(val);
+            drawLabel(ctx, name, x + 7, textY, PANEL_WIDTH - 14 - valW - 8);
+            ctx.drawTextWithShadow(this.textRenderer, val, right - valW, textY, ACCENT_TEXT_ON);
+            double pct = (numSetting.getMax() > numSetting.getMin())
+                    ? (numSetting.get() - numSetting.getMin()) / (numSetting.getMax() - numSetting.getMin())
+                    : 0.0;
+            int trackX = x + 7;
+            int trackW = PANEL_WIDTH - 14;
+            int trackY = y + 16;
+            RenderUtils.fillRoundedRect(ctx, trackX, trackY, trackW, 3, 1, TOGGLE_OFF_TRACK);
+            int fillW = (int) Math.round(trackW * pct);
+            if (fillW > 0) {
+                RenderUtils.fillRoundedRect(ctx, trackX, trackY, fillW, 3, 1, ACCENT);
+            }
+            RenderUtils.fillRoundedRect(ctx, trackX + fillW - 3, trackY - 2, 7, 7, 3, 0xFFFFFFFF);
+        } else if (setting instanceof EnumSetting<?> enumSetting) {
+            int pillW = drawValuePill(ctx, right, y, h, enumSetting.get().name(), ACCENT_TEXT_ON);
+            drawLabel(ctx, name, x + 7, textY, PANEL_WIDTH - 14 - pillW - 6);
+        } else if (setting instanceof ColorSetting colorSetting) {
+            drawLabel(ctx, name, x + 7, textY, PANEL_WIDTH - 40);
+            RenderUtils.fillRoundedRect(ctx, x + PANEL_WIDTH - 21, y + (h - 9) / 2, 13, 9, 2, 0xFF000000 | colorSetting.get());
+        } else if (setting instanceof KeybindSetting keybindSetting) {
+            boolean listening = listeningBindSetting == keybindSetting;
+            String val = listening ? "..." : KeyNameUtils.formatBind(keybindSetting.get());
+            int pillW = drawValuePill(ctx, right, y, h, val, listening ? 0xFFFF5566 : ACCENT_TEXT_ON);
+            drawLabel(ctx, name, x + 7, textY, PANEL_WIDTH - 14 - pillW - 6);
+        } else if (setting instanceof BlockListSetting listSetting) {
+            drawLabel(ctx, name + " (" + listSetting.get().size() + ")", x + 7, textY, PANEL_WIDTH - 14);
+        }
+    }
+
+    private void renderBindRow(DrawContext ctx, PanelState panel, Module mod, int y, boolean hovered) {
+        int x = panel.x;
+        ctx.fill(x + 1, y, x + PANEL_WIDTH - 1, y + ROW_HEIGHT, hovered ? BG_ROW_HOVER : SETTING_BG);
+        boolean listening = listeningBindModule == mod;
+        KeybindSetting.Keybind bind = mod.getKeybind();
+        String val = listening ? "..." : KeyNameUtils.formatBind(bind)
+                + (bind.isBound() && bind.mode() == KeybindSetting.BindMode.HOLD ? " (HOLD)" : "");
+        int pillW = drawValuePill(ctx, x + PANEL_WIDTH - 8, y, ROW_HEIGHT, val, listening ? 0xFFFF5566 : ACCENT_TEXT_ON);
+        drawLabel(ctx, "KEYBIND", x + 7, y + (ROW_HEIGHT - 8) / 2, PANEL_WIDTH - 14 - pillW - 6);
+    }
+
+    private void drawLabel(DrawContext ctx, String text, int x, int y, int maxWidth) {
+        ctx.drawTextWithShadow(this.textRenderer, truncate(text, Math.max(10, maxWidth)), x, y, TEXT_SETTING);
+    }
+
+    /** Right-aligned value pill (enum value, keybind). Returns its width. */
+    private int drawValuePill(DrawContext ctx, int rightX, int y, int h, String text, int color) {
+        int tw = this.textRenderer.getWidth(text);
+        int pillW = tw + 8;
+        RenderUtils.fillRoundedRect(ctx, rightX - pillW, y + 2, pillW, h - 4, 3, PILL_BG);
+        ctx.drawTextWithShadow(this.textRenderer, text, rightX - pillW + 4, y + (h - 8) / 2, color);
+        return pillW;
+    }
+
+    private void handleRowClick(PanelState panel, Row row, double mx, int button) {
+        Module mod = row.module();
+        switch (row.kind()) {
+            case MODULE -> {
+                if (button == 0) {
+                    mod.toggle();
+                    saveSoon();
+                } else if (button == 1) {
+                    if (!EXPANDED.remove(mod)) {
+                        EXPANDED.add(mod);
+                    }
+                } else if (button == 2) {
+                    editingModule = mod;
+                    activeModal = ModalType.MODULE_SETTINGS;
+                }
+            }
+            case SETTING -> handleSettingClick(row.setting(), panel.x + 7, PANEL_WIDTH - 14, mx, button);
+            case MODULE_BIND -> {
+                if (button == 0) {
+                    listeningBindModule = mod;
+                } else if (button == 1) {
+                    KeybindSetting.Keybind kb = mod.getKeybind();
+                    KeybindSetting.BindMode next = kb.mode() == KeybindSetting.BindMode.TOGGLE
+                            ? KeybindSetting.BindMode.HOLD : KeybindSetting.BindMode.TOGGLE;
+                    mod.setKeybind(new KeybindSetting.Keybind(kb.code(), kb.inputType(), next));
+                    saveSoon();
+                }
+            }
+        }
     }
 
     private void renderSearchPanel(DrawContext ctx, int mouseX, int mouseY) {
@@ -267,8 +484,12 @@ public class ClickGuiScreen extends Screen {
         int boxW = PANEL_WIDTH - 8;
         int boxH = 14;
         RenderUtils.drawBox(ctx, boxX, boxY, boxW, boxH, BG_INPUT, searchFocused ? ACCENT : BORDER_PANEL);
-        String txt = searchQuery.isEmpty() ? (searchFocused ? "_" : "") : searchQuery + (searchFocused ? "_" : "");
-        ctx.drawTextWithShadow(this.textRenderer, truncate(txt, boxW - 6), boxX + 3, boxY + 3, TEXT_PRIMARY);
+        if (searchQuery.isEmpty() && !searchFocused) {
+            ctx.drawTextWithShadow(this.textRenderer, "SEARCH MODULES..", boxX + 4, boxY + 3, TEXT_MUTED);
+        } else {
+            String txt = searchQuery + (searchFocused ? "_" : "");
+            ctx.drawTextWithShadow(this.textRenderer, truncate(txt, boxW - 6), boxX + 4, boxY + 3, TEXT_PRIMARY);
+        }
     }
 
     private void renderBottomBar(DrawContext ctx, int mouseX, int mouseY) {
@@ -277,8 +498,8 @@ public class ClickGuiScreen extends Screen {
         int btnH = 15;
         int gap = 5;
         int totalW = labels.length * btnW + (labels.length - 1) * gap;
-        int startX = (this.width - totalW) / 2;
-        int y = this.height - 20;
+        int startX = (vw() - totalW) / 2;
+        int y = vh() - 20;
 
         for (int i = 0; i < labels.length; i++) {
             int bx = startX + i * (btnW + gap);
@@ -298,7 +519,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void renderModuleSettingsModal(DrawContext ctx, Module mod, int mouseX, int mouseY) {
-        ctx.fill(0, 0, this.width, this.height, 0x80020408);
+        ctx.fill(0, 0, vw(), vh(), 0x80020408);
 
         List<Setting<?>> visible = new ArrayList<>();
         for (Setting<?> s : mod.getSettings()) {
@@ -307,9 +528,9 @@ public class ClickGuiScreen extends Screen {
 
         int modalW = 260;
         int rowH = 17;
-        int modalH = Math.min(22 + 16 + (visible.size() + 3) * rowH + 26, this.height - 24);
-        int mx = (this.width - modalW) / 2;
-        int my = (this.height - modalH) / 2;
+        int modalH = Math.min(22 + 16 + (visible.size() + 3) * rowH + 26, vh() - 24);
+        int mx = (vw() - modalW) / 2;
+        int my = (vh() - modalH) / 2;
 
         RenderUtils.drawBox(ctx, mx, my, modalW, modalH, BG_MODAL, ACCENT);
         ctx.fill(mx + 1, my + 1, mx + modalW - 1, my + 18, BG_HEADER);
@@ -402,9 +623,9 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void renderConfigsModal(DrawContext ctx, NeonClient neon, int mouseX, int mouseY) {
-        ctx.fill(0, 0, this.width, this.height, 0x80020408);
+        ctx.fill(0, 0, vw(), vh(), 0x80020408);
         int w = 240, h = 200;
-        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        int x = (vw() - w) / 2, y = (vh() - h) / 2;
         RenderUtils.drawBox(ctx, x, y, w, h, BG_MODAL, ACCENT);
         ctx.fill(x + 1, y + 1, x + w - 1, y + 18, BG_HEADER);
         ctx.drawTextWithShadow(this.textRenderer, "CONFIGS (" + neon.getConfigManager().getActiveProfile() + ")", x + 8, y + 5, ACCENT_TEXT_ON);
@@ -434,9 +655,9 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void renderFriendsModal(DrawContext ctx, NeonClient neon, int mouseX, int mouseY) {
-        ctx.fill(0, 0, this.width, this.height, 0x80020408);
+        ctx.fill(0, 0, vw(), vh(), 0x80020408);
         int w = 240, h = 200;
-        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        int x = (vw() - w) / 2, y = (vh() - h) / 2;
         RenderUtils.drawBox(ctx, x, y, w, h, BG_MODAL, ACCENT);
         ctx.fill(x + 1, y + 1, x + w - 1, y + 18, BG_HEADER);
         ctx.drawTextWithShadow(this.textRenderer, "FRIENDS (" + neon.getFriendManager().getFriends().size() + ")", x + 8, y + 5, ACCENT_TEXT_ON);
@@ -464,9 +685,9 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void renderMacrosModal(DrawContext ctx, NeonClient neon, int mouseX, int mouseY) {
-        ctx.fill(0, 0, this.width, this.height, 0x80020408);
+        ctx.fill(0, 0, vw(), vh(), 0x80020408);
         int w = 310, h = 220;
-        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        int x = (vw() - w) / 2, y = (vh() - h) / 2;
         List<MacroManager.Macro> macros = neon.getMacroManager().getMacros();
 
         RenderUtils.drawBox(ctx, x, y, w, h, BG_MODAL, ACCENT);
@@ -537,8 +758,8 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
-        double mx = click.x();
-        double my = click.y();
+        double mx = (click.x() / scale());
+        double my = (click.y() / scale());
         int button = click.button();
 
         if (listeningBindModule != null) {
@@ -601,8 +822,8 @@ public class ClickGuiScreen extends Screen {
         int btnCount = 5;
         int btnW = 54, btnH = 15, gap = 5;
         int totalW = btnCount * btnW + (btnCount - 1) * gap;
-        int startX = (this.width - totalW) / 2;
-        int by = this.height - 20;
+        int startX = (vw() - totalW) / 2;
+        int by = vh() - 20;
         if (button == 0 && RenderUtils.isHovered(mx, my, startX, by, totalW, btnH)) {
             for (int i = 0; i < btnCount; i++) {
                 int bx = startX + i * (btnW + gap);
@@ -667,24 +888,18 @@ public class ClickGuiScreen extends Screen {
             }
             if (panel.collapsed) continue;
 
-            List<Module> modules = getFilteredModules(neon, panel.category);
-            int bodyH = Math.min(MAX_PANEL_BODY_HEIGHT, Math.max(ROW_HEIGHT, modules.size() * ROW_HEIGHT));
+            List<Row> rows = buildRows(neon, panel);
+            int bodyH = bodyHeight(panel, rows);
             int bodyY = panel.y + HEADER_HEIGHT;
             if (!RenderUtils.isHovered(mx, my, panel.x, bodyY, PANEL_WIDTH, bodyH)) continue;
 
             int curY = bodyY - panel.scrollOffset;
-            for (Module mod : modules) {
-                if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)) {
-                    if (button == 0) {
-                        mod.toggle();
-                        saveSoon();
-                    } else if (button == 1) {
-                        editingModule = mod;
-                        activeModal = ModalType.MODULE_SETTINGS;
-                    }
+            for (Row row : rows) {
+                if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, row.height())) {
+                    handleRowClick(panel, row, mx, button);
                     return true;
                 }
-                curY += ROW_HEIGHT;
+                curY += row.height();
             }
         }
         return super.mouseClicked(click, doubled);
@@ -697,9 +912,9 @@ public class ClickGuiScreen extends Screen {
         }
 
         int modalW = 260, rowH = 17;
-        int modalH = Math.min(22 + 16 + (visible.size() + 3) * rowH + 26, this.height - 24);
-        int x = (this.width - modalW) / 2;
-        int y = (this.height - modalH) / 2;
+        int modalH = Math.min(22 + 16 + (visible.size() + 3) * rowH + 26, vh() - 24);
+        int x = (vw() - modalW) / 2;
+        int y = (vh() - modalH) / 2;
 
         if (!RenderUtils.isHovered(mx, my, x, y, modalW, modalH)
                 || (button == 0 && RenderUtils.isHovered(mx, my, x + modalW - 18, y, 18, 18))) {
@@ -761,7 +976,7 @@ public class ClickGuiScreen extends Screen {
 
     private boolean handleConfigsModalClick(NeonClient neon, double mx, double my, int button) {
         int w = 240, h = 200;
-        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        int x = (vw() - w) / 2, y = (vh() - h) / 2;
         if (!RenderUtils.isHovered(mx, my, x, y, w, h)
                 || (button == 0 && RenderUtils.isHovered(mx, my, x + w - 18, y, 18, 18))) {
             activeModal = ModalType.NONE;
@@ -796,7 +1011,7 @@ public class ClickGuiScreen extends Screen {
 
     private boolean handleFriendsModalClick(NeonClient neon, double mx, double my, int button) {
         int w = 240, h = 200;
-        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        int x = (vw() - w) / 2, y = (vh() - h) / 2;
         if (!RenderUtils.isHovered(mx, my, x, y, w, h)
                 || (button == 0 && RenderUtils.isHovered(mx, my, x + w - 18, y, 18, 18))) {
             activeModal = ModalType.NONE;
@@ -832,7 +1047,7 @@ public class ClickGuiScreen extends Screen {
 
     private boolean handleMacrosModalClick(NeonClient neon, double mx, double my, int button) {
         int w = 310, h = 220;
-        int x = (this.width - w) / 2, y = (this.height - h) / 2;
+        int x = (vw() - w) / 2, y = (vh() - h) / 2;
         if (!RenderUtils.isHovered(mx, my, x, y, w, h)
                 || (button == 0 && RenderUtils.isHovered(mx, my, x + w - 18, y, 18, 18))) {
             activeModal = ModalType.NONE;
@@ -913,6 +1128,7 @@ public class ClickGuiScreen extends Screen {
             boolSetting.toggle();
             saveSoon();
         } else if (setting instanceof NumberSetting numSetting) {
+            frozenScale = scale();
             draggingSlider = numSetting;
             sliderX = barX;
             sliderWidth = barW;
@@ -943,17 +1159,17 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseDragged(Click click, double deltaX, double deltaY) {
         if (draggingSlider != null) {
-            updateSlider(click.x());
+            updateSlider((click.x() / scale()));
             return true;
         }
         if (draggingSearch) {
-            searchPanelX = (int) Math.max(4, Math.min(this.width - PANEL_WIDTH - 4, click.x() - dragOffsetX));
-            searchPanelY = (int) Math.max(4, Math.min(this.height - HEADER_HEIGHT - 24, click.y() - dragOffsetY));
+            searchPanelX = (int) Math.max(4, Math.min(vw() - PANEL_WIDTH - 4, (click.x() / scale()) - dragOffsetX));
+            searchPanelY = (int) Math.max(4, Math.min(vh() - HEADER_HEIGHT - 24, (click.y() / scale()) - dragOffsetY));
             return true;
         }
         if (draggingPanel != null) {
-            draggingPanel.x = (int) Math.max(4, Math.min(this.width - PANEL_WIDTH - 4, click.x() - dragOffsetX));
-            draggingPanel.y = (int) Math.max(4, Math.min(this.height - HEADER_HEIGHT - 4, click.y() - dragOffsetY));
+            draggingPanel.x = (int) Math.max(4, Math.min(vw() - PANEL_WIDTH - 4, (click.x() / scale()) - dragOffsetX));
+            draggingPanel.y = (int) Math.max(4, Math.min(vh() - HEADER_HEIGHT - 4, (click.y() / scale()) - dragOffsetY));
             return true;
         }
         return super.mouseDragged(click, deltaX, deltaY);
@@ -963,6 +1179,7 @@ public class ClickGuiScreen extends Screen {
     public boolean mouseReleased(Click click) {
         if (draggingSlider != null) {
             draggingSlider = null;
+            frozenScale = -1.0f;
             saveSoon();
             return true;
         }
@@ -980,11 +1197,17 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (activeModal != ModalType.NONE) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
-        for (PanelState panel : PANEL_STATES.values()) {
-            if (panel.collapsed) continue;
-            if (RenderUtils.isHovered(mouseX, mouseY, panel.x, panel.y + HEADER_HEIGHT, PANEL_WIDTH, MAX_PANEL_BODY_HEIGHT)) {
-                panel.scrollOffset -= (int) Math.round(verticalAmount * 14.0);
-                return true;
+        NeonClient neon = NeonClient.getInstance();
+        double mx = mouseX / scale();
+        double my = mouseY / scale();
+        if (neon != null) {
+            for (PanelState panel : PANEL_STATES.values()) {
+                if (panel.collapsed) continue;
+                int bodyH = bodyHeight(panel, buildRows(neon, panel));
+                if (RenderUtils.isHovered(mx, my, panel.x, panel.y + HEADER_HEIGHT, PANEL_WIDTH, bodyH)) {
+                    panel.scrollOffset -= (int) Math.round(verticalAmount * 14.0);
+                    return true;
+                }
             }
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
