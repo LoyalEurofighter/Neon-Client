@@ -7,6 +7,9 @@ All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documente
 - **`ChunkFinder` chunk fill:** flagged chunks get a translucent filled square (like a chunk overlay) plus outline. Settings: `Color` (now controls fill, outline and label, default cyan), `ChunkFill`, `FillOpacity`, `FillPlane` (SURFACE/FEATURE/PLAYER), `FillY`, `ChunkOutline`, `MaxFilled`. Near-plane clipping + scanline rasterizer (`ProjectionUtils.projectPolygon`, `PolygonRasterizer`).
 - **ClickGUI color picker:** left-click a color setting to open Hue / Saturation / Brightness bars inline.
 - **`WeatherNotifier` popup:** top-center toast with weather icon, title, subtitle and timer bar (`Popup`, `PopupSeconds`, `ClearColor`, `RainColor`, `ThunderColor`). Chat message is now optional (`Chat`, default off).
+## [0.10.2] - 2026-12-10
+### Added
+- **`WindSpawnerBypass` (`Render`):** Dedicated spawner finder. Pins every mob/trial spawner the server sent (chunk-packet block-entity NBT plus loaded chunks as fallback), drops it when the block entity is gone, and draws a 3D box, tracer and nametag with the mob type. Optional **Y waypoint** (`WaypointY`, default 70) floats above each spawner with a vertical guide line to it. Settings: `Boxes`, `Tracers`, `Nametags`, `Waypoint`, `WaypointY`, `WaypointLine`, `TrialSpawners`, `Color`, `MaxDistance`, `MaxRendered`, `ChunkRadius`, `ChatAlert`.
 
 ## [0.10.1] - 2026-12-10
 ### Added
