@@ -50,6 +50,7 @@ import com.neonclient.module.impl.render.NoRenderModule;
 import com.neonclient.module.impl.render.StorageEspModule;
 import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.module.impl.render.ZoomModule;
+import com.neonclient.module.impl.world.AutoDebrisMinerModule;
 import com.neonclient.module.impl.world.AutoMineModule;
 import com.neonclient.module.impl.world.ChunkFinderModule;
 import com.neonclient.module.impl.world.NukerModule;
@@ -176,6 +177,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new AutoMineModule());
         moduleManager.register(new ChunkFinderModule());
         moduleManager.register(new SeedMinerModule());
+        moduleManager.register(new AutoDebrisMinerModule());
     }
 
     public EventBus getEventBus() {

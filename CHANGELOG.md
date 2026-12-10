@@ -2,6 +2,14 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.10.1] - 2026-12-10
+### Added
+- **`AutoDebrisMiner` (`World`):** Original Ancient Debris miner. Scans the chunks the server sent (Y `MinY`..`MaxY`, default 8..119) for Ancient Debris, picks the nearest one, digs a 1x2 tunnel (stairs for height differences) until it is in reach, mines it with the best hotbar pickaxe, walks over to collect the drop, then continues with the next one. Safety: `SafeMode` (no breaking next to lava, skips debris near lava, avoids drops of 2+ blocks), `MinHealth`, `StopWhenFull`, `MinDurability`, `NetherOnly`, stuck/timeout detection. Uses only block data the client already has.
+
+### Changed
+- **`ChunkFinder` → "Wind SUS Chunk":** Reads Chest, Trapped Chest, Barrel, Shulker, Ender Chest, Hopper, Dispenser, Dropper, Crafter, Furnace, Smoker, Blast Furnace, Brewing Stand, Jukebox, Beacon, Spawner, Trial Spawner and Signs from the block entities the server sends, plus Note Block, Piston, Sticky Piston, Observer, Repeater and Comparator from a block scan. The label lists why the chunk was flagged. New `UndergroundOnly` (default on) + `MaxY` (default 0), `Color`, `ReasonColors`, `Detailed`, `MaxReasonLines`, per-group toggles and `MinBlocks`.
+- Removed the overgrown amethyst and overgrown plants (kelp/dripstone/vines) detection and its settings.
+
 ## [0.10.0] - 2026-12-09
 ### Added
 - **`SeedMiner` (`World` — 49th Module):**
