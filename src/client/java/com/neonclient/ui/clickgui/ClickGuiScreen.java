@@ -56,7 +56,7 @@ public class ClickGuiScreen extends Screen {
     private static final int ROW_HEIGHT = 15;
     private static final int COLLAPSE_BTN_W = 16;
     private static final int SLIDER_ROW_HEIGHT = 24;
-    private static final int SETTING_BG = 0x30000000;
+    private static final int SETTING_BG = 0x18000000;
     private static final int TEXT_SETTING = 0xFFC3CAD6;
     private static final int PILL_BG = 0xFF1A1C23;
     private static final Set<Module> EXPANDED = new HashSet<>();
@@ -255,7 +255,7 @@ public class ClickGuiScreen extends Screen {
             int tw = this.textRenderer.getWidth(text);
             int bx = Math.max(2, Math.min(mouseX + 10, vw() - tw - 12));
             int by = Math.max(2, Math.min(mouseY + 12, vh() - 18));
-            RenderUtils.drawBox(ctx, bx, by, tw + 10, 14, BG_MODAL, BORDER_PANEL);
+            RenderUtils.drawLiquidGlass(ctx, bx, by, tw + 10, 14, ACCENT);
             ctx.drawTextWithShadow(this.textRenderer, text, bx + 5, by + 3, TEXT_PRIMARY);
         }
     }
@@ -317,13 +317,7 @@ public class ClickGuiScreen extends Screen {
         RenderUtils.fillRoundedRect(ctx, panel.x + 1, panel.y + 2, PANEL_WIDTH, HEADER_HEIGHT + bodyH, PANEL_RADIUS + 1, 0x44000000);
 
         // Header
-        if (!panel.collapsed) {
-            RenderUtils.fillRoundedRect(ctx, panel.x, panel.y + HEADER_HEIGHT, PANEL_WIDTH, bodyH, PANEL_RADIUS, BG_PANEL);
-        }
-        RenderUtils.fillRoundedRect(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT + (panel.collapsed ? 0 : PANEL_RADIUS), PANEL_RADIUS, BG_HEADER);
-        if (!panel.collapsed) {
-            ctx.fill(panel.x, panel.y + HEADER_HEIGHT, panel.x + PANEL_WIDTH, panel.y + HEADER_HEIGHT + PANEL_RADIUS, BG_PANEL);
-        }
+        drawGlassPanel(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT + bodyH);
         String headerTitle = panel.category.getDisplayName().toUpperCase(Locale.ROOT);
         int headerTextY = panel.y + (HEADER_HEIGHT - 8) / 2;
         ctx.drawTextWithShadow(this.textRenderer, headerTitle, panel.x + 7, headerTextY, TEXT_PRIMARY);
@@ -335,13 +329,12 @@ public class ClickGuiScreen extends Screen {
                 headerTextY, overCollapse ? TEXT_PRIMARY : TEXT_MUTED);
 
         if (panel.collapsed) {
-            RenderUtils.drawRoundedRim(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT, PANEL_RADIUS, BORDER_PANEL, BORDER_PANEL, BORDER_PANEL);
             return;
         }
 
         int bodyY = panel.y + HEADER_HEIGHT;
-        ctx.drawHorizontalLine(panel.x + 1, panel.x + PANEL_WIDTH - 2, bodyY, BORDER_PANEL);
-        RenderUtils.drawRoundedRim(ctx, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT + bodyH, PANEL_RADIUS, BORDER_PANEL, BORDER_PANEL, BORDER_PANEL);
+        ctx.drawHorizontalLine(panel.x + 6, panel.x + PANEL_WIDTH - 7, bodyY, 0x30FFFFFF);
+        
 
         if (rows.isEmpty()) {
             ctx.drawTextWithShadow(this.textRenderer, "NONE", panel.x + 7, bodyY + 4, TEXT_MUTED);
@@ -531,16 +524,23 @@ public class ClickGuiScreen extends Screen {
         }
     }
 
+    /** Rounded liquid-glass panel: translucent gradient, top sheen, bottom glow and a soft white rim. */
+    private void drawGlassPanel(DrawContext ctx, int x, int y, int w, int h) {
+        int r = PANEL_RADIUS + 1;
+        RenderUtils.fillRoundedRect(ctx, x + 1, y + 3, w, h, r, 0x38000000);
+        RenderUtils.fillRoundedGradient(ctx, x, y, w, h, r, 0x8C1B2130, 0xA60A0D16);
+        RenderUtils.fillRoundedGradient(ctx, x + 1, y + 1, w - 2, Math.min(h - 2, HEADER_HEIGHT + 6), r - 1, 0x40FFFFFF, 0x04FFFFFF);
+        RenderUtils.fillRoundedGradient(ctx, x + 1, y + h / 2, w - 2, h - h / 2 - 1, r - 1, 0x00000000, 0x224ADE80);
+        RenderUtils.drawRoundedRim(ctx, x, y, w, h, r, 0x8CFFFFFF, 0x42FFFFFF, 0x56FFFFFF);
+    }
+
     private void renderSearchPanel(DrawContext ctx, int mouseX, int mouseY) {
         int h = HEADER_HEIGHT + 22;
-        ctx.fill(searchPanelX + 2, searchPanelY + 2, searchPanelX + PANEL_WIDTH + 2, searchPanelY + h + 2, 0x44000000);
-        ctx.fill(searchPanelX, searchPanelY, searchPanelX + PANEL_WIDTH, searchPanelY + HEADER_HEIGHT, BG_HEADER);
+        drawGlassPanel(ctx, searchPanelX, searchPanelY, PANEL_WIDTH, h);
         ctx.drawTextWithShadow(this.textRenderer, "SEARCH", searchPanelX + 7, searchPanelY + (HEADER_HEIGHT - 8) / 2, TEXT_PRIMARY);
 
         int bodyY = searchPanelY + HEADER_HEIGHT;
-        ctx.fill(searchPanelX, bodyY, searchPanelX + PANEL_WIDTH, bodyY + 22, BG_PANEL);
-        ctx.drawHorizontalLine(searchPanelX, searchPanelX + PANEL_WIDTH - 1, bodyY, BORDER_PANEL);
-        RenderUtils.drawBorder(ctx, searchPanelX, searchPanelY, PANEL_WIDTH, h, BORDER_PANEL);
+        ctx.drawHorizontalLine(searchPanelX + 6, searchPanelX + PANEL_WIDTH - 7, bodyY, 0x30FFFFFF);
 
         int boxX = searchPanelX + 4;
         int boxY = bodyY + 4;
@@ -567,7 +567,7 @@ public class ClickGuiScreen extends Screen {
         for (int i = 0; i < labels.length; i++) {
             int bx = startX + i * (btnW + gap);
             boolean hover = activeModal == ModalType.NONE && RenderUtils.isHovered(mouseX, mouseY, bx, y, btnW, btnH);
-            RenderUtils.drawBox(ctx, bx, y, btnW, btnH, hover ? BG_HEADER : BG_PANEL, hover ? ACCENT : BORDER_PANEL);
+            RenderUtils.drawLiquidGlassButton(ctx, bx, y, btnW, btnH, true, hover, ACCENT);
             int tw = this.textRenderer.getWidth(labels[i]);
             ctx.drawTextWithShadow(this.textRenderer, labels[i], bx + (btnW - tw) / 2, y + 4, TEXT_PRIMARY);
         }

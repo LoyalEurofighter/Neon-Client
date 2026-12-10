@@ -3,6 +3,9 @@
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
 ## [0.10.7] - 2026-12-10
+### Changed
+- **ClickGUI liquid glass:** panels, search box, bottom buttons and tooltip are now translucent liquid glass (gradient, sheen, soft rim, green glow).
+
 ### Added
 - **Wind SUS Chunk screen info box:** `InfoDisplay` (WORLD_LABEL / SCREEN_PANEL / BOTH, default SCREEN_PANEL): the reasons are shown in a box on your screen for the chunk you are looking at, instead of floating labels. Customizable with `PanelPosition`, `PanelScale`, `PanelOffsetX/Y` and `LookAngle`.
 
