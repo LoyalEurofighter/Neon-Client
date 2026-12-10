@@ -58,7 +58,7 @@ public class NameProtectModule extends Module {
     private static final int GOLD = 0xFFC933;
 
     private final StringSetting name = addSetting(
-            new StringSetting("Name", "The name shown instead of yours (click the row, type, Enter). Empty = keep your name", "", AliasPolicy.MAX_LENGTH)
+            new StringSetting("Name", "The name shown instead of yours (click the row, type, Enter). Empty = keep your name", "You", AliasPolicy.MAX_LENGTH)
     );
     private final StringSetting extraNames = addSetting(
             new StringSetting("ExtraNames", "Other names of yours to hide too (separate with commas)", "", 64)
