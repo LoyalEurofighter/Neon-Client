@@ -54,6 +54,7 @@ import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.module.impl.render.NametagsModule;
 import com.neonclient.module.impl.render.NoRenderModule;
 import com.neonclient.module.impl.render.StorageEspModule;
+import com.neonclient.module.impl.misc.FakeScoreboardModule;
 import com.neonclient.module.impl.misc.PlayerDetectorModule;
 import com.neonclient.module.impl.render.NameProtectModule;
 import com.neonclient.module.impl.render.WindSpawnerBypassModule;
@@ -172,6 +173,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new WindSpawnerBypassModule());
         moduleManager.register(new NameProtectModule());
         moduleManager.register(new PlayerDetectorModule());
+        moduleManager.register(new FakeScoreboardModule());
         moduleManager.register(new NoRenderModule());
         moduleManager.register(new TargetHudModule());
         moduleManager.register(new HoleEspModule());
