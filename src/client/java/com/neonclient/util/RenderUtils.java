@@ -256,6 +256,17 @@ public final class RenderUtils {
      * via {@link Matrix3x2fStack} (orders of magnitude faster than per-pixel software lines).
      */
     public static void drawLine(DrawContext ctx, float x0, float y0, float x1, float y1, int color) {
+        // Lines to far or near-plane-clipped points can end millions of pixels away; rotating a quad that long
+        // wobbles and shears it. Cut the line to the screen (plus a small margin) first so it stays straight.
+        float[] cut = ProjectionUtils.clipSegmentToRect(new float[]{x0, y0, x1, y1},
+                -32f, -32f, ctx.getScaledWindowWidth() + 32f, ctx.getScaledWindowHeight() + 32f);
+        if (cut == null) {
+            return;
+        }
+        x0 = cut[0];
+        y0 = cut[1];
+        x1 = cut[2];
+        y1 = cut[3];
         float dx = x1 - x0;
         float dy = y1 - y0;
         float length = (float) Math.hypot(dx, dy);
