@@ -58,7 +58,7 @@ public class FakeScoreboardModule extends Module {
     private boolean savedValid;
 
     public FakeScoreboardModule() {
-        super("FakeScoreboard", "Edit your own sidebar scoreboard: Money, Shards, Playtime, Kills, Deaths + custom lines (client-side only)", Category.MISC);
+        super("FakeScoreboard", "Edit your own sidebar scoreboard: Money, Shards, Playtime, Kills, Deaths + custom lines (client-side only)", Category.WIND);
         for (int i = 0; i < STAT_LABELS.length; i++) {
             String hint = i == 2 ? "Playtime text, or 'auto' for your session time" : STAT_LABELS[i] + " text (empty = hide this line)";
             stats[i] = addSetting(new StringSetting(STAT_LABELS[i], hint, STAT_DEFAULTS[i], 24));

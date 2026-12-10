@@ -43,7 +43,7 @@ public class PlayerDetectorModule extends Module {
     private final List<String> overlayLines = new ArrayList<>();
 
     public PlayerDetectorModule() {
-        super("PlayerDetector", "Reports other players that enter or leave your range (ignores yourself)", Category.MISC);
+        super("PlayerDetector", "Reports other players that enter or leave your range (ignores yourself)", Category.WIND);
     }
 
     @EventHandler
