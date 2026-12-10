@@ -2,6 +2,10 @@
 
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
+## [0.10.9] - 2026-12-10
+### Added
+- **`FakeRank` (Wind SMP):** cosmetic, client-side only. Shows your own tab list entry with a rank label and colored name (`Rank`: OWNER, ADMIN, DEV, MOD, HELPER, MEDIA, PLUS, VIP, NONE; `NameColor`). `GoldenTicket` turns your name gold. Only you see it; nothing is sent to the server.
+
 ## [0.10.8] - 2026-12-10
 ### Added
 - **"Wind SMP" category:** new ClickGUI category / config group. `ChunkFinder` (Wind SUS Chunk) and `WindSpawnerBypass` (Spawner ESP) now live here.
