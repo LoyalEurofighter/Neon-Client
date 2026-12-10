@@ -6,6 +6,7 @@ public enum Category {
     PLAYER("Player"),
     RENDER("Render"),
     WORLD("World"),
+    WIND_SMP("Wind SMP"),
     MISC("Misc");
 
     private final String displayName;

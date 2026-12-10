@@ -69,6 +69,10 @@ public class ClickGuiScreen extends Screen {
     };
 
     private static final Map<Category, PanelState> PANEL_STATES = new EnumMap<>(Category.class);
+    /** Marker for the SEARCH panel inside {@link #Z_ORDER}. */
+    private static final Object SEARCH_WINDOW = new Object();
+    /** Window z-order, bottom to top: the last entry is drawn last and receives input first. */
+    private static final List<Object> Z_ORDER = new ArrayList<>();
     private static int searchPanelX = -1;
     private static int searchPanelY = -1;
 
@@ -83,6 +87,7 @@ public class ClickGuiScreen extends Screen {
     private String modalInput = "";
     private boolean modalInputFocused = false;
 
+    private Object hoverWindow = null;
     private PanelState draggingPanel = null;
     private boolean draggingSearch = false;
     private double dragOffsetX;
@@ -116,6 +121,7 @@ public class ClickGuiScreen extends Screen {
 
     private void layoutDefaultPanels() {
         PANEL_STATES.clear();
+        Z_ORDER.clear();
         Category[] cats = Category.values();
         int totalCols = cats.length + 1; // +1 for SEARCH panel on the right
         int gap = 6;
@@ -139,6 +145,54 @@ public class ClickGuiScreen extends Screen {
         }
         searchPanelX = x;
         searchPanelY = y;
+        ensureZOrder();
+    }
+
+    /** Makes sure every window is in {@link #Z_ORDER} exactly once (new windows start on top). */
+    private static void ensureZOrder() {
+        Z_ORDER.removeIf(w -> w != SEARCH_WINDOW && !PANEL_STATES.containsValue(w));
+        for (Category cat : Category.values()) {
+            PanelState panel = PANEL_STATES.get(cat);
+            if (panel != null && !Z_ORDER.contains(panel)) {
+                Z_ORDER.add(0, panel);
+            }
+        }
+        if (!Z_ORDER.contains(SEARCH_WINDOW)) {
+            Z_ORDER.add(SEARCH_WINDOW);
+        }
+    }
+
+    private void bringToFront(Object window) {
+        if (Z_ORDER.isEmpty() || Z_ORDER.get(Z_ORDER.size() - 1) != window) {
+            Z_ORDER.remove(window);
+            Z_ORDER.add(window);
+        }
+    }
+
+    /** Screen rectangle {x, y, w, h} of a window exactly as it is drawn. */
+    private int[] windowBounds(Object window) {
+        if (window == SEARCH_WINDOW) {
+            return new int[]{searchPanelX, searchPanelY, PANEL_WIDTH, HEADER_HEIGHT + 22};
+        }
+        PanelState panel = (PanelState) window;
+        int bodyH = 0;
+        NeonClient neon = NeonClient.getInstance();
+        if (!panel.collapsed && neon != null) {
+            int contentH = getFilteredModules(neon, panel.category).size() * ROW_HEIGHT;
+            bodyH = Math.min(MAX_PANEL_BODY_HEIGHT, Math.max(ROW_HEIGHT, contentH));
+        }
+        return new int[]{panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT + bodyH};
+    }
+
+    /** Topmost window under the cursor, or null. */
+    private Object topWindowAt(double mx, double my) {
+        for (int i = Z_ORDER.size() - 1; i >= 0; i--) {
+            int[] b = windowBounds(Z_ORDER.get(i));
+            if (RenderUtils.isHovered(mx, my, b[0], b[1], b[2], b[3])) {
+                return Z_ORDER.get(i);
+            }
+        }
+        return null;
     }
 
     @Override
@@ -154,16 +208,17 @@ public class ClickGuiScreen extends Screen {
         NeonClient neon = NeonClient.getInstance();
         if (neon == null) return;
 
-        // Render all category dropdown panels side by side
-        for (Category cat : Category.values()) {
-            PanelState panel = PANEL_STATES.get(cat);
-            if (panel != null) {
-                renderCategoryPanel(ctx, neon, panel, mouseX, mouseY);
+        // Render windows bottom -> top; only the topmost window under the cursor gets hover effects
+        ensureZOrder();
+        hoverWindow = (activeModal == ModalType.NONE && draggingPanel == null && !draggingSearch)
+                ? topWindowAt(mouseX, mouseY) : null;
+        for (Object window : new ArrayList<>(Z_ORDER)) {
+            if (window == SEARCH_WINDOW) {
+                renderSearchPanel(ctx, mouseX, mouseY);
+            } else {
+                renderCategoryPanel(ctx, neon, (PanelState) window, mouseX, mouseY);
             }
         }
-
-        // Top-right SEARCH panel
-        renderSearchPanel(ctx, mouseX, mouseY);
 
         // Bottom-center CONFIGS (+ HUD / FRIENDS) bar
         renderBottomBar(ctx, mouseX, mouseY);
@@ -218,6 +273,7 @@ public class ClickGuiScreen extends Screen {
 
         for (Module mod : modules) {
             boolean hovered = activeModal == ModalType.NONE
+                    && hoverWindow == panel
                     && RenderUtils.isHovered(mouseX, mouseY, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)
                     && RenderUtils.isHovered(mouseX, mouseY, panel.x, bodyY, PANEL_WIDTH, bodyH);
 
@@ -618,59 +674,59 @@ public class ClickGuiScreen extends Screen {
             }
         }
 
-        // Search panel header drag or input focus
-        if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY, PANEL_WIDTH, HEADER_HEIGHT)) {
-            if (button == 0) {
-                draggingSearch = true;
-                dragOffsetX = mx - searchPanelX;
-                dragOffsetY = my - searchPanelY;
-            }
-            return true;
+        // Windows: only the topmost window under the cursor receives the click, and is raised.
+        Object top = topWindowAt(mx, my);
+        if (top == null) {
+            searchFocused = false;
+            return super.mouseClicked(click, doubled);
         }
-        if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY + HEADER_HEIGHT, PANEL_WIDTH, 22)) {
+        bringToFront(top);
+
+        if (top == SEARCH_WINDOW) {
+            // Header drag or input focus
+            if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY, PANEL_WIDTH, HEADER_HEIGHT)) {
+                if (button == 0) {
+                    draggingSearch = true;
+                    dragOffsetX = mx - searchPanelX;
+                    dragOffsetY = my - searchPanelY;
+                }
+                return true;
+            }
             searchFocused = true;
             return true;
         }
         searchFocused = false;
 
-        // Category panels
-        for (Category cat : Category.values()) {
-            PanelState panel = PANEL_STATES.get(cat);
-            if (panel == null) continue;
+        PanelState panel = (PanelState) top;
+        if (RenderUtils.isHovered(mx, my, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT)) {
+            if (button == 0) {
+                draggingPanel = panel;
+                dragOffsetX = mx - panel.x;
+                dragOffsetY = my - panel.y;
+            } else if (button == 1) {
+                panel.collapsed = !panel.collapsed;
+            }
+            return true;
+        }
 
-            if (RenderUtils.isHovered(mx, my, panel.x, panel.y, PANEL_WIDTH, HEADER_HEIGHT)) {
+        List<Module> modules = getFilteredModules(neon, panel.category);
+        int bodyY = panel.y + HEADER_HEIGHT;
+        int curY = bodyY - panel.scrollOffset;
+        for (Module mod : modules) {
+            if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)) {
                 if (button == 0) {
-                    draggingPanel = panel;
-                    dragOffsetX = mx - panel.x;
-                    dragOffsetY = my - panel.y;
+                    mod.toggle();
+                    saveSoon();
                 } else if (button == 1) {
-                    panel.collapsed = !panel.collapsed;
+                    editingModule = mod;
+                    activeModal = ModalType.MODULE_SETTINGS;
                 }
                 return true;
             }
-            if (panel.collapsed) continue;
-
-            List<Module> modules = getFilteredModules(neon, panel.category);
-            int bodyH = Math.min(MAX_PANEL_BODY_HEIGHT, Math.max(ROW_HEIGHT, modules.size() * ROW_HEIGHT));
-            int bodyY = panel.y + HEADER_HEIGHT;
-            if (!RenderUtils.isHovered(mx, my, panel.x, bodyY, PANEL_WIDTH, bodyH)) continue;
-
-            int curY = bodyY - panel.scrollOffset;
-            for (Module mod : modules) {
-                if (RenderUtils.isHovered(mx, my, panel.x, curY, PANEL_WIDTH, ROW_HEIGHT)) {
-                    if (button == 0) {
-                        mod.toggle();
-                        saveSoon();
-                    } else if (button == 1) {
-                        editingModule = mod;
-                        activeModal = ModalType.MODULE_SETTINGS;
-                    }
-                    return true;
-                }
-                curY += ROW_HEIGHT;
-            }
+            curY += ROW_HEIGHT;
         }
-        return super.mouseClicked(click, doubled);
+        // Click landed on this window (empty body area): consume it so nothing below reacts.
+        return true;
     }
 
     private boolean handleModuleModalClick(Module mod, double mx, double my, int button) {
@@ -963,12 +1019,15 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (activeModal != ModalType.NONE) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
-        for (PanelState panel : PANEL_STATES.values()) {
-            if (panel.collapsed) continue;
-            if (RenderUtils.isHovered(mouseX, mouseY, panel.x, panel.y + HEADER_HEIGHT, PANEL_WIDTH, MAX_PANEL_BODY_HEIGHT)) {
+        Object top = topWindowAt(mouseX, mouseY);
+        if (top instanceof PanelState panel) {
+            if (!panel.collapsed && mouseY >= panel.y + HEADER_HEIGHT) {
                 panel.scrollOffset -= (int) Math.round(verticalAmount * 14.0);
-                return true;
             }
+            return true;
+        }
+        if (top != null) {
+            return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
