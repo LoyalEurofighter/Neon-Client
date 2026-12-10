@@ -11,7 +11,7 @@ All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documente
 - ClickGUI: small gap between every module for a cleaner look.
 
 ### Added
-- **`NameProtect` (Wind SMP):** client-side only name changer with a text field (`Name`, click the row and type, Enter to confirm). Replaces your name in the tab list, above your head and in chat. Optional `Rank` label (OWNER, ADMIN, DEV, MOD, HELPER, MEDIA, PLUS, VIP), `NameColor` and `GoldenTicket` (gold name). New `StringSetting` type with ClickGUI text editing. Only you see it; nothing is sent to the server. Also replaces your name in boss bar titles and action bar messages (`BossBars`, `ActionBar`), matches whole words in any case, and refuses aliases that are not username-like or that belong to another online player.
+- **`NameProtect` (Wind SMP):** client-side only name changer. `Name` text field (click the row, type, Enter), `ExtraNames`, `Others` (KEEP / SAME_LABEL / NUMBERED) + `OthersLabel` to hide other players too, tab list / above head / chat / boss bars / action bar. Name matching, alias policy (refuses staff-title and look-alike aliases) and styled-text rewriting are ported from Anubis (GPL-3.0, see `THIRD_PARTY_NOTICES.md`). Optional `Rank` label (MEDIA, PLUS, VIP; staff titles are not offered), `NameColor`, `GoldenTicket` (gold name). Only you see it; nothing is sent to the server.
 
 ## [0.10.8] - 2026-12-10
 ### Added

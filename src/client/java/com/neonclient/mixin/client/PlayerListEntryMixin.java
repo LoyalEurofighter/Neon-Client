@@ -26,11 +26,21 @@ public abstract class PlayerListEntryMixin {
         }
         PlayerListEntry self = (PlayerListEntry) (Object) this;
         String name = self.getProfile().name();
-        if (name != null && name.equals(mc.player.getGameProfile().name())) {
-            Text replaced = module.buildName();
-            if (replaced != null) {
-                cir.setReturnValue(replaced);
+        if (name == null) {
+            return;
+        }
+        if (module.isSelf(name)) {
+            if (module.customizesSelf()) {
+                Text replaced = module.buildName();
+                if (replaced != null) {
+                    cir.setReturnValue(replaced);
+                }
             }
+            return;
+        }
+        String alias = module.aliasForOther(name);
+        if (alias != null) {
+            cir.setReturnValue(Text.literal(alias));
         }
     }
 }
