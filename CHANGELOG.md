@@ -3,6 +3,9 @@
 All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documented in this file.
 
 ## [0.10.9] - 2026-12-10
+### Added
+- **`PlayerDetector` (Misc):** reports other players entering / leaving range (never yourself), `Range`, `IgnoreFriends`, `ChatAlert` and a small on-screen list.
+
 ### Changed
 - ClickGUI: small gap between every module for a cleaner look.
 
