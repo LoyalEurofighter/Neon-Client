@@ -17,12 +17,9 @@ import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.ShulkerBoxBlock;
 import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.MobSpawnerBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.entity.Entity;
 import net.minecraft.util.math.ChunkPos;
-import net.minecraft.world.World;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
@@ -40,15 +37,12 @@ import java.util.Set;
  *
  * <p>Scans chunks the server has sent us (block entities + block states) for the things a base or
  * farm is made of: storage, hoppers, crafters, droppers/dispensers, furnaces, spawners, signs and
- * redstone parts (pistons, observers, repeaters, comparators, note blocks), plus overgrown
- * amethyst/plants. Flagged chunks get a floating "Wind SUS Chunk" label that lists WHY the chunk
+ * redstone parts (pistons, observers, repeaters, comparators, note blocks). Flagged chunks get a floating "Wind SUS Chunk" label that lists WHY the chunk
  * was flagged. By default only blocks at or below {@code MaxY} (Y 0) are checked, so surface
  * builds are ignored.
  */
 public class ChunkFinderModule extends Module {
     private static final String TITLE = "Wind SUS Chunk";
-    private static final int AMETHYST_COLOR = 0xFFC084FC;
-    private static final int PLANT_COLOR = 0xFF22C55E;
 
     // ---- scan / performance ------------------------------------------------------------------
     private final NumberSetting chunkRadius = addSetting(
@@ -85,16 +79,6 @@ public class ChunkFinderModule extends Module {
     private final NumberSetting minBlocks = addSetting(
             new NumberSetting("MinBlocks", "Total detected parts needed to flag a chunk", 3.0, 1.0, 64.0, 1.0)
     );
-    private final BooleanSetting detectAmethyst = addSetting(
-            new BooleanSetting("OvergrownAmethyst", "Flag chunks with overgrown amethyst clusters/buds", true)
-    );
-    private final NumberSetting minAmethystClusters = addSetting(
-            new NumberSetting("MinAmethyst", "Minimum amethyst clusters/buds to mark chunk as overgrown", 4.0, 1.0, 32.0, 1.0)
-    );
-    private final BooleanSetting detectOvergrownPlants = addSetting(
-            new BooleanSetting("OvergrownPlants", "Flag chunks with overgrown kelp, dripstone, or cave vines", true)
-    );
-
     // ---- look --------------------------------------------------------------------------------
     private final ColorSetting color = addSetting(
             new ColorSetting("Color", "Accent/text color of the Wind SUS Chunk label", 0xFFF59E0B)
@@ -122,7 +106,6 @@ public class ChunkFinderModule extends Module {
     public ChunkFinderModule() {
         super("ChunkFinder", "Wind SUS Chunk: flags chunks with farm/base parts sent by the server", Category.WORLD);
         maxY.visibleWhen(undergroundOnly::get);
-        minAmethystClusters.visibleWhen(detectAmethyst::get);
         color.visibleWhen(() -> !reasonColors.get());
 
         // Rescan when detection criteria change (look-only settings do not need a rescan)
@@ -135,9 +118,6 @@ public class ChunkFinderModule extends Module {
         detectSpawners.onChanged(v -> rescan.run());
         detectSigns.onChanged(v -> rescan.run());
         minBlocks.onChanged(v -> rescan.run());
-        detectAmethyst.onChanged(v -> rescan.run());
-        minAmethystClusters.onChanged(v -> rescan.run());
-        detectOvergrownPlants.onChanged(v -> rescan.run());
     }
 
     @EventHandler
@@ -272,12 +252,6 @@ public class ChunkFinderModule extends Module {
         final int yCap = maxY.getInt();
 
         int[] counts = new int[Part.values().length];
-        Map<String, Integer> spawnerTypes = new HashMap<>();
-        int amethystClusters = 0;
-        int buddingAmethyst = 0;
-        int kelpBlocks = 0;
-        int dripstoneBlocks = 0;
-        int caveVineBlocks = 0;
 
         double sumY = 0.0;
         int ySamples = 0;
@@ -293,18 +267,12 @@ public class ChunkFinderModule extends Module {
                 continue;
             }
             counts[part.ordinal()]++;
-            if (part == Part.SPAWNER && be instanceof MobSpawnerBlockEntity spawner) {
-                String mob = spawnerMobName(spawner, chunk.getWorld());
-                spawnerTypes.merge(mob != null ? mob : "Empty", 1, Integer::sum);
-            } else if (part == Part.TRIAL_SPAWNER) {
-                spawnerTypes.merge("Trial", 1, Integer::sum);
-            }
             sumY += y;
             ySamples++;
         }
 
-        // 2. Block-state scan for parts without block entities (redstone) and overgrown features
-        boolean needSectionScan = detectRedstone.get() || detectAmethyst.get() || detectOvergrownPlants.get();
+        // 2. Block-state scan for redstone parts (they have no block entity)
+        boolean needSectionScan = detectRedstone.get();
         if (needSectionScan) {
             ChunkSection[] sections = chunk.getSectionArray();
             int bottomY = chunk.getBottomY();
@@ -341,28 +309,6 @@ public class ChunkFinderModule extends Module {
                                     continue;
                                 }
                             }
-                            if (detectAmethyst.get()) {
-                                if (b == Blocks.BUDDING_AMETHYST) {
-                                    buddingAmethyst++;
-                                    sumY += worldY;
-                                    ySamples++;
-                                } else if (b == Blocks.AMETHYST_CLUSTER
-                                        || b == Blocks.LARGE_AMETHYST_BUD
-                                        || b == Blocks.MEDIUM_AMETHYST_BUD) {
-                                    amethystClusters++;
-                                    sumY += worldY;
-                                    ySamples++;
-                                }
-                            }
-                            if (detectOvergrownPlants.get()) {
-                                if (b == Blocks.KELP || b == Blocks.KELP_PLANT) {
-                                    kelpBlocks++;
-                                } else if (b == Blocks.POINTED_DRIPSTONE) {
-                                    dripstoneBlocks++;
-                                } else if (b == Blocks.CAVE_VINES || b == Blocks.CAVE_VINES_PLANT) {
-                                    caveVineBlocks++;
-                                }
-                            }
                         }
                     }
                 }
@@ -382,28 +328,8 @@ public class ChunkFinderModule extends Module {
             for (Group group : Group.values()) {
                 int sum = groupSum[group.ordinal()];
                 if (sum > 0) {
-                    String text = group == Group.SPAWNER
-                            ? spawnerGroupLine(sum, spawnerTypes)
-                            : groupLine(group, sum, counts);
-                    lines.add(new Line(text, group.color, sum));
+                    lines.add(new Line(groupLine(group, sum, counts), group.color, sum));
                 }
-            }
-        }
-
-        boolean hasOvergrownAmethyst = detectAmethyst.get()
-                && amethystClusters >= minAmethystClusters.getInt()
-                && (buddingAmethyst > 0 || amethystClusters >= minAmethystClusters.getInt() * 2);
-        if (hasOvergrownAmethyst) {
-            lines.add(new Line("Overgrown Amethyst x" + amethystClusters, AMETHYST_COLOR, amethystClusters));
-        }
-
-        if (detectOvergrownPlants.get()) {
-            if (kelpBlocks >= 48) {
-                lines.add(new Line("Overgrown Kelp x" + kelpBlocks, PLANT_COLOR, kelpBlocks));
-            } else if (dripstoneBlocks >= 28) {
-                lines.add(new Line("Overgrown Dripstone x" + dripstoneBlocks, PLANT_COLOR, dripstoneBlocks));
-            } else if (caveVineBlocks >= 24) {
-                lines.add(new Line("Overgrown Vines x" + caveVineBlocks, PLANT_COLOR, caveVineBlocks));
             }
         }
 
@@ -414,48 +340,6 @@ public class ChunkFinderModule extends Module {
 
         double featureY = ySamples > 0 ? (sumY / ySamples) : 64.0;
         return new SusChunk(cx, cz, cx * 16 + 8.0, featureY, cz * 16 + 8.0, List.copyOf(lines));
-    }
-
-    /** "Spawner x1 (Zombie)" or "Spawner x3 (Cave Spider 2, Skeleton 1)" when Detailed is on. */
-    private String spawnerGroupLine(int sum, Map<String, Integer> spawnerTypes) {
-        StringBuilder sb = new StringBuilder(Group.SPAWNER.label).append(" x").append(sum);
-        if (!detailed.get() || spawnerTypes.isEmpty()) {
-            return sb.toString();
-        }
-        List<Map.Entry<String, Integer>> entries = new ArrayList<>(spawnerTypes.entrySet());
-        entries.sort(Comparator.<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue).reversed()
-                .thenComparing(Map.Entry::getKey));
-        sb.append(" (");
-        for (int i = 0; i < entries.size() && i < 3; i++) {
-            if (i > 0) {
-                sb.append(", ");
-            }
-            Map.Entry<String, Integer> entry = entries.get(i);
-            sb.append(entry.getKey());
-            if (sum > 1) {
-                sb.append(' ').append(entry.getValue());
-            }
-        }
-        if (entries.size() > 3) {
-            sb.append(", +").append(entries.size() - 3);
-        }
-        return sb.append(')').toString();
-    }
-
-    /** Returns the localized mob name for a mob spawner (e.g. "Zombie", "Cave Spider"), or null if empty/unavailable. */
-    public static String spawnerMobName(MobSpawnerBlockEntity spawner, World world) {
-        if (spawner == null || world == null) {
-            return null;
-        }
-        try {
-            Entity rendered = spawner.getLogic().getRenderedEntity(world, spawner.getPos());
-            if (rendered != null) {
-                return rendered.getType().getName().getString();
-            }
-        } catch (Throwable ignored) {
-            // Fall back to generic label if entity instantiation fails on a modded/corrupt spawner
-        }
-        return null;
     }
 
     /** "Farm x14 (Hopper 9, Crafter 3, Dropper 2)" or just "Farm x14" when Detailed is off. */
