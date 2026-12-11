@@ -9,6 +9,7 @@ import com.neonclient.module.impl.render.ArmorHudModule;
 import com.neonclient.module.impl.render.CombatStatsHudModule;
 import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.module.impl.render.ItemCounterHudModule;
+import com.neonclient.module.impl.render.MaceHudModule;
 import com.neonclient.module.impl.render.PotionHudModule;
 import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.util.RenderUtils;
@@ -52,6 +53,7 @@ public class HudRenderer {
         registry.register(new PotionHudElement());
         registry.register(new ItemCounterHudElement());
         registry.register(new CombatStatsHudElement());
+        registry.register(new MaceHudElement());
     }
 
     @EventHandler
@@ -514,5 +516,19 @@ public class HudRenderer {
         @Override public int getHeight(MinecraftClient mc, NeonClient client) { CombatStatsHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 16; }
         @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { CombatStatsHudModule m = mod(client); return m != null && m.isEnabled(); }
         @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { CombatStatsHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class MaceHudElement implements HudElement {
+        private static MaceHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(MaceHudModule.class) : null; }
+        @Override public String getId() { return "mace_hud"; }
+        @Override public String getDisplayName() { return "Mace HUD"; }
+        @Override public int getX(MinecraftClient mc) { MaceHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 6; }
+        @Override public int getY(MinecraftClient mc) { MaceHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 154; }
+        @Override public void setPosition(int x, int y) { MaceHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { MaceHudModule m = mod(client); return m != null ? m.getWidgetWidth(mc, true) : 130; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { MaceHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 16; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { MaceHudModule m = mod(client); return m != null && m.isEnabled() && m.shouldRenderLive(mc); }
+        @Override public boolean isEditable(MinecraftClient mc, NeonClient client) { MaceHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { MaceHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
     }
 }

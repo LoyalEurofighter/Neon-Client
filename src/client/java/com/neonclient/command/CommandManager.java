@@ -84,6 +84,8 @@ public class CommandManager {
             }
             case "storage" -> handleStorage(args);
             case "seed" -> handleSeed(args);
+            case "waypoint", "wp" -> handleWaypoint(args);
+            case "stash" -> handleStash(args);
             case "say" -> {
                 if (args.length == 0) {
                     ChatUtils.warn("Usage: .say <message>");
@@ -407,8 +409,124 @@ public class CommandManager {
 
     private static final List<String> COMMAND_NAMES = List.of(
             "help", "toggle", "bind", "set", "config", "profile",
-            "friend", "macro", "hud", "gui", "storage", "seed", "say", "panic"
+            "friend", "macro", "hud", "gui", "storage", "seed", "waypoint", "stash", "say", "panic"
     );
+
+    private void handleWaypoint(String[] args) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+        com.neonclient.config.WorldScope scope = com.neonclient.config.WorldScope.current(mc);
+        if (mc == null || mc.player == null || mc.world == null || neon == null || scope == null) {
+            ChatUtils.error("Must be in a world to manage waypoints.");
+            return;
+        }
+        com.neonclient.waypoint.WaypointManager mgr = neon.getWaypointManager();
+        mgr.loadForWorld(scope.worldKey());
+        if (args.length == 0 || "list".equalsIgnoreCase(args[0])) {
+            List<com.neonclient.waypoint.Waypoint> all = mgr.getAll();
+            if (all.isEmpty()) {
+                ChatUtils.info("No waypoints saved for this world. Usage: .waypoint add <name> [x y z]");
+                return;
+            }
+            for (com.neonclient.waypoint.Waypoint wp : all) {
+                ChatUtils.info(wp.name() + " (" + wp.x() + ", " + wp.y() + ", " + wp.z() + ") [" + wp.dimension() + "]");
+            }
+            return;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "add" -> {
+                if (args.length < 2) {
+                    ChatUtils.warn("Usage: .waypoint add <name> [x y z]");
+                    return;
+                }
+                String name = args[1];
+                int x = mc.player.getBlockX();
+                int y = mc.player.getBlockY();
+                int z = mc.player.getBlockZ();
+                if (args.length >= 5) {
+                    try {
+                        x = Integer.parseInt(args[2]);
+                        y = Integer.parseInt(args[3]);
+                        z = Integer.parseInt(args[4]);
+                    } catch (NumberFormatException e) {
+                        ChatUtils.error("Invalid coordinates.");
+                        return;
+                    }
+                }
+                String dim = mc.world.getRegistryKey().getValue().toString();
+                mgr.addOrReplace(scope.worldKey(), new com.neonclient.waypoint.Waypoint(
+                        name, x, y, z, dim, com.neonclient.waypoint.WaypointManager.DEFAULT_COLOR, false));
+                ChatUtils.success("Saved waypoint '" + name + "' at " + x + ", " + y + ", " + z);
+            }
+            case "remove", "del" -> {
+                if (args.length < 2) {
+                    ChatUtils.warn("Usage: .waypoint remove <name>");
+                    return;
+                }
+                if (mgr.remove(scope.worldKey(), args[1])) {
+                    ChatUtils.success("Removed waypoint '" + args[1] + "'.");
+                } else {
+                    ChatUtils.error("Waypoint not found: " + args[1]);
+                }
+            }
+            case "clear" -> {
+                mgr.clear(scope.worldKey());
+                ChatUtils.warn("Cleared all waypoints for this world.");
+            }
+            default -> ChatUtils.warn("Usage: .waypoint <add|remove|list|clear>");
+        }
+    }
+
+    private void handleStash(String[] args) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+        com.neonclient.config.WorldScope scope = com.neonclient.config.WorldScope.current(mc);
+        if (mc == null || neon == null || scope == null) {
+            ChatUtils.error("Must be in a world to inspect stash logs.");
+            return;
+        }
+        com.neonclient.waypoint.StashLogManager stash = neon.getStashLogManager();
+        stash.loadForWorld(scope.worldKey());
+        if (args.length == 0 || "list".equalsIgnoreCase(args[0])) {
+            List<com.neonclient.waypoint.StashLogManager.StashEntry> all = stash.getAll();
+            if (all.isEmpty()) {
+                ChatUtils.info("No stashes logged for this world yet.");
+                return;
+            }
+            for (int i = 0; i < all.size(); i++) {
+                var e = all.get(i);
+                ChatUtils.info("#" + (i + 1) + " XYZ(" + e.blockX() + ", " + e.blockY() + ", " + e.blockZ()
+                        + ") chunks=" + e.chunksClustered() + " storage=" + e.storageCount() + " [" + e.summary() + "]");
+            }
+            return;
+        }
+        if ("waypoint".equalsIgnoreCase(args[0]) && args.length >= 2) {
+            try {
+                int idx = Integer.parseInt(args[1]) - 1;
+                List<com.neonclient.waypoint.StashLogManager.StashEntry> all = stash.getAll();
+                if (idx < 0 || idx >= all.size()) {
+                    ChatUtils.error("Invalid stash index.");
+                    return;
+                }
+                var e = all.get(idx);
+                String name = "Stash-" + (idx + 1);
+                neon.getWaypointManager().addOrReplace(scope.worldKey(),
+                        new com.neonclient.waypoint.Waypoint(name, e.blockX(), e.blockY(), e.blockZ(),
+                                e.dimension(), 0xFFF59E0B, false));
+                ChatUtils.success("Created waypoint '" + name + "' at " + e.blockX() + ", " + e.blockY() + ", " + e.blockZ());
+            } catch (NumberFormatException e) {
+                ChatUtils.error("Usage: .stash waypoint <index>");
+            }
+            return;
+        }
+        if ("clear".equalsIgnoreCase(args[0])) {
+            stash.clear(scope.worldKey());
+            ChatUtils.warn("Cleared stash log for this world.");
+            return;
+        }
+        ChatUtils.warn("Usage: .stash <list|waypoint <index>|clear>");
+    }
 
     @EventHandler
     public void onChatSuggest(ChatSuggestEvent event) {

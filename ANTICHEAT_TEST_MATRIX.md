@@ -17,3 +17,4 @@ Use this matrix on your own local Paper/Purpur server (`localhost`, e.g. with Gr
 | `KillAura` | `Range=3.5, Cooldown=true, SilentRotate=true` | Aim / Rotation / MultiAura | _TBD_ | Test fast legit flicks | Verify `FriendManager` exclusion |
 | `Nuker` | `Range=3.5, BlocksPerTick=2` | FastBreak / BlockBreak | _TBD_ | Test Haste II + Efficiency V | Compare `PacketLogger` |
 | `Scaffold` | `SilentRotate=true, Tower=false` | Scaffold / Rotation / AirPlace | _TBD_ | Test legit god-bridging | Test with `Tower=true` separately |
+| `MaceSwap` | `MinFall=2.0, SwapDelayMs=75` | BadPackets / SlotSwap | _TBD_ | Test rapid legit hotbar scroll during fall | Verify `SwapDelayMs` prevents instant swap-back flags |

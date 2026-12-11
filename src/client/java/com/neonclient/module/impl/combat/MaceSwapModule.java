@@ -17,8 +17,12 @@ public class MaceSwapModule extends Module {
     private final NumberSetting minFall = addSetting(
             new NumberSetting("MinFall", "Minimum fall distance in blocks to equip Mace", 2.0, 1.0, 10.0, 0.5)
     );
+    private final NumberSetting swapDelayMs = addSetting(
+            new NumberSetting("SwapDelayMs", "Minimum delay between slot swaps (ms) for anticheat pacing", 75.0, 0.0, 300.0, 25.0)
+    );
 
     private int previousSlot = -1;
+    private long lastSwapMs = 0L;
 
     public MaceSwapModule() {
         super("MaceSwap", "Automatically swaps to a hotbar Mace during smash falls", Category.COMBAT);
@@ -30,6 +34,10 @@ public class MaceSwapModule extends Module {
         if (mc == null || mc.player == null || mc.currentScreen != null) {
             return;
         }
+        long now = System.currentTimeMillis();
+        if (now - lastSwapMs < swapDelayMs.getInt()) {
+            return;
+        }
         boolean fallingForSmash = !mc.player.isOnGround() && mc.player.fallDistance >= minFall.getFloat();
         if (fallingForSmash) {
             if (!mc.player.getMainHandStack().isOf(Items.MACE)) {
@@ -39,16 +47,19 @@ public class MaceSwapModule extends Module {
                         previousSlot = mc.player.getInventory().getSelectedSlot();
                     }
                     mc.player.getInventory().setSelectedSlot(maceSlot);
+                    lastSwapMs = now;
                 }
             }
         } else if (previousSlot != -1) {
             mc.player.getInventory().setSelectedSlot(previousSlot);
             previousSlot = -1;
+            lastSwapMs = now;
         }
     }
 
     @Override
     protected void onDisable() {
         previousSlot = -1;
+        lastSwapMs = 0L;
     }
 }

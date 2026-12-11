@@ -1,6 +1,6 @@
 # Neon Client — Feature Roadmap (MC 1.21.11 Fabric)
 
-Phased roadmap for **Neon Client** (currently 77 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
+Phased roadmap for **Neon Client** (currently 79 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
 
 > **Risk Tiers**
 > - `Client-Only / Legit` — Purely visual, HUD, or local UX; safe on any server.
@@ -47,13 +47,13 @@ These unblock multiple features across Phases 1–3 and should land first:
 
 ## Phase 2 — Core SMP & 1.21.11 Meta
 
-- [ ] **Waypoints & Death Marker** (`SMP Utility`)
+- [x] **Waypoints & Death Marker** (`SMP Utility`)
   Named 3D waypoints backed by the Phase 0 per-server/dimension store, automatic Overworld ↔ Nether coordinate conversion (`x/8`, `z/8`), distance culling, and an automatic last-death marker. *(Simple vertical lines via `WorldDraw` / `GizmoDrawing`; optional custom render layer for translucent beams.)*
-- [ ] **Stash / Base Coordinate Logging** *(extends `ChunkFinder` & `StorageESP`)* (`SMP Utility`)
+- [x] **Stash / Base Coordinate Logging** *(extends `ChunkFinder` & `StorageESP`)* (`SMP Utility`)
   Build on `ChunkFinderModule`'s existing storage/farm chunk scanning and chat alerts by adding multi-chunk clustering, reload deduplication, persistent disk logging, and one-click Waypoint creation.
-- [ ] **Mace & Wind Charge HUD / Combo Assist** *(extends `MaceSwap` & `KeyWindCharge`)* (`SMP Utility` / `Anticheat-Lab`)
+- [x] **Mace & Wind Charge HUD / Combo Assist** *(extends `MaceSwap` & `KeyWindCharge`)* (`SMP Utility` / `Anticheat-Lab`)
   HUD fall-height & predicted smash damage readout (MC 1.21+ piecewise 4/2/1 fall scaling, Density/Breach, fall-reset tracking). Keep optional auto-switch timing gated with rotation/slot pacing and a GrimAC test entry.
-- [ ] **Pearl & Wind Charge Landing Alert** *(extends `PearlTrajectory` & `Trajectories`)* (`SMP Utility`)
+- [x] **Pearl & Wind Charge Landing Alert** *(extends `PearlTrajectory` & `Trajectories`)* (`SMP Utility`)
   Visual cooldown ring + audio ping when an incoming ender pearl or wind charge is predicted to land nearby. Fix `PearlTrajectory` handling when `pearl.getOwner()` is `null` on multiplayer and improve Wind Charge drag modeling in `Trajectories`.
 
 ---

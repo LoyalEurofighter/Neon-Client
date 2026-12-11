@@ -77,12 +77,16 @@ import com.neonclient.module.impl.render.ArmorHudModule;
 import com.neonclient.module.impl.render.CombatStatsHudModule;
 import com.neonclient.module.impl.render.CustomCrosshairModule;
 import com.neonclient.module.impl.render.ItemCounterHudModule;
+import com.neonclient.module.impl.render.MaceHudModule;
 import com.neonclient.module.impl.render.PotionHudModule;
 import com.neonclient.module.impl.render.ShulkerPeekModule;
 import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.module.impl.render.TimeWeatherModule;
 import com.neonclient.module.impl.render.ViewModelModule;
+import com.neonclient.module.impl.render.WaypointsModule;
 import com.neonclient.module.impl.render.ZoomModule;
+import com.neonclient.waypoint.StashLogManager;
+import com.neonclient.waypoint.WaypointManager;
 import com.neonclient.module.impl.world.AutoDebrisMinerModule;
 import com.neonclient.module.impl.world.AutoMineModule;
 import com.neonclient.module.impl.world.ChunkFinderModule;
@@ -116,6 +120,8 @@ public class NeonClient implements ClientModInitializer {
     private ModuleManager moduleManager;
     private ConfigManager configManager;
     private WorldDataStore worldDataStore;
+    private WaypointManager waypointManager;
+    private StashLogManager stashLogManager;
     private KeybindManager keybindManager;
     private CommandManager commandManager;
     private TpsTracker tpsTracker;
@@ -164,6 +170,8 @@ public class NeonClient implements ClientModInitializer {
         Path configDir = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
         this.configManager = new ConfigManager(configDir, moduleManager, friendManager, macroManager);
         this.worldDataStore = new WorldDataStore(configDir.resolve("worlds"));
+        this.waypointManager = new WaypointManager(this.worldDataStore);
+        this.stashLogManager = new StashLogManager(this.worldDataStore);
         this.configManager.seedStarterProfiles();
         this.configManager.load();
         this.configManager.registerShutdownHook();
@@ -226,6 +234,8 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new PotionHudModule());
         moduleManager.register(new ItemCounterHudModule());
         moduleManager.register(new CombatStatsHudModule());
+        moduleManager.register(new WaypointsModule());
+        moduleManager.register(new MaceHudModule());
 
         // Player
         moduleManager.register(new AutoSprintModule());
@@ -291,6 +301,14 @@ public class NeonClient implements ClientModInitializer {
 
     public WorldDataStore getWorldDataStore() {
         return worldDataStore;
+    }
+
+    public WaypointManager getWaypointManager() {
+        return waypointManager;
+    }
+
+    public StashLogManager getStashLogManager() {
+        return stashLogManager;
     }
 
     public KeybindManager getKeybindManager() {

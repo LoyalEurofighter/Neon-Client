@@ -224,6 +224,17 @@ public class ChunkFinderModule extends Module {
                 SusChunk result = analyzeChunk(chunk, cx, cz);
                 if (result != null) {
                     susChunks.put(key, result);
+                    com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+                    com.neonclient.config.WorldScope scope = com.neonclient.config.WorldScope.current(mc);
+                    if (neon != null && scope != null && neon.getStashLogManager() != null) {
+                        neon.getStashLogManager().recordChunk(
+                                scope.worldKey(),
+                                mc.world.getRegistryKey().getValue().toString(),
+                                cx, cz, (int) result.featureY,
+                                result.lines().size(), result.lines().size(), result.summary(),
+                                System.currentTimeMillis()
+                        );
+                    }
                     if (chatAlert.get()) {
                         ChatUtils.warn(String.format(
                                 "%s [%d, %d] (XYZ: %d, %d, %d) — %s",
