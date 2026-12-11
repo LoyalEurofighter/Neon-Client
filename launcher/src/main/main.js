@@ -5,6 +5,12 @@ const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage } = require('ele
 
 const { ConfigStore } = require('./configStore');
 const { AuthManager } = require('./authManager');
+const { PackManager } = require('./packManager');
+const {
+  searchModrinth,
+  searchCurseForge,
+  installContentItem,
+} = require('./contentStore');
 const {
   readLocalSkinFile,
   fetchTextureAsDataUri,
@@ -36,6 +42,7 @@ const {
 let mainWindow = null;
 let configStore = null;
 let authManager = null;
+let packManager = null;
 let cachedModReleases = [];
 let cachedLauncherUpdate = null;
 let downloadedLauncherUpdatePath = null;
@@ -66,12 +73,18 @@ function getIconDataUri() {
   }
 }
 
+function getActivePackContext() {
+  const config = configStore.get();
+  const activePack = packManager.getActivePack(config.minecraftDir);
+  return { config, activePack, gameDir: activePack.resolvedGameDir };
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1160,
-    height: 730,
-    minWidth: 960,
-    minHeight: 640,
+    width: 1180,
+    height: 750,
+    minWidth: 980,
+    minHeight: 650,
     frame: false,
     show: false,
     backgroundColor: '#0b0c10',
@@ -107,10 +120,10 @@ function registerIpc() {
 
   // System & config
   ipcMain.handle('app:bootstrap', async () => {
-    const config = configStore.get();
+    const { config, activePack, gameDir } = getActivePackContext();
     const installs = detectMinecraftInstalls();
     const javaInfo = await detectJava21();
-    const installedState = readInstalledState(config.minecraftDir);
+    const installedState = readInstalledState(gameDir);
     const totalRamGb = Math.max(4, Math.floor(os.totalmem() / (1024 ** 3)));
 
     return {
@@ -126,14 +139,22 @@ function registerIpc() {
       companionsMeta: COMPANION_MODS,
       performancePackDefaults: getPerformancePackDefaults(),
       auth: authManager.listPublic(),
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
       isGameRunning: Boolean(activeGameProcess),
     };
   });
 
   ipcMain.handle('config:update', (_event, patch) => {
     const next = configStore.update(patch);
-    const installedState = readInstalledState(next.minecraftDir);
-    return { config: next, installedState };
+    const activePack = packManager.getActivePack(next.minecraftDir);
+    const installedState = readInstalledState(activePack.resolvedGameDir);
+    return {
+      config: next,
+      installedState,
+      packs: packManager.listWithCounts(next.minecraftDir),
+      activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
+    };
   });
 
   ipcMain.handle('dialog:pickMinecraftDir', async () => {
@@ -145,7 +166,13 @@ function registerIpc() {
     if (res.canceled || !res.filePaths.length) return null;
     const chosen = res.filePaths[0];
     const config = configStore.update({ minecraftDir: chosen });
-    return { config, installedState: readInstalledState(chosen) };
+    const activePack = packManager.getActivePack(chosen);
+    return {
+      config,
+      installedState: readInstalledState(activePack.resolvedGameDir),
+      packs: packManager.listWithCounts(chosen),
+      activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
+    };
   });
 
   ipcMain.handle('dialog:pickJavaPath', async () => {
@@ -161,10 +188,12 @@ function registerIpc() {
   });
 
   ipcMain.handle('shell:openFolder', async (_event, kind) => {
-    const mcDir = configStore.get().minecraftDir;
-    let target = mcDir;
-    if (kind === 'mods') target = path.join(mcDir, 'mods');
-    if (kind === 'profiles') target = path.join(mcDir, 'config', 'neon-client', 'profiles');
+    const { gameDir } = getActivePackContext();
+    let target = gameDir;
+    if (kind === 'mods') target = path.join(gameDir, 'mods');
+    if (kind === 'shaderpacks') target = path.join(gameDir, 'shaderpacks');
+    if (kind === 'resourcepacks') target = path.join(gameDir, 'resourcepacks');
+    if (kind === 'profiles') target = path.join(gameDir, 'config', 'neon-client', 'profiles');
     await fs.promises.mkdir(target, { recursive: true });
     await shell.openPath(target);
     return true;
@@ -177,10 +206,187 @@ function registerIpc() {
     return true;
   });
 
+  // ---- Modpack Management (Create, Select, Delete, Import, Inspect Files) ----
+  ipcMain.handle('packs:list', () => {
+    const { config, gameDir } = getActivePackContext();
+    return {
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(gameDir),
+      installedState: readInstalledState(gameDir),
+    };
+  });
+
+  ipcMain.handle('packs:setActive', (_event, packId) => {
+    const config = configStore.get();
+    const packs = packManager.setActivePack(packId, config.minecraftDir);
+    const activePack = packManager.getActivePack(config.minecraftDir);
+    return {
+      packs,
+      activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
+      installedState: readInstalledState(activePack.resolvedGameDir),
+    };
+  });
+
+  ipcMain.handle('packs:create', (_event, payload) => {
+    const config = configStore.get();
+    const res = packManager.createCustomPack(payload || {}, config.minecraftDir);
+    emitLog(`Created custom modpack "${res.pack.name}" (${res.pack.gameDir})`, 'success');
+    return {
+      ...res,
+      activePackContents: packManager.scanPackContents(res.pack.gameDir),
+      installedState: readInstalledState(res.pack.gameDir),
+    };
+  });
+
+  ipcMain.handle('packs:update', (_event, { packId, patch }) => {
+    const config = configStore.get();
+    const packs = packManager.updatePack(packId, patch || {}, config.minecraftDir);
+    return { packs };
+  });
+
+  ipcMain.handle('packs:delete', (_event, packId) => {
+    const config = configStore.get();
+    const packs = packManager.deletePack(packId, config.minecraftDir);
+    const activePack = packManager.getActivePack(config.minecraftDir);
+    emitLog(`Deleted modpack ${packId}.`);
+    return {
+      packs,
+      activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
+      installedState: readInstalledState(activePack.resolvedGameDir),
+    };
+  });
+
+  ipcMain.handle('packs:toggleFile', (_event, { subDir, filename }) => {
+    const { config, gameDir } = getActivePackContext();
+    const activePackContents = packManager.togglePackFile(gameDir, subDir, filename);
+    return {
+      activePackContents,
+      packs: packManager.listWithCounts(config.minecraftDir),
+    };
+  });
+
+  ipcMain.handle('packs:removeFile', (_event, { subDir, filename }) => {
+    const { config, gameDir } = getActivePackContext();
+    const activePackContents = packManager.removePackFile(gameDir, subDir, filename);
+    return {
+      activePackContents,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      installedState: readInstalledState(gameDir),
+    };
+  });
+
+  ipcMain.handle('packs:importLocalArchive', async (_event, { includeNeonClient = true } = {}) => {
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import Modrinth (.mrpack) or CurseForge (.zip) Modpack',
+      properties: ['openFile'],
+      filters: [{ name: 'Modpack Archives', extensions: ['mrpack', 'zip'] }],
+    });
+    if (picked.canceled || !picked.filePaths.length) return null;
+
+    const filePath = picked.filePaths[0];
+    const buf = await fs.promises.readFile(filePath);
+    const config = configStore.get();
+    const isMrpack = filePath.toLowerCase().endsWith('.mrpack');
+
+    let res;
+    if (isMrpack) {
+      res = await packManager.importModrinthModpack({
+        mrpackBuffer: buf,
+        includeNeonClient,
+        defaultMcDir: config.minecraftDir,
+        onProgress: emitProgress,
+        log: emitLog,
+      });
+    } else {
+      res = await packManager.importCurseForgeModpack({
+        apiKey: config.curseforgeApiKey,
+        zipBuffer: buf,
+        includeNeonClient,
+        defaultMcDir: config.minecraftDir,
+        onProgress: emitProgress,
+        log: emitLog,
+      });
+    }
+
+    emitProgress({ stage: 'idle', label: `Imported "${res.pack.name}"!`, percent: 100 });
+    return {
+      pack: res.pack,
+      packs: res.state,
+      activePackContents: packManager.scanPackContents(res.pack.gameDir),
+      installedState: readInstalledState(res.pack.gameDir),
+    };
+  });
+
+  // ---- Modrinth & CurseForge Content Browser (Mods, Shaders, Resource Packs, Modpacks) ----
+  ipcMain.handle('content:search', async (_event, { source = 'modrinth', query = '', type = 'mod' }) => {
+    const { config, activePack } = getActivePackContext();
+    const mcVer = activePack.mcVersion || MC_VERSION;
+    if (source === 'curseforge') {
+      const items = await searchCurseForge({
+        apiKey: config.curseforgeApiKey,
+        query,
+        type,
+        mcVersion: mcVer,
+      });
+      return { source, type, items };
+    }
+    const items = await searchModrinth({ query, type, mcVersion: mcVer });
+    return { source, type, items };
+  });
+
+  ipcMain.handle('content:install', async (_event, { source, item, type, includeNeonClient = true }) => {
+    const { config, activePack, gameDir } = getActivePackContext();
+
+    if (type === 'modpack') {
+      const res =
+        source === 'curseforge'
+          ? await packManager.importCurseForgeModpack({
+              apiKey: config.curseforgeApiKey,
+              item,
+              includeNeonClient,
+              defaultMcDir: config.minecraftDir,
+              onProgress: emitProgress,
+              log: emitLog,
+            })
+          : await packManager.importModrinthModpack({
+              item,
+              includeNeonClient,
+              defaultMcDir: config.minecraftDir,
+              onProgress: emitProgress,
+              log: emitLog,
+            });
+      emitProgress({ stage: 'idle', label: `Pulled modpack "${res.pack.name}"!`, percent: 100 });
+      return {
+        isModpack: true,
+        pack: res.pack,
+        packs: res.state,
+        activePackContents: packManager.scanPackContents(res.pack.gameDir),
+        installedState: readInstalledState(res.pack.gameDir),
+      };
+    }
+
+    const installedItem = await installContentItem({
+      source,
+      apiKey: config.curseforgeApiKey,
+      gameDir,
+      item,
+      type,
+      mcVersion: activePack.mcVersion || MC_VERSION,
+      onProgress: emitProgress,
+      log: emitLog,
+    });
+    emitProgress({ stage: 'idle', label: `Added ${item.title}!`, percent: 100 });
+    return {
+      isModpack: false,
+      installedItem,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(gameDir),
+    };
+  });
+
   // ---- Authentication (Microsoft OAuth, User Access Token, Offline) ----
   ipcMain.handle('auth:loginMicrosoft', async () => {
     const res = await authManager.loginWithMicrosoft(BrowserWindow, mainWindow, emitLog);
-    // Auto-switch to Direct Launch when user signs in directly inside the Neon Launcher
     const config = configStore.update({ launchMode: 'direct', username: res.account.username });
     return { ...res, config };
   });
@@ -252,7 +458,6 @@ function registerIpc() {
   ipcMain.handle('skin:importUsername', async (_event, username) => {
     emitLog(`Importing skin from Mojang player "${username}"...`);
     const fetched = await fetchSkinByUsername(username);
-    // Save a local copy in userData/skins so it can be uploaded or kept offline
     const skinsDir = path.join(app.getPath('userData'), 'skins');
     await fs.promises.mkdir(skinsDir, { recursive: true });
     const savedPath = path.join(skinsDir, `import-${fetched.username.toLowerCase()}.png`);
@@ -273,7 +478,6 @@ function registerIpc() {
     const normalizedVariant = variant === 'slim' ? 'slim' : 'classic';
     const active = authManager.getActivePublic();
 
-    // Save persistent local copy for this account
     const skinsDir = path.join(app.getPath('userData'), 'skins');
     await fs.promises.mkdir(skinsDir, { recursive: true });
     const persistedPath = path.join(skinsDir, `${(active?.username || 'default').toLowerCase()}.png`);
@@ -331,12 +535,13 @@ function registerIpc() {
     return { auth: authManager.listPublic() };
   });
 
-  // ---- Modpack & Mod Releases ----
+  // ---- Mod Releases & Performance Pack Sync ----
   ipcMain.handle('mod:checkReleases', async () => {
     emitLog('Checking GitHub for Neon-Client releases...');
+    const { gameDir } = getActivePackContext();
     try {
       cachedModReleases = await fetchModReleases();
-      const installed = readInstalledState(configStore.get().minecraftDir);
+      const installed = readInstalledState(gameDir);
       const latestWithJar = cachedModReleases.find((r) => r.jarAsset) || cachedModReleases[0] || null;
       const updateAvailable =
         Boolean(latestWithJar) &&
@@ -344,7 +549,7 @@ function registerIpc() {
 
       emitLog(
         latestWithJar
-          ? `Latest Neon-Client release: ${latestWithJar.tag} (installed: ${installed.installedTag || 'none'})`
+          ? `Latest Neon-Client release: ${latestWithJar.tag} (installed in pack: ${installed.installedTag || 'none'})`
           : 'No Neon-Client releases found.'
       );
       return {
@@ -358,7 +563,7 @@ function registerIpc() {
       return {
         releases: cachedModReleases,
         latest: cachedModReleases[0] || null,
-        installed: readInstalledState(configStore.get().minecraftDir),
+        installed: readInstalledState(gameDir),
         updateAvailable: false,
         error: err.message,
       };
@@ -366,7 +571,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('mod:install', async (_event, tag) => {
-    const config = configStore.get();
+    const { config, gameDir } = getActivePackContext();
     if (cachedModReleases.length === 0) {
       cachedModReleases = await fetchModReleases();
     }
@@ -379,19 +584,29 @@ function registerIpc() {
       throw new Error(`Release "${tag}" not found.`);
     }
 
-    const installed = await installModRelease(config.minecraftDir, targetRelease, emitProgress, emitLog);
+    const installed = await installModRelease(gameDir, targetRelease, emitProgress, emitLog);
     emitProgress({ stage: 'idle', label: `Installed Neon-Client ${targetRelease.tag}`, percent: 100 });
-    return { installed, release: targetRelease };
+    return {
+      installed,
+      release: targetRelease,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(gameDir),
+    };
   });
 
   ipcMain.handle('mod:syncPerformancePack', async () => {
-    const config = configStore.get();
-    emitLog('Syncing Neon Performance Pack (MC 1.21.11 Fabric)...');
-    const results = await syncAllCompanions(config.minecraftDir, config.companions, emitProgress, emitLog);
-    const installed = readInstalledState(config.minecraftDir);
+    const { config, gameDir } = getActivePackContext();
+    emitLog(`Syncing Neon Performance Pack into ${gameDir}...`);
+    const results = await syncAllCompanions(gameDir, config.companions, emitProgress, emitLog);
+    const installed = readInstalledState(gameDir);
     emitProgress({ stage: 'idle', label: 'Neon Performance Pack synced!', percent: 100 });
     emitLog(`Neon Performance Pack ready (${Object.keys(installed.companions || {}).length} mods synced).`, 'success');
-    return { installed, results };
+    return {
+      installed,
+      results,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(gameDir),
+    };
   });
 
   // ---- Launcher Self-Updater ----
@@ -430,56 +645,66 @@ function registerIpc() {
     return applyLauncherUpdate(downloadedLauncherUpdatePath, app, shell, emitLog);
   });
 
-  // ---- Main Play / Launch Pipeline ----
+  // ---- Main Play / Launch Pipeline (Active Modpack Aware!) ----
   ipcMain.handle('game:launch', async () => {
     if (activeGameProcess) {
       throw new Error('Minecraft is already running.');
     }
 
-    const config = configStore.get();
+    const { config, activePack, gameDir } = getActivePackContext();
     const mcDir = config.minecraftDir;
-    emitLog(`Starting launch sequence (${config.launchMode} mode, dir: ${mcDir})...`);
+    const targetMcVersion = activePack.mcVersion || MC_VERSION;
+    emitLog(`Starting launch sequence for pack "${activePack.name}" (MC ${targetMcVersion}, ${config.launchMode} mode)...`);
 
-    // Step 1: Ensure Neon-Client mod is installed & updated
-    if (cachedModReleases.length === 0) {
-      try {
-        cachedModReleases = await fetchModReleases();
-      } catch (err) {
-        emitLog(`Offline or GitHub unreachable: ${err.message}`, 'warn');
+    // Step 1: Ensure Neon-Client mod is installed & updated if enabled for this pack
+    if (activePack.includeNeonClient !== false) {
+      if (cachedModReleases.length === 0) {
+        try {
+          cachedModReleases = await fetchModReleases();
+        } catch (err) {
+          emitLog(`Offline or GitHub unreachable: ${err.message}`, 'warn');
+        }
+      }
+
+      const installed = readInstalledState(gameDir);
+      const desiredRelease =
+        config.selectedVersion === 'latest'
+          ? cachedModReleases.find((r) => r.jarAsset)
+          : cachedModReleases.find((r) => r.tag === config.selectedVersion && r.jarAsset);
+
+      const needsInstall =
+        desiredRelease &&
+        (!installed.installedTag ||
+          (config.autoUpdateMod && compareVersions(desiredRelease.tag, installed.installedTag) > 0) ||
+          (config.selectedVersion !== 'latest' && installed.installedTag !== desiredRelease.tag));
+
+      if (needsInstall) {
+        await installModRelease(gameDir, desiredRelease, emitProgress, emitLog);
+      } else if (!installed.installedTag) {
+        throw new Error('Neon-Client JAR is not installed and could not be downloaded. Check internet connection.');
+      } else {
+        emitLog(`Neon-Client ${installed.installedTag} already synced in "${activePack.name}".`);
       }
     }
 
-    const installed = readInstalledState(mcDir);
-    const desiredRelease =
-      config.selectedVersion === 'latest'
-        ? cachedModReleases.find((r) => r.jarAsset)
-        : cachedModReleases.find((r) => r.tag === config.selectedVersion && r.jarAsset);
-
-    const needsInstall =
-      desiredRelease &&
-      (!installed.installedTag ||
-        (config.autoUpdateMod && compareVersions(desiredRelease.tag, installed.installedTag) > 0) ||
-        (config.selectedVersion !== 'latest' && installed.installedTag !== desiredRelease.tag));
-
-    if (needsInstall) {
-      await installModRelease(mcDir, desiredRelease, emitProgress, emitLog);
-    } else if (!installed.installedTag) {
-      throw new Error('Neon-Client JAR is not installed and could not be downloaded. Check internet connection.');
-    } else {
-      emitLog(`Neon-Client ${installed.installedTag} already synced.`);
+    // Step 2: Sync Fabric API + Neon Performance Pack if this pack uses the performance base
+    if (activePack.usePerformanceBase) {
+      await syncAllCompanions(gameDir, config.companions, emitProgress, emitLog);
     }
 
-    // Step 2: Sync Fabric API + Neon Performance Pack mods
-    await syncAllCompanions(mcDir, config.companions, emitProgress, emitLog);
-
-    // Step 3: Ensure Fabric Loader 1.21.11 profile
+    // Step 3: Ensure Fabric Loader profile pointing to this pack's gameDir
     const fabricInfo = await ensureFabricProfile(
       mcDir,
       config.ramGb,
       config.jvmArgs,
       getIconDataUri(),
       emitProgress,
-      emitLog
+      emitLog,
+      {
+        mcVersion: targetMcVersion,
+        gameDir,
+        profileName: activePack.name,
+      }
     );
 
     // Step 4: Launch!
@@ -487,6 +712,7 @@ function registerIpc() {
       const credentials = await authManager.resolveLaunchCredentials(emitLog);
       activeGameProcess = await directLaunchMinecraft({
         mcDir,
+        gameDir,
         fabricInfo,
         ramGb: config.ramGb,
         jvmArgs: config.jvmArgs,
@@ -507,7 +733,9 @@ function registerIpc() {
       return {
         launched: true,
         mode: 'direct',
-        installed: readInstalledState(mcDir),
+        installed: readInstalledState(gameDir),
+        packs: packManager.listWithCounts(mcDir),
+        activePackContents: packManager.scanPackContents(gameDir),
         auth: authManager.listPublic(),
       };
     }
@@ -521,7 +749,9 @@ function registerIpc() {
       launched: true,
       mode: 'official',
       launcher: res.launcher,
-      installed: readInstalledState(mcDir),
+      installed: readInstalledState(gameDir),
+      packs: packManager.listWithCounts(mcDir),
+      activePackContents: packManager.scanPackContents(gameDir),
     };
   });
 
@@ -541,6 +771,7 @@ app.whenReady().then(() => {
   const userData = app.getPath('userData');
   configStore = new ConfigStore(userData);
   authManager = new AuthManager(userData, safeStorage);
+  packManager = new PackManager(userData);
   registerIpc();
   createWindow();
 

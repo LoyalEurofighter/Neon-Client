@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
   <title>Neon Client Launcher</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -22,7 +22,7 @@
       <div class="titlebar-brand">
         <img src="../../assets/icon.png" alt="Ne" class="brand-mini-icon" />
         <span class="brand-title">NEON CLIENT</span>
-        <span class="brand-edition" id="launcher-version-tag">v1.1.0</span>
+        <span class="brand-edition" id="launcher-version-tag">v1.2.0</span>
       </div>
 
       <!-- Sliding Liquid Glass Navigation Pill Bar -->
@@ -115,29 +115,37 @@
                 <span class="panel-meta" id="installed-version-label">Not installed</span>
               </div>
 
-              <div class="field-group">
-                <label class="field-label" for="play-version-select">NEON CLIENT VERSION</label>
-                <div class="select-wrap">
-                  <select id="play-version-select" class="glass-select">
-                    <option value="latest">Latest Release (Auto-Update)</option>
-                  </select>
+              <div class="two-col-fields">
+                <div class="field-group">
+                  <label class="field-label" for="play-pack-select">ACTIVE MODPACK</label>
+                  <div class="select-wrap">
+                    <select id="play-pack-select" class="glass-select"></select>
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="play-version-select">NEON CLIENT VERSION</label>
+                  <div class="select-wrap">
+                    <select id="play-version-select" class="glass-select">
+                      <option value="latest">Latest Release (Auto-Update)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
-              <!-- Neon Performance Pack Highlight Card -->
+              <!-- Neon Performance Pack / Active Pack Summary Card -->
               <div class="perf-pack-card">
                 <div class="perf-pack-info">
                   <div class="perf-pack-title-row">
-                    <span class="perf-pack-title">Neon Performance Pack</span>
+                    <span class="perf-pack-title" id="play-pack-card-title">Neon Performance Pack</span>
                     <span class="pill-tag emerald" id="perf-pack-count-pill">12 MODS</span>
                   </div>
-                  <div class="perf-pack-sub">
+                  <div class="perf-pack-sub" id="play-pack-card-sub">
                     Sodium + Extra + Lithium + FerriteCore + ImmediatelyFast + Entity &amp; MoreCulling + BadOptimizations + Dynamic FPS
                   </div>
                 </div>
                 <div class="perf-pack-controls">
-                  <button class="text-link-btn" id="btn-customize-pack">Customize</button>
-                  <label class="neon-switch" title="Enable / disable the full Neon Performance Pack">
+                  <button class="text-link-btn" id="btn-play-discover">+ Add Shaders / Mods</button>
+                  <label class="neon-switch" title="Enable / disable Neon Performance Base mods in this pack">
                     <input type="checkbox" id="toggle-perf-pack" />
                     <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
                   </label>
@@ -177,47 +185,141 @@
                 <p class="muted">Fetching latest release notes from GitHub...</p>
               </div>
               <div class="notes-footer">
-                <button class="glass-pill-btn glass-pill-sm" id="btn-open-mods-folder">Mods Folder</button>
-                <button class="glass-pill-btn glass-pill-sm" id="btn-open-profiles-folder">Config Profiles</button>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-open-mods-folder">Mods</button>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-open-shaders-folder">Shaders</button>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-open-rp-folder">Resource Packs</button>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-open-profiles-folder">Configs</button>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 2: MODPACK & VERSIONS -->
+      <!-- TAB 2: MODPACKS, MODRINTH/CURSEFORGE DISCOVER & VERSIONS -->
       <section class="view" id="view-versions" role="tabpanel">
         <div class="section-header-row">
           <div>
-            <h2 class="section-title">MODPACK &amp; VERSIONS</h2>
-            <p class="section-desc">Curated MC 1.21.11 Fabric performance modpack bundled with Neon Client + release switcher.</p>
+            <h2 class="section-title">MODPACKS &amp; DISCOVER</h2>
+            <p class="section-desc">Create custom modpacks, pull full modpacks from Modrinth &amp; CurseForge, and add mods, shaders &amp; resource packs.</p>
           </div>
-          <div class="section-actions">
-            <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-sync-pack-now">Sync Pack Now</button>
-            <button class="glass-pill-btn glass-pill-sm" id="btn-refresh-releases">Refresh Releases</button>
-            <button class="glass-pill-btn glass-pill-sm" id="btn-versions-open-mods">Mods Folder</button>
+          <div class="subtab-bar" role="tablist">
+            <button class="glass-pill-btn glass-pill-sm subtab-btn active" data-subtab="mypacks">My Modpacks</button>
+            <button class="glass-pill-btn glass-pill-sm subtab-btn" data-subtab="discover">Discover (Modrinth &amp; CF)</button>
+            <button class="glass-pill-btn glass-pill-sm subtab-btn" data-subtab="releases">Neon Releases</button>
           </div>
         </div>
 
-        <div class="modpack-split">
-          <!-- Left: Curated Neon Performance Pack -->
-          <div class="glass-panel pack-panel">
-            <div class="panel-header">
-              <span class="panel-title">NEON PERFORMANCE PACK (MC 1.21.11)</span>
-              <div class="inline-btn-group">
-                <button class="text-link-btn" id="btn-pack-enable-all">Enable All</button>
-                <span class="muted">·</span>
-                <button class="text-link-btn" id="btn-pack-minimal">Core Only</button>
+        <!-- SUBTAB A: MY MODPACKS -->
+        <div class="subview active" id="subview-mypacks">
+          <div class="modpack-split">
+            <!-- Left: Modpacks List + Create / Import -->
+            <div class="glass-panel pack-panel">
+              <div class="panel-header">
+                <span class="panel-title">YOUR MODPACKS</span>
+                <div class="inline-btn-group">
+                  <button class="glass-pill-btn glass-pill-sm" id="btn-import-archive">Import .mrpack / .zip</button>
+                  <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-toggle-create-pack">+ New Pack</button>
+                </div>
+              </div>
+
+              <!-- Collapsible Create Custom Modpack Form -->
+              <div class="create-pack-box" id="create-pack-box" hidden>
+                <div class="two-col-fields">
+                  <input type="text" id="input-new-pack-name" class="glass-input" maxlength="32" placeholder="Modpack Name (e.g. Wind SMP Shaders)" />
+                  <input type="text" id="input-new-pack-desc" class="glass-input" maxlength="80" placeholder="Short description (optional)" />
+                </div>
+                <div class="create-pack-footer">
+                  <div class="inline-checks">
+                    <label class="mini-toggle-pill"><input type="checkbox" id="chk-new-pack-neon" checked /><span>Bundle Neon Client</span></label>
+                    <label class="mini-toggle-pill"><input type="checkbox" id="chk-new-pack-perf" checked /><span>Neon Performance Base</span></label>
+                  </div>
+                  <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-confirm-create-pack">Create Modpack</button>
+                </div>
+              </div>
+
+              <div class="pack-mods-list" id="my-packs-list"></div>
+            </div>
+
+            <!-- Right: Active Modpack Contents (Performance Base / Mods / Shaders / Resource Packs) -->
+            <div class="glass-panel pack-panel">
+              <div class="panel-header">
+                <span class="panel-title" id="inspector-pack-title">NEON PERFORMANCE PACK</span>
+                <div class="inline-btn-group">
+                  <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-sync-pack-now">Sync Pack</button>
+                  <button class="glass-pill-btn glass-pill-sm" id="btn-inspector-browse">+ Browse</button>
+                </div>
+              </div>
+
+              <div class="content-filter-bar">
+                <button class="pill-filter-btn active" data-folder="perf">Performance Base</button>
+                <button class="pill-filter-btn" data-folder="mods" id="pill-folder-mods">Mods (0)</button>
+                <button class="pill-filter-btn" data-folder="shaderpacks" id="pill-folder-shaders">Shaders (0)</button>
+                <button class="pill-filter-btn" data-folder="resourcepacks" id="pill-folder-rp">Resource Packs (0)</button>
+              </div>
+
+              <div class="pack-mods-list" id="pack-inspector-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUBTAB B: DISCOVER (MODRINTH & CURSEFORGE) -->
+        <div class="subview" id="subview-discover">
+          <div class="glass-panel discover-panel">
+            <div class="discover-toolbar">
+              <div class="source-switch">
+                <button class="glass-pill-btn glass-pill-sm source-btn active" data-source="modrinth">Modrinth</button>
+                <button class="glass-pill-btn glass-pill-sm source-btn" data-source="curseforge">CurseForge</button>
+              </div>
+
+              <div class="type-switch">
+                <button class="pill-filter-btn active" data-ctype="mod">Mods</button>
+                <button class="pill-filter-btn" data-ctype="shader">Shaders</button>
+                <button class="pill-filter-btn" data-ctype="resourcepack">Resource Packs</button>
+                <button class="pill-filter-btn" data-ctype="modpack">Modpacks</button>
+              </div>
+
+              <div class="discover-search-box">
+                <input type="text" id="input-discover-query" class="glass-input" placeholder="Search Modrinth mods, shaders, packs..." />
+                <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-discover-search">Search</button>
               </div>
             </div>
-            <div class="pack-mods-list" id="pack-mods-list"></div>
-          </div>
 
-          <!-- Right: Neon Client GitHub Releases -->
+            <div class="discover-target-bar">
+              <span class="muted" id="discover-target-label">Installing into active modpack: <strong>Neon Performance Pack</strong> (Shaders auto-install Iris!)</span>
+              <label class="mini-toggle-pill" id="discover-bundle-neon-wrap" hidden>
+                <input type="checkbox" id="chk-pull-bundle-neon" checked />
+                <span>Bundle Neon Client in pulled modpack</span>
+              </label>
+            </div>
+
+            <!-- Inline CurseForge API Key Prompt (shown only when CurseForge selected without key) -->
+            <div class="cf-key-prompt" id="cf-key-prompt" hidden>
+              <div>
+                <div class="toggle-title">CurseForge API Key Required for Live Search</div>
+                <div class="toggle-sub">CurseForge requires a free API key from console.curseforge.com. Paste it below (saved locally) or import a local CurseForge .zip in My Modpacks.</div>
+              </div>
+              <div class="input-with-btn">
+                <input type="password" id="input-cf-key-inline" class="glass-input" placeholder="Paste CurseForge API key ($2a$10$...)" />
+                <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-save-cf-key-inline">Save &amp; Search</button>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-open-cf-console">Get Key ↗</button>
+              </div>
+            </div>
+
+            <div class="discover-results" id="discover-results">
+              <div class="empty-state">Loading popular content...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUBTAB C: NEON CLIENT RELEASES -->
+        <div class="subview" id="subview-releases">
           <div class="glass-panel versions-list-panel">
             <div class="panel-header">
-              <span class="panel-title">NEON CLIENT RELEASES</span>
-              <span class="panel-meta" id="versions-count-meta">0 releases</span>
+              <span class="panel-title">NEON CLIENT GITHUB RELEASES (MC 1.21.11)</span>
+              <div class="inline-btn-group">
+                <span class="panel-meta" id="versions-count-meta">0 releases</span>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-refresh-releases">Refresh</button>
+              </div>
             </div>
             <div class="versions-list" id="versions-list">
               <div class="empty-state">Loading releases from GitHub...</div>
@@ -391,6 +493,14 @@
               <div class="input-with-btn">
                 <input type="text" id="setting-mc-dir" class="glass-input" readonly />
                 <button class="glass-pill-btn glass-pill-sm" id="btn-pick-mc-dir">Browse</button>
+              </div>
+            </div>
+
+            <div class="setting-row-block">
+              <label class="field-label" for="setting-cf-key">CURSEFORGE API KEY (OPTIONAL)</label>
+              <div class="input-with-btn">
+                <input type="password" id="setting-cf-key" class="glass-input" placeholder="Paste free CurseForge key for CF search & pulls" autocomplete="off" />
+                <button class="glass-pill-btn glass-pill-sm" id="btn-settings-cf-console">Get Key ↗</button>
               </div>
             </div>
           </div>

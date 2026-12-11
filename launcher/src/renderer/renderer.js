@@ -1,6 +1,7 @@
 /* ============================================================================
    Neon Client Launcher — Renderer Logic
-   Includes Neon Performance Pack, Microsoft/Token Auth & Skin Studio Canvas
+   Modpacks, Modrinth & CurseForge Browser (Mods/Shaders/RP/Modpacks),
+   Neon Performance Pack, Microsoft/Token Auth & Skin Studio
    ============================================================================ */
 
 const api = window.neonLauncher;
@@ -11,6 +12,15 @@ const state = {
   latestRelease: null,
   installed: null,
   auth: { activeAccountId: null, accounts: [] },
+  packsState: { activePackId: 'neon-performance', packs: [] },
+  activePackContents: { mods: [], shaderpacks: [], resourcepacks: [] },
+  activeSubtab: 'mypacks', // 'mypacks' | 'discover' | 'releases'
+  inspectorFolder: 'perf', // 'perf' | 'mods' | 'shaderpacks' | 'resourcepacks'
+  discoverSource: 'modrinth', // 'modrinth' | 'curseforge'
+  discoverType: 'mod', // 'mod' | 'shader' | 'resourcepack' | 'modpack'
+  discoverItems: [],
+  discoverLoading: false,
+  discoverInitialized: false,
   activeSkinDataUri: null,
   stagedSkinFilePath: null,
   stagedSkinDataUri: null,
@@ -23,6 +33,13 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+
+function formatDownloads(n) {
+  if (!n) return '0';
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(n);
+}
 
 // ---- Navigation Pill Indicator ----
 function positionNavIndicator(activeBtn) {
@@ -49,6 +66,22 @@ function switchTab(tabName) {
 
   if (tabName === 'console') {
     $('console-dot').hidden = true;
+  }
+  if (tabName === 'versions' && state.activeSubtab === 'discover' && !state.discoverInitialized) {
+    runDiscoverSearch();
+  }
+}
+
+function switchSubtab(subtabName) {
+  state.activeSubtab = subtabName;
+  document.querySelectorAll('.subtab-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.subtab === subtabName);
+  });
+  document.querySelectorAll('.subview').forEach((v) => {
+    v.classList.toggle('active', v.id === `subview-${subtabName}`);
+  });
+  if (subtabName === 'discover' && !state.discoverInitialized) {
+    runDiscoverSearch();
   }
 }
 
@@ -93,7 +126,7 @@ function appendLog({ ts, level, message }) {
   }
 }
 
-// ---- Pixel-Crisp Minecraft Skin Renderer (Supports 64x64 + Overlay Layers & Legacy 64x32, Classic/Slim) ----
+// ---- Pixel-Crisp Minecraft Skin Renderer ----
 function drawHeadAvatar(canvas, img) {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -101,7 +134,6 @@ function drawHeadAvatar(canvas, img) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   if (!img) {
-    // Stylish default Neon Steve silhouette
     ctx.fillStyle = '#252936';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#ff3344';
@@ -109,8 +141,6 @@ function drawHeadAvatar(canvas, img) {
     ctx.fillRect(12, 7, 4, 3);
     return;
   }
-
-  // Head base (8,8,8,8) + Hat overlay (40,8,8,8)
   ctx.drawImage(img, 8, 8, 8, 8, 0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 40, 8, 8, 8, 0, 0, canvas.width, canvas.height);
 }
@@ -121,8 +151,8 @@ function renderSkinCanvases(dataUri, variant) {
   const playAvatar = $('play-avatar-canvas');
 
   if (!dataUri) {
-    drawPlaceholderBody(frontCanvas, 'FRONT');
-    drawPlaceholderBody(backCanvas, 'BACK');
+    drawPlaceholderBody(frontCanvas);
+    drawPlaceholderBody(backCanvas);
     drawHeadAvatar(playAvatar, null);
     return;
   }
@@ -131,8 +161,7 @@ function renderSkinCanvases(dataUri, variant) {
   img.onload = () => {
     const isModern = img.height >= 64;
     const armW = variant === 'slim' ? 3 : 4;
-    const scale = 8; // 16x32 logical pixels -> 128x256 crisp canvas
-
+    const scale = 8;
     drawBodyView(frontCanvas, img, scale, armW, isModern, false);
     drawBodyView(backCanvas, img, scale, armW, isModern, true);
     drawHeadAvatar(playAvatar, img);
@@ -146,19 +175,18 @@ function drawPlaceholderBody(canvas) {
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const s = 8;
-  // Clean silhouette matching Minecraft proportions
   ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.fillRect(4 * s, 0, 8 * s, 8 * s); // head
+  ctx.fillRect(4 * s, 0, 8 * s, 8 * s);
   ctx.fillStyle = 'rgba(255, 51, 68, 0.45)';
   ctx.fillRect(5 * s, 3 * s, 2 * s, 1 * s);
   ctx.fillRect(9 * s, 3 * s, 2 * s, 1 * s);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-  ctx.fillRect(4 * s, 8 * s, 8 * s, 12 * s); // torso
-  ctx.fillRect(0, 8 * s, 4 * s, 12 * s); // left arm
-  ctx.fillRect(12 * s, 8 * s, 4 * s, 12 * s); // right arm
+  ctx.fillRect(4 * s, 8 * s, 8 * s, 12 * s);
+  ctx.fillRect(0, 8 * s, 4 * s, 12 * s);
+  ctx.fillRect(12 * s, 8 * s, 4 * s, 12 * s);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.fillRect(4 * s, 20 * s, 4 * s, 12 * s); // left leg
-  ctx.fillRect(8 * s, 20 * s, 4 * s, 12 * s); // right leg
+  ctx.fillRect(4 * s, 20 * s, 4 * s, 12 * s);
+  ctx.fillRect(8 * s, 20 * s, 4 * s, 12 * s);
 }
 
 function drawBodyView(canvas, img, s, armW, isModern, isBack) {
@@ -173,27 +201,24 @@ function drawBodyView(canvas, img, s, armW, isModern, isBack) {
   };
 
   if (!isBack) {
-    // FRONT VIEW (base layer)
-    drawPart(8, 8, 8, 8, 4, 0); // Head
-    drawPart(20, 20, 8, 12, 4, 8); // Body
-    drawPart(44, 20, armW, 12, armOffsetX, 8); // Right Arm
-    drawPart(isModern ? 36 : 44, isModern ? 52 : 20, armW, 12, 12, 8); // Left Arm
-    drawPart(4, 20, 4, 12, 4, 20); // Right Leg
-    drawPart(isModern ? 20 : 4, isModern ? 52 : 20, 4, 12, 8, 20); // Left Leg
+    drawPart(8, 8, 8, 8, 4, 0);
+    drawPart(20, 20, 8, 12, 4, 8);
+    drawPart(44, 20, armW, 12, armOffsetX, 8);
+    drawPart(isModern ? 36 : 44, isModern ? 52 : 20, armW, 12, 12, 8);
+    drawPart(4, 20, 4, 12, 4, 20);
+    drawPart(isModern ? 20 : 4, isModern ? 52 : 20, 4, 12, 8, 20);
 
-    // FRONT VIEW (overlay layer)
-    drawPart(40, 8, 8, 8, 4, 0); // Hat
+    drawPart(40, 8, 8, 8, 4, 0);
     if (isModern) {
-      drawPart(20, 36, 8, 12, 4, 8); // Jacket
-      drawPart(44, 36, armW, 12, armOffsetX, 8); // Right Sleeve
-      drawPart(52, 52, armW, 12, 12, 8); // Left Sleeve
-      drawPart(4, 36, 4, 12, 4, 20); // Right Pants
-      drawPart(4, 52, 4, 12, 8, 20); // Left Pants
+      drawPart(20, 36, 8, 12, 4, 8);
+      drawPart(44, 36, armW, 12, armOffsetX, 8);
+      drawPart(52, 52, armW, 12, 12, 8);
+      drawPart(4, 36, 4, 12, 4, 20);
+      drawPart(4, 52, 4, 12, 8, 20);
     }
   } else {
-    // BACK VIEW (base layer)
-    drawPart(24, 8, 8, 8, 4, 0); // Head back
-    drawPart(32, 20, 8, 12, 4, 8); // Body back
+    drawPart(24, 8, 8, 8, 4, 0);
+    drawPart(32, 20, 8, 12, 4, 8);
     const armBackSrcX = 44 + armW + 4;
     const leftArmBackSrcX = 36 + armW + 4;
     drawPart(isModern ? leftArmBackSrcX : armBackSrcX, isModern ? 52 : 20, armW, 12, armOffsetX, 8);
@@ -201,10 +226,9 @@ function drawBodyView(canvas, img, s, armW, isModern, isBack) {
     drawPart(isModern ? 28 : 12, isModern ? 52 : 20, 4, 12, 4, 20);
     drawPart(12, 20, 4, 12, 8, 20);
 
-    // BACK VIEW (overlay layer)
-    drawPart(56, 8, 8, 8, 4, 0); // Hat back
+    drawPart(56, 8, 8, 8, 4, 0);
     if (isModern) {
-      drawPart(32, 36, 8, 12, 4, 8); // Jacket back
+      drawPart(32, 36, 8, 12, 4, 8);
       drawPart(52 + armW + 4, 52, armW, 12, armOffsetX, 8);
       drawPart(44 + armW + 4, 36, armW, 12, 12, 8);
       drawPart(12, 52, 4, 12, 4, 20);
@@ -283,11 +307,18 @@ function getActiveAccount() {
   return list.find((a) => a.id === state.auth.activeAccountId) || list[0];
 }
 
+function getActivePack() {
+  const packs = state.packsState?.packs || [];
+  if (!packs.length) return null;
+  return packs.find((p) => p.id === state.packsState.activePackId) || packs[0];
+}
+
 // ---- Sync UI from State ----
 function renderAll() {
   if (!state.boot) return;
   const { config, mcVersion, launcherVersion, platform, totalRamGb, javaInfo, installs, companionsMeta } = state.boot;
   const activeAcc = getActiveAccount();
+  const activePack = getActivePack();
 
   $('launcher-version-tag').textContent = `v${launcherVersion}`;
   $('platform-meta').textContent = `${platform === 'win32' ? 'Windows' : 'Linux'} · x64`;
@@ -323,7 +354,7 @@ function renderAll() {
 
   // Installed version
   const installedTag = state.installed?.installedTag || null;
-  $('installed-version-label').textContent = installedTag ? `Installed: ${installedTag}` : 'Not installed yet';
+  $('installed-version-label').textContent = installedTag ? `Neon: ${installedTag}` : 'Not installed in pack';
 
   // Status chip
   const led = $('mod-status-led');
@@ -345,14 +376,25 @@ function renderAll() {
     statusText.textContent = installedTag ? `Installed · ${installedTag}` : 'Offline / checking releases...';
   }
 
+  // Play Active Modpack selector
+  const packSel = $('play-pack-select');
+  packSel.textContent = '';
+  for (const p of state.packsState.packs || []) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = `${p.name} (${p.mcVersion || mcVersion})`;
+    packSel.appendChild(opt);
+  }
+  if (activePack) packSel.value = activePack.id;
+
   // Play version dropdown
   const sel = $('play-version-select');
   sel.textContent = '';
   const latestOpt = document.createElement('option');
   latestOpt.value = 'latest';
   latestOpt.textContent = state.latestRelease
-    ? `Latest Release (${state.latestRelease.tag} · Auto-Update)`
-    : 'Latest Release (Auto-Update)';
+    ? `Latest (${state.latestRelease.tag} · Auto)`
+    : 'Latest Release (Auto)';
   sel.appendChild(latestOpt);
   for (const rel of state.releases) {
     const opt = document.createElement('option');
@@ -362,12 +404,17 @@ function renderAll() {
   }
   sel.value = config.selectedVersion || 'latest';
 
-  // Neon Performance Pack card summary
-  const enabledCount = Object.keys(companionsMeta || {}).filter(
+  // Active pack summary card on Play tab
+  const counts = activePack?.counts || { mods: 0, shaders: 0, resourcepacks: 0 };
+  const enabledPerfCount = Object.keys(companionsMeta || {}).filter(
     (k) => companionsMeta[k].required || Boolean(config.companions?.[k])
   ).length;
-  $('perf-pack-count-pill').textContent = `${enabledCount} MODS`;
-  $('toggle-perf-pack').checked = enabledCount > 1;
+  $('play-pack-card-title').textContent = activePack?.name || 'Neon Performance Pack';
+  $('perf-pack-count-pill').textContent = `${counts.mods} MODS · ${counts.shaders} SHADERS · ${counts.resourcepacks} RP`;
+  $('play-pack-card-sub').textContent = activePack?.usePerformanceBase
+    ? `Includes ${enabledPerfCount} Neon Performance Pack mods (Sodium, Lithium, FerriteCore, ImmediatelyFast, Culling...)`
+    : activePack?.description || 'Custom Fabric modpack instance';
+  $('toggle-perf-pack').checked = Boolean(activePack?.usePerformanceBase);
 
   // Launch button state
   const launchBtn = $('btn-launch');
@@ -380,12 +427,12 @@ function renderAll() {
   } else if (state.busy) {
     launchBtn.disabled = true;
     $('btn-launch-label').textContent = 'SYNCING...';
-    $('btn-launch-sub').textContent = 'Updating Neon Client & Performance Pack';
+    $('btn-launch-sub').textContent = 'Updating Neon Client & active modpack';
     killBtn.hidden = true;
   } else {
     launchBtn.disabled = false;
     $('btn-launch-label').textContent = installedTag ? 'LAUNCH NEON' : 'INSTALL & LAUNCH';
-    $('btn-launch-sub').textContent = `MC ${mcVersion} · ${enabledCount} Pack Mods · ${config.ramGb} GB RAM`;
+    $('btn-launch-sub').textContent = `${activePack?.name || 'Neon'} · MC ${activePack?.mcVersion || mcVersion} · ${config.ramGb} GB RAM`;
     killBtn.hidden = true;
   }
 
@@ -393,6 +440,7 @@ function renderAll() {
   $('setting-launch-mode').value = config.launchMode;
   $('setting-username').value = config.username || 'NeonPlayer';
   $('setting-mc-dir').value = config.minecraftDir || '';
+  $('setting-cf-key').value = config.curseforgeApiKey || '';
 
   const installsSel = $('setting-detected-installs');
   installsSel.textContent = '';
@@ -417,22 +465,24 @@ function renderAll() {
   $('toggle-auto-check-launcher').checked = Boolean(config.autoCheckLauncherUpdates);
   $('toggle-close-on-launch').checked = Boolean(config.closeOnLaunch);
 
-  renderPerformancePackList();
+  renderMyPacksAndInspector();
+  renderDiscoverHeader();
   renderVersionsList();
   renderAccountsAndSkinPanel();
   renderReleaseNotes(state.latestRelease);
 }
 
-function renderPerformancePackList() {
-  const container = $('pack-mods-list');
-  container.textContent = '';
-  const meta = state.boot?.companionsMeta || {};
-  const config = state.boot?.config || {};
-  const installedCompanions = state.installed?.companions || {};
+// ---- My Modpacks & Pack Inspector ----
+function renderMyPacksAndInspector() {
+  const packs = state.packsState?.packs || [];
+  const activePack = getActivePack();
+  const listEl = $('my-packs-list');
+  listEl.textContent = '';
 
-  for (const [key, spec] of Object.entries(meta)) {
+  for (const pack of packs) {
+    const isActive = activePack && activePack.id === pack.id;
     const row = document.createElement('div');
-    row.className = 'pack-mod-row';
+    row.className = `pack-card-row${isActive ? ' active' : ''}`;
 
     const info = document.createElement('div');
     info.className = 'pack-mod-info';
@@ -440,56 +490,378 @@ function renderPerformancePackList() {
     const nameRow = document.createElement('div');
     nameRow.className = 'pack-mod-name-row';
 
-    const nameEl = document.createElement('span');
-    nameEl.className = 'pack-mod-name';
-    nameEl.textContent = spec.name;
-    nameRow.appendChild(nameEl);
+    const name = document.createElement('span');
+    name.className = 'pack-mod-name';
+    name.textContent = pack.name;
+    nameRow.appendChild(name);
 
-    const catTag = document.createElement('span');
-    catTag.className = 'pill-tag';
-    catTag.textContent = spec.category || 'Mod';
-    nameRow.appendChild(catTag);
-
-    if (spec.required) {
-      const reqTag = document.createElement('span');
-      reqTag.className = 'pill-tag crimson';
-      reqTag.textContent = 'REQUIRED';
-      nameRow.appendChild(reqTag);
-    } else if (installedCompanions[key]?.filename) {
-      const instTag = document.createElement('span');
-      instTag.className = 'pill-tag emerald';
-      instTag.textContent = 'SYNCED';
-      nameRow.appendChild(instTag);
-    }
+    const srcTag = document.createElement('span');
+    srcTag.className = `pill-tag${
+      pack.source === 'modrinth' ? ' emerald' : pack.source === 'curseforge' ? ' orange' : pack.source === 'builtin' ? ' crimson' : ''
+    }`;
+    srcTag.textContent = (pack.source || 'custom').toUpperCase();
+    nameRow.appendChild(srcTag);
 
     const desc = document.createElement('div');
     desc.className = 'pack-mod-desc';
-    desc.textContent = spec.summary || '';
+    const c = pack.counts || { mods: 0, shaders: 0, resourcepacks: 0 };
+    desc.textContent = `MC ${pack.mcVersion || '1.21.11'} · ${c.mods} mods · ${c.shaders} shaders · ${c.resourcepacks} resource packs`;
 
     info.append(nameRow, desc);
+
+    const actions = document.createElement('div');
+    actions.className = 'pack-card-actions';
+
+    const useBtn = document.createElement('button');
+    useBtn.className = `glass-pill-btn glass-pill-sm${isActive ? ' glass-pill-emerald' : ''}`;
+    useBtn.textContent = isActive ? 'Active' : 'Use';
+    useBtn.disabled = isActive;
+    useBtn.addEventListener('click', () => handleSelectPack(pack.id));
+    actions.appendChild(useBtn);
+
+    if (pack.source !== 'builtin') {
+      const delBtn = document.createElement('button');
+      delBtn.className = 'glass-pill-btn glass-pill-sm';
+      delBtn.textContent = '×';
+      delBtn.title = 'Delete custom modpack';
+      delBtn.addEventListener('click', async () => {
+        const res = await api.deletePack(pack.id);
+        state.packsState = res.packs;
+        state.activePackContents = res.activePackContents;
+        state.installed = res.installedState;
+        showToast(`Deleted modpack "${pack.name}".`, 'info');
+        renderAll();
+      });
+      actions.appendChild(delBtn);
+    }
+
+    row.append(info, actions);
+    listEl.appendChild(row);
+  }
+
+  // Pack Inspector header & counts
+  const c = state.activePackContents || { mods: [], shaderpacks: [], resourcepacks: [] };
+  $('inspector-pack-title').textContent = (activePack?.name || 'ACTIVE PACK').toUpperCase();
+  $('pill-folder-mods').textContent = `Mods (${c.mods.length})`;
+  $('pill-folder-shaders').textContent = `Shaders (${c.shaderpacks.length})`;
+  $('pill-folder-rp').textContent = `Resource Packs (${c.resourcepacks.length})`;
+
+  document.querySelectorAll('[data-folder]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.folder === state.inspectorFolder);
+  });
+
+  const insp = $('pack-inspector-list');
+  insp.textContent = '';
+
+  if (state.inspectorFolder === 'perf') {
+    const meta = state.boot?.companionsMeta || {};
+    const config = state.boot?.config || {};
+    const installedCompanions = state.installed?.companions || {};
+
+    for (const [key, spec] of Object.entries(meta)) {
+      const row = document.createElement('div');
+      row.className = 'pack-mod-row';
+
+      const info = document.createElement('div');
+      info.className = 'pack-mod-info';
+
+      const nameRow = document.createElement('div');
+      nameRow.className = 'pack-mod-name-row';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'pack-mod-name';
+      nameEl.textContent = spec.name;
+      nameRow.appendChild(nameEl);
+
+      const catTag = document.createElement('span');
+      catTag.className = 'pill-tag';
+      catTag.textContent = spec.category || 'Mod';
+      nameRow.appendChild(catTag);
+
+      if (spec.required) {
+        const reqTag = document.createElement('span');
+        reqTag.className = 'pill-tag crimson';
+        reqTag.textContent = 'REQUIRED';
+        nameRow.appendChild(reqTag);
+      } else if (installedCompanions[key]?.filename) {
+        const instTag = document.createElement('span');
+        instTag.className = 'pill-tag emerald';
+        instTag.textContent = 'SYNCED';
+        nameRow.appendChild(instTag);
+      }
+
+      const desc = document.createElement('div');
+      desc.className = 'pack-mod-desc';
+      desc.textContent = spec.summary || '';
+      info.append(nameRow, desc);
+
+      const sw = document.createElement('label');
+      sw.className = 'neon-switch';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = spec.required || Boolean(config.companions?.[key]);
+      input.disabled = Boolean(spec.required);
+      input.addEventListener('change', (e) => {
+        patchConfig({ companions: { [key]: e.target.checked } });
+      });
+
+      const track = document.createElement('span');
+      track.className = 'neon-switch-track';
+      const knob = document.createElement('span');
+      knob.className = 'neon-switch-knob';
+      track.appendChild(knob);
+      sw.append(input, track);
+
+      row.append(info, sw);
+      insp.appendChild(row);
+    }
+    return;
+  }
+
+  const files = c[state.inspectorFolder] || [];
+  if (files.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = `No files installed in ${state.inspectorFolder}/ yet. Click "+ Browse" to install from Modrinth or CurseForge!`;
+    insp.appendChild(empty);
+    return;
+  }
+
+  for (const file of files) {
+    const row = document.createElement('div');
+    row.className = 'pack-mod-row';
+
+    const info = document.createElement('div');
+    info.className = 'pack-mod-info';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = `pack-mod-name${file.enabled ? '' : ' file-disabled'}`;
+    nameEl.textContent = file.displayName;
+
+    const desc = document.createElement('div');
+    desc.className = 'pack-mod-desc';
+    const sizeKb = file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+    desc.textContent = `${file.subDir}/ · ${sizeKb}${file.enabled ? '' : ' · Disabled'}`;
+    info.append(nameEl, desc);
+
+    const actions = document.createElement('div');
+    actions.className = 'pack-card-actions';
 
     const sw = document.createElement('label');
     sw.className = 'neon-switch';
     const input = document.createElement('input');
     input.type = 'checkbox';
-    input.checked = spec.required || Boolean(config.companions?.[key]);
-    input.disabled = Boolean(spec.required);
-    input.addEventListener('change', (e) => {
-      patchConfig({ companions: { [key]: e.target.checked } });
+    input.checked = file.enabled;
+    input.addEventListener('change', async () => {
+      const res = await api.togglePackFile(file.subDir, file.filename);
+      state.activePackContents = res.activePackContents;
+      state.packsState = res.packs;
+      renderAll();
     });
-
     const track = document.createElement('span');
     track.className = 'neon-switch-track';
-    const knob = document.createElement('span');
-    knob.className = 'neon-switch-knob';
-    track.appendChild(knob);
+    track.appendChild(document.createElement('span')).className = 'neon-switch-knob';
     sw.append(input, track);
 
-    row.append(info, sw);
-    container.appendChild(row);
+    const delBtn = document.createElement('button');
+    delBtn.className = 'glass-pill-btn glass-pill-sm';
+    delBtn.textContent = '×';
+    delBtn.title = 'Remove file';
+    delBtn.addEventListener('click', async () => {
+      const res = await api.removePackFile(file.subDir, file.filename);
+      state.activePackContents = res.activePackContents;
+      state.packsState = res.packs;
+      state.installed = res.installedState;
+      showToast(`Removed ${file.displayName}`, 'info');
+      renderAll();
+    });
+
+    actions.append(sw, delBtn);
+    row.append(info, actions);
+    insp.appendChild(row);
   }
 }
 
+// ---- Modrinth & CurseForge Discover Browser ----
+function renderDiscoverHeader() {
+  const activePack = getActivePack();
+  document.querySelectorAll('.source-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.source === state.discoverSource);
+  });
+  document.querySelectorAll('[data-ctype]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.ctype === state.discoverType);
+  });
+
+  const isModpack = state.discoverType === 'modpack';
+  $('discover-bundle-neon-wrap').hidden = !isModpack;
+  $('discover-target-label').textContent = isModpack
+    ? `Pulling a full ${state.discoverSource === 'curseforge' ? 'CurseForge' : 'Modrinth'} modpack creates a new isolated instance.`
+    : `Adding ${state.discoverType}s directly into: ${activePack?.name || 'Neon Performance Pack'}${state.discoverType === 'shader' ? ' (auto-installs Iris Shaders!)' : ''}`;
+
+  const needsCfKey =
+    state.discoverSource === 'curseforge' && !(state.boot?.config?.curseforgeApiKey || '').trim();
+  $('cf-key-prompt').hidden = !needsCfKey;
+}
+
+function renderDiscoverResults() {
+  const grid = $('discover-results');
+  grid.textContent = '';
+
+  if (state.discoverLoading) {
+    const el = document.createElement('div');
+    el.className = 'empty-state';
+    el.textContent = `Searching ${state.discoverSource === 'curseforge' ? 'CurseForge' : 'Modrinth'}...`;
+    grid.appendChild(el);
+    return;
+  }
+
+  if (!state.discoverItems.length) {
+    const el = document.createElement('div');
+    el.className = 'empty-state';
+    el.textContent =
+      state.discoverSource === 'curseforge' && !(state.boot?.config?.curseforgeApiKey || '').trim()
+        ? 'Add your free CurseForge API key above to browse & install CurseForge mods, shaders, resource packs, and modpacks.'
+        : 'No matching projects found. Try a different search query.';
+    grid.appendChild(el);
+    return;
+  }
+
+  for (const item of state.discoverItems) {
+    const card = document.createElement('div');
+    card.className = 'discover-card';
+
+    const left = document.createElement('div');
+    left.className = 'discover-card-left';
+
+    const img = document.createElement('img');
+    img.className = 'discover-icon';
+    img.src = item.iconUrl || '../../assets/icon.png';
+    img.alt = '';
+    img.loading = 'lazy';
+
+    const body = document.createElement('div');
+    body.className = 'discover-card-body';
+
+    const titleRow = document.createElement('div');
+    titleRow.className = 'discover-title-row';
+
+    const title = document.createElement('span');
+    title.className = 'discover-title';
+    title.textContent = item.title;
+    title.title = item.title;
+
+    const badge = document.createElement('span');
+    badge.className = `pill-tag ${item.source === 'curseforge' ? 'orange' : 'emerald'}`;
+    badge.textContent = item.source === 'curseforge' ? 'CF' : 'MR';
+    titleRow.append(title, badge);
+
+    const desc = document.createElement('div');
+    desc.className = 'discover-desc';
+    desc.textContent = item.description || 'Minecraft Fabric content';
+
+    const meta = document.createElement('div');
+    meta.className = 'discover-meta';
+    meta.textContent = `by ${item.author} · ${formatDownloads(item.downloads)} downloads`;
+
+    body.append(titleRow, desc, meta);
+    left.append(img, body);
+
+    const btn = document.createElement('button');
+    btn.className = 'glass-pill-btn glass-pill-sm glass-pill-emerald';
+    btn.textContent = item.type === 'modpack' ? 'Pull Pack' : 'Add';
+    btn.disabled = state.busy;
+    btn.addEventListener('click', () => handleInstallDiscoverItem(item, btn));
+
+    card.append(left, btn);
+    grid.appendChild(card);
+  }
+}
+
+async function runDiscoverSearch() {
+  state.discoverInitialized = true;
+  renderDiscoverHeader();
+
+  if (state.discoverSource === 'curseforge' && !(state.boot?.config?.curseforgeApiKey || '').trim()) {
+    state.discoverItems = [];
+    state.discoverLoading = false;
+    renderDiscoverResults();
+    return;
+  }
+
+  state.discoverLoading = true;
+  renderDiscoverResults();
+
+  try {
+    const query = $('input-discover-query').value.trim();
+    const res = await api.searchContent({
+      source: state.discoverSource,
+      query,
+      type: state.discoverType,
+    });
+    state.discoverItems = res.items || [];
+  } catch (err) {
+    state.discoverItems = [];
+    if (String(err.message).includes('CURSEFORGE_KEY_REQUIRED')) {
+      $('cf-key-prompt').hidden = false;
+    } else {
+      showToast(err.message || 'Search failed', 'error');
+    }
+  } finally {
+    state.discoverLoading = false;
+    renderDiscoverResults();
+  }
+}
+
+async function handleInstallDiscoverItem(item, btnEl) {
+  if (state.busy) return;
+  state.busy = true;
+  const origLabel = btnEl.textContent;
+  btnEl.disabled = true;
+  btnEl.textContent = item.type === 'modpack' ? 'Pulling...' : 'Adding...';
+  $('launch-progress').hidden = false;
+
+  try {
+    const includeNeonClient = $('chk-pull-bundle-neon').checked;
+    const res = await api.installContent({
+      source: item.source,
+      item,
+      type: item.type,
+      includeNeonClient,
+    });
+    state.packsState = res.packs;
+    state.activePackContents = res.activePackContents;
+    if (res.installedState) state.installed = res.installedState;
+
+    if (res.isModpack) {
+      showToast(`Pulled modpack "${res.pack.name}" and set as active!`, 'success');
+      switchSubtab('mypacks');
+    } else {
+      showToast(`Added ${item.title} to ${res.installedItem.subDir}/!`, 'success');
+      btnEl.textContent = 'Added ✓';
+    }
+    renderAll();
+  } catch (err) {
+    showToast(err.message || 'Install failed', 'error');
+    btnEl.textContent = origLabel;
+  } finally {
+    state.busy = false;
+    btnEl.disabled = false;
+    setTimeout(() => {
+      if (!state.busy) $('launch-progress').hidden = true;
+    }, 1400);
+    renderAll();
+  }
+}
+
+async function handleSelectPack(packId) {
+  const res = await api.setActivePack(packId);
+  state.packsState = res.packs;
+  state.activePackContents = res.activePackContents;
+  state.installed = res.installedState;
+  renderAll();
+}
+
+// ---- Neon Client Releases List ----
 function renderVersionsList() {
   const list = $('versions-list');
   list.textContent = '';
@@ -498,7 +870,7 @@ function renderVersionsList() {
   if (state.releases.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = 'No releases loaded yet. Click Refresh Releases.';
+    empty.textContent = 'No releases loaded yet. Click Refresh.';
     list.appendChild(empty);
     return;
   }
@@ -519,7 +891,7 @@ function renderVersionsList() {
 
     const tagEl = document.createElement('span');
     tagEl.className = 'version-tag';
-    tagEl.textContent = rel.tag;
+    tagEl.textContent = rel.name || rel.tag;
     tagRow.appendChild(tagEl);
 
     if (rel.tag === latestTag) {
@@ -538,7 +910,7 @@ function renderVersionsList() {
     const sub = document.createElement('div');
     sub.className = 'version-sub';
     const sizeMb = rel.jarAsset ? `${(rel.jarAsset.size / (1024 * 1024)).toFixed(2)} MB` : 'JAR pending';
-    sub.textContent = `${sizeMb} · MC 1.21.11`;
+    sub.textContent = `${rel.tag} · ${sizeMb} · MC 1.21.11`;
 
     info.append(tagRow, sub);
 
@@ -553,6 +925,7 @@ function renderVersionsList() {
   }
 }
 
+// ---- Accounts & Skin Studio ----
 function renderAccountsAndSkinPanel() {
   const accounts = state.auth?.accounts || [];
   const active = getActiveAccount();
@@ -630,7 +1003,6 @@ function renderAccountsAndSkinPanel() {
     }
   }
 
-  // Skin Studio variant buttons & Mojang upload status
   const variant = state.stagedSkinVariant || active?.skinVariant || 'classic';
   $('btn-variant-classic').classList.toggle('active-variant', variant === 'classic');
   $('btn-variant-slim').classList.toggle('active-variant', variant === 'slim');
@@ -642,7 +1014,6 @@ function renderAccountsAndSkinPanel() {
     ? `Signed in as ${active.username} — clicking Apply uploads your PNG & model variant directly to Mojang.`
     : 'Sign in with Microsoft or a verified Mojang User Token to sync skin changes directly to Mojang.';
 
-  // Capes strip
   const capesSection = $('capes-section');
   const capesList = $('capes-list');
   const capes = active?.capes || [];
@@ -667,7 +1038,6 @@ function renderAccountsAndSkinPanel() {
     capesSection.hidden = true;
   }
 
-  // Render skin preview canvas
   renderSkinCanvases(state.stagedSkinDataUri || state.activeSkinDataUri, variant);
 }
 
@@ -722,6 +1092,8 @@ async function handleInstallVersion(tag) {
   try {
     const res = await api.installMod(tag);
     state.installed = res.installed;
+    if (res.packs) state.packsState = res.packs;
+    if (res.activePackContents) state.activePackContents = res.activePackContents;
     showToast(`Installed Neon-Client ${res.release.tag}`, 'success');
   } catch (err) {
     showToast(err.message || 'Install failed', 'error');
@@ -742,6 +1114,8 @@ async function handleSyncPerformancePack() {
   try {
     const res = await api.syncPerformancePack();
     state.installed = res.installed;
+    if (res.packs) state.packsState = res.packs;
+    if (res.activePackContents) state.activePackContents = res.activePackContents;
     showToast('Neon Performance Pack synced!', 'success');
   } catch (err) {
     showToast(err.message || 'Failed to sync Performance Pack', 'error');
@@ -769,7 +1143,7 @@ async function handleLaunch() {
   if (state.busy || state.gameRunning) return;
   state.busy = true;
   $('launch-progress').hidden = false;
-  $('progress-label').textContent = 'Preparing Neon Client & Performance Pack...';
+  $('progress-label').textContent = 'Preparing Neon Client & Modpack...';
   $('progress-percent').textContent = '0%';
   $('progress-fill').style.width = '5%';
   renderAll();
@@ -777,12 +1151,14 @@ async function handleLaunch() {
   try {
     const res = await api.launchGame();
     if (res.installed) state.installed = res.installed;
+    if (res.packs) state.packsState = res.packs;
+    if (res.activePackContents) state.activePackContents = res.activePackContents;
     if (res.auth) state.auth = res.auth;
     if (res.mode === 'official') {
-      showToast(`Synced Neon Client + Performance Pack! Opened ${res.launcher || 'Minecraft Launcher'}.`, 'success');
+      showToast(`Synced modpack! Opened ${res.launcher || 'Minecraft Launcher'}.`, 'success');
     } else {
       state.gameRunning = true;
-      showToast('Minecraft 1.21.11 launched with Neon Client & Performance Pack!', 'success');
+      showToast('Minecraft launched with Neon Client!', 'success');
     }
   } catch (err) {
     showToast(err.message || 'Launch failed', 'error');
@@ -800,6 +1176,8 @@ async function patchConfig(patch) {
   const res = await api.updateConfig(patch);
   state.boot.config = res.config;
   state.installed = res.installedState;
+  if (res.packs) state.packsState = res.packs;
+  if (res.activePackContents) state.activePackContents = res.activePackContents;
   renderAll();
 }
 
@@ -812,6 +1190,9 @@ function bindEvents() {
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
+  document.querySelectorAll('.subtab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchSubtab(btn.dataset.subtab));
+  });
   window.addEventListener('resize', () => {
     const active = document.querySelector('.nav-tab.active');
     if (active) positionNavIndicator(active);
@@ -819,15 +1200,17 @@ function bindEvents() {
 
   // Play view
   $('play-account-chip').addEventListener('click', () => switchTab('account'));
-  $('btn-customize-pack').addEventListener('click', () => switchTab('versions'));
-  $('toggle-perf-pack').addEventListener('change', (e) => {
-    const enable = e.target.checked;
-    const allDefaults = state.boot.performancePackDefaults || {};
-    const nextCompanions = {};
-    for (const key of Object.keys(allDefaults)) {
-      nextCompanions[key] = state.boot.companionsMeta[key]?.required ? true : enable;
-    }
-    patchConfig({ performancePackEnabled: enable, companions: nextCompanions });
+  $('play-pack-select').addEventListener('change', (e) => handleSelectPack(e.target.value));
+  $('btn-play-discover').addEventListener('click', () => {
+    switchTab('versions');
+    switchSubtab('discover');
+  });
+  $('toggle-perf-pack').addEventListener('change', async (e) => {
+    const activePack = getActivePack();
+    if (!activePack) return;
+    const res = await api.updatePack(activePack.id, { usePerformanceBase: e.target.checked });
+    state.packsState = res.packs;
+    renderAll();
   });
 
   $('btn-launch').addEventListener('click', handleLaunch);
@@ -846,24 +1229,105 @@ function bindEvents() {
     api.openExternal(url);
   });
   $('btn-open-mods-folder').addEventListener('click', () => api.openFolder('mods'));
+  $('btn-open-shaders-folder').addEventListener('click', () => api.openFolder('shaderpacks'));
+  $('btn-open-rp-folder').addEventListener('click', () => api.openFolder('resourcepacks'));
   $('btn-open-profiles-folder').addEventListener('click', () => api.openFolder('profiles'));
 
-  // Modpack & Versions tab
-  $('btn-sync-pack-now').addEventListener('click', handleSyncPerformancePack);
-  $('btn-refresh-releases').addEventListener('click', () => refreshModReleases(false));
-  $('btn-versions-open-mods').addEventListener('click', () => api.openFolder('mods'));
-  $('btn-pack-enable-all').addEventListener('click', () => {
-    patchConfig({ performancePackEnabled: true, companions: { ...state.boot.performancePackDefaults } });
-    showToast('Enabled full 12-mod Neon Performance Pack.', 'success');
+  // My Modpacks & Inspector
+  $('btn-toggle-create-pack').addEventListener('click', () => {
+    const box = $('create-pack-box');
+    box.hidden = !box.hidden;
+    if (!box.hidden) $('input-new-pack-name').focus();
   });
-  $('btn-pack-minimal').addEventListener('click', () => {
-    const minimal = {};
-    for (const [key, spec] of Object.entries(state.boot.companionsMeta || {})) {
-      minimal[key] = Boolean(spec.required);
+  $('btn-confirm-create-pack').addEventListener('click', async () => {
+    const name = $('input-new-pack-name').value.trim();
+    const description = $('input-new-pack-desc').value.trim();
+    const includeNeonClient = $('chk-new-pack-neon').checked;
+    const usePerformanceBase = $('chk-new-pack-perf').checked;
+    if (!name) {
+      showToast('Enter a name for your new modpack.', 'error');
+      return;
     }
-    patchConfig({ performancePackEnabled: false, companions: minimal });
-    showToast('Switched to Fabric API core only.', 'info');
+    try {
+      const res = await api.createPack({ name, description, includeNeonClient, usePerformanceBase });
+      state.packsState = res.state;
+      state.activePackContents = res.activePackContents;
+      state.installed = res.installedState;
+      $('input-new-pack-name').value = '';
+      $('input-new-pack-desc').value = '';
+      $('create-pack-box').hidden = true;
+      showToast(`Created modpack "${res.pack.name}"!`, 'success');
+      renderAll();
+    } catch (err) {
+      showToast(err.message || 'Could not create modpack', 'error');
+    }
   });
+
+  $('btn-import-archive').addEventListener('click', async () => {
+    if (state.busy) return;
+    state.busy = true;
+    $('launch-progress').hidden = false;
+    try {
+      const res = await api.importLocalModpack({ includeNeonClient: true });
+      if (!res) return;
+      state.packsState = res.packs;
+      state.activePackContents = res.activePackContents;
+      state.installed = res.installedState;
+      showToast(`Imported modpack "${res.pack.name}"!`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Modpack import failed', 'error');
+    } finally {
+      state.busy = false;
+      setTimeout(() => {
+        if (!state.busy) $('launch-progress').hidden = true;
+      }, 1400);
+      renderAll();
+    }
+  });
+
+  $('btn-sync-pack-now').addEventListener('click', handleSyncPerformancePack);
+  $('btn-inspector-browse').addEventListener('click', () => switchSubtab('discover'));
+  document.querySelectorAll('[data-folder]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.inspectorFolder = btn.dataset.folder;
+      renderMyPacksAndInspector();
+    });
+  });
+
+  // Discover (Modrinth & CurseForge)
+  document.querySelectorAll('.source-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.discoverSource = btn.dataset.source;
+      runDiscoverSearch();
+    });
+  });
+  document.querySelectorAll('[data-ctype]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.discoverType = btn.dataset.ctype;
+      runDiscoverSearch();
+    });
+  });
+  $('btn-discover-search').addEventListener('click', runDiscoverSearch);
+  $('input-discover-query').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') runDiscoverSearch();
+  });
+  $('btn-save-cf-key-inline').addEventListener('click', async () => {
+    const key = $('input-cf-key-inline').value.trim();
+    if (!key) return;
+    await patchConfig({ curseforgeApiKey: key });
+    $('input-cf-key-inline').value = '';
+    showToast('Saved CurseForge API key!', 'success');
+    runDiscoverSearch();
+  });
+  $('btn-open-cf-console').addEventListener('click', () =>
+    api.openExternal('https://console.curseforge.com/#/api-keys')
+  );
+  $('btn-settings-cf-console').addEventListener('click', () =>
+    api.openExternal('https://console.curseforge.com/#/api-keys')
+  );
+
+  // Releases subtab
+  $('btn-refresh-releases').addEventListener('click', () => refreshModReleases(false));
 
   // Account & Auth tab
   $('btn-login-microsoft').addEventListener('click', async () => {
@@ -1045,6 +1509,10 @@ function bindEvents() {
   });
   $('setting-launch-mode').addEventListener('change', (e) => patchConfig({ launchMode: e.target.value }));
   $('setting-username').addEventListener('change', (e) => patchConfig({ username: e.target.value.trim() || 'NeonPlayer' }));
+  $('setting-cf-key').addEventListener('change', (e) => {
+    patchConfig({ curseforgeApiKey: e.target.value.trim() });
+    showToast('Saved CurseForge API key.', 'success');
+  });
   $('setting-detected-installs').addEventListener('change', (e) => {
     if (e.target.value) patchConfig({ minecraftDir: e.target.value });
   });
@@ -1053,6 +1521,8 @@ function bindEvents() {
     if (res) {
       state.boot.config = res.config;
       state.installed = res.installedState;
+      if (res.packs) state.packsState = res.packs;
+      if (res.activePackContents) state.activePackContents = res.activePackContents;
       renderAll();
     }
   });
@@ -1112,6 +1582,8 @@ async function init() {
   state.boot = await api.bootstrap();
   state.installed = state.boot.installedState;
   state.auth = state.boot.auth || { activeAccountId: null, accounts: [] };
+  state.packsState = state.boot.packs || { activePackId: 'neon-performance', packs: [] };
+  state.activePackContents = state.boot.activePackContents || { mods: [], shaderpacks: [], resourcepacks: [] };
   state.gameRunning = state.boot.isGameRunning;
   await loadActiveAccountSkin();
   renderAll();

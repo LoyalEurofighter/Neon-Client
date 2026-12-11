@@ -13,6 +13,18 @@ contextBridge.exposeInMainWorld('neonLauncher', {
   pickJavaPath: () => ipcRenderer.invoke('dialog:pickJavaPath'),
   openFolder: (kind) => ipcRenderer.invoke('shell:openFolder', kind),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+  // Modpacks
+  listPacks: () => ipcRenderer.invoke('packs:list'),
+  setActivePack: (packId) => ipcRenderer.invoke('packs:setActive', packId),
+  createPack: (payload) => ipcRenderer.invoke('packs:create', payload),
+  updatePack: (packId, patch) => ipcRenderer.invoke('packs:update', { packId, patch }),
+  deletePack: (packId) => ipcRenderer.invoke('packs:delete', packId),
+  togglePackFile: (subDir, filename) => ipcRenderer.invoke('packs:toggleFile', { subDir, filename }),
+  removePackFile: (subDir, filename) => ipcRenderer.invoke('packs:removeFile', { subDir, filename }),
+  importLocalModpack: (opts) => ipcRenderer.invoke('packs:importLocalArchive', opts),
+  // Modrinth & CurseForge Discover / Install
+  searchContent: (payload) => ipcRenderer.invoke('content:search', payload),
+  installContent: (payload) => ipcRenderer.invoke('content:install', payload),
   // Auth
   loginMicrosoft: () => ipcRenderer.invoke('auth:loginMicrosoft'),
   loginToken: (payload) => ipcRenderer.invoke('auth:loginToken', payload),
@@ -25,7 +37,7 @@ contextBridge.exposeInMainWorld('neonLauncher', {
   importSkinByUsername: (username) => ipcRenderer.invoke('skin:importUsername', username),
   applySkin: (payload) => ipcRenderer.invoke('skin:apply', payload),
   setCape: (capeId) => ipcRenderer.invoke('skin:setCape', capeId),
-  // Mods & Modpack
+  // Mods & Performance Pack
   checkModReleases: () => ipcRenderer.invoke('mod:checkReleases'),
   installMod: (tag) => ipcRenderer.invoke('mod:install', tag),
   syncPerformancePack: () => ipcRenderer.invoke('mod:syncPerformancePack'),

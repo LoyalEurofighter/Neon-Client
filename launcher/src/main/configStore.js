@@ -18,6 +18,7 @@ function getDefaultConfig() {
     autoUpdateMod: true,
     autoCheckLauncherUpdates: true,
     closeOnLaunch: false,
+    curseforgeApiKey: '',
     performancePackEnabled: true,
     companions: getPerformancePackDefaults(),
   };

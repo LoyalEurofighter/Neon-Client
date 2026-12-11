@@ -155,3 +155,121 @@ test('validateSkinPng accepts 64x64 & 64x32 PNG headers and rejects invalid size
   assert.throws(() => validateSkinPng(makeFakePngHeader(128, 128)), /Invalid Minecraft skin dimensions/);
   assert.throws(() => validateSkinPng(Buffer.from('not-a-png')), /valid PNG/);
 });
+
+const zlib = require('node:zlib');
+const { listZipEntries, readZipEntry, extractZipPrefix } = require('../src/main/zipUtils');
+const { getTargetSubdir, buildModrinthFacets, buildCurseForgeFallbackCdnUrl } = require('../src/main/contentStore');
+const { PackManager } = require('../src/main/packManager');
+
+function buildTestZip(filesMap) {
+  const localParts = [];
+  const cdParts = [];
+  let offset = 0;
+
+  for (const [name, contentBuf] of Object.entries(filesMap)) {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const compressed = zlib.deflateRawSync(contentBuf);
+
+    const lfh = Buffer.alloc(30);
+    lfh.writeUInt32LE(0x04034b50, 0);
+    lfh.writeUInt16LE(20, 4);
+    lfh.writeUInt16LE(8, 8); // deflate
+    lfh.writeUInt32LE(compressed.length, 18);
+    lfh.writeUInt32LE(contentBuf.length, 22);
+    lfh.writeUInt16LE(nameBuf.length, 26);
+    localParts.push(lfh, nameBuf, compressed);
+
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(8, 10);
+    cd.writeUInt32LE(compressed.length, 20);
+    cd.writeUInt32LE(contentBuf.length, 24);
+    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    cdParts.push(cd, nameBuf);
+
+    offset += lfh.length + nameBuf.length + compressed.length;
+  }
+
+  const cdBuf = Buffer.concat(cdParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(Object.keys(filesMap).length, 8);
+  eocd.writeUInt16LE(Object.keys(filesMap).length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+
+  return Buffer.concat([...localParts, cdBuf, eocd]);
+}
+
+test('zipUtils reads DEFLATE entries and safely extracts overrides with Zip-Slip guard', async () => {
+  const zipBuf = buildTestZip({
+    'modrinth.index.json': Buffer.from(JSON.stringify({ name: 'TestPack', files: [] })),
+    'overrides/config/test.txt': Buffer.from('hello-neon'),
+    'overrides/../../evil.txt': Buffer.from('blocked'),
+  });
+
+  const entries = listZipEntries(zipBuf);
+  assert.ok(entries.has('modrinth.index.json'));
+  const json = JSON.parse(readZipEntry(zipBuf, 'modrinth.index.json', entries).toString('utf8'));
+  assert.equal(json.name, 'TestPack');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-zip-test-'));
+  try {
+    const count = await extractZipPrefix(zipBuf, 'overrides', tmpDir);
+    assert.equal(count, 1);
+    assert.equal(fs.readFileSync(path.join(tmpDir, 'config', 'test.txt'), 'utf8'), 'hello-neon');
+    assert.equal(fs.existsSync(path.resolve(tmpDir, '../../evil.txt')), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('contentStore maps folders, Modrinth facets, and CurseForge CDN URLs properly', () => {
+  assert.equal(getTargetSubdir('mod'), 'mods');
+  assert.equal(getTargetSubdir('shader'), 'shaderpacks');
+  assert.equal(getTargetSubdir('resourcepack'), 'resourcepacks');
+  assert.ok(buildModrinthFacets('shader', '1.21.11').includes('project_type:shader'));
+  assert.equal(
+    buildCurseForgeFallbackCdnUrl(5123456, 'cool-shader.zip'),
+    'https://edge.forgecdn.net/files/5123/456/cool-shader.zip'
+  );
+});
+
+test('PackManager creates custom modpacks, toggles/removes files, and imports .mrpack', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-packs-test-'));
+  const fakeMcDir = path.join(tmpDir, 'mc');
+  try {
+    const pm = new PackManager(tmpDir);
+    assert.equal(pm.listWithCounts(fakeMcDir).packs.length, 1);
+
+    const created = pm.createCustomPack({ name: 'Wind SMP Pack', includeNeonClient: true }, fakeMcDir);
+    assert.equal(created.pack.name, 'Wind SMP Pack');
+    assert.equal(created.state.packs.length, 2);
+
+    // Add a fake shader zip and toggle disable/enable + remove
+    const shaderPath = path.join(created.pack.gameDir, 'shaderpacks', 'bsl.zip');
+    fs.writeFileSync(shaderPath, 'zip');
+    let contents = pm.togglePackFile(created.pack.gameDir, 'shaderpacks', 'bsl.zip');
+    assert.equal(contents.shaderpacks[0].enabled, false);
+    assert.equal(contents.shaderpacks[0].filename, 'bsl.zip.disabled');
+
+    contents = pm.removePackFile(created.pack.gameDir, 'shaderpacks', 'bsl.zip.disabled');
+    assert.equal(contents.shaderpacks.length, 0);
+
+    // Import synthetic .mrpack
+    const mrpackBuf = buildTestZip({
+      'modrinth.index.json': Buffer.from(
+        JSON.stringify({ name: 'Pulled Pack', dependencies: { minecraft: '1.21.11' }, files: [] })
+      ),
+      'overrides/options.txt': Buffer.from('fov:90'),
+    });
+    const imported = await pm.importModrinthModpack({ mrpackBuffer: mrpackBuf, defaultMcDir: fakeMcDir });
+    assert.equal(imported.pack.name, 'Pulled Pack');
+    assert.equal(fs.readFileSync(path.join(imported.pack.gameDir, 'options.txt'), 'utf8'), 'fov:90');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

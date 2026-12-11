@@ -43,18 +43,23 @@ function mavenCoordinateToPath(coord) {
  * Installs Fabric Loader for MC 1.21.11 into <mcDir>/versions/ and creates/updates
  * the "Neon Client 1.21.11" profile in <mcDir>/launcher_profiles.json.
  */
-async function ensureFabricProfile(mcDir, ramGb, jvmArgs, iconDataUri, onProgress, log) {
-  if (log) log(`Checking Fabric Loader for Minecraft ${MC_VERSION}...`);
-  if (onProgress) onProgress({ stage: 'fabric', label: 'Fetching Fabric Loader metadata...', percent: 15 });
+async function ensureFabricProfile(mcDir, ramGb, jvmArgs, iconDataUri, onProgress, log, options = {}) {
+  const targetMcVersion = options.mcVersion || MC_VERSION;
+  const targetGameDir = options.gameDir || mcDir;
+  const profileDisplayName = options.profileName || `Neon Client ${targetMcVersion}`;
+  const fabricMetaUrl = `https://meta.fabricmc.net/v2/versions/loader/${targetMcVersion}`;
 
-  const loaders = await fetchJson(FABRIC_META_API);
+  if (log) log(`Checking Fabric Loader for Minecraft ${targetMcVersion}...`);
+  if (onProgress) onProgress({ stage: 'fabric', label: `Fetching Fabric Loader (${targetMcVersion})...`, percent: 15 });
+
+  const loaders = await fetchJson(fabricMetaUrl);
   if (!Array.isArray(loaders) || loaders.length === 0) {
-    throw new Error(`No Fabric Loader found for Minecraft ${MC_VERSION}`);
+    throw new Error(`No Fabric Loader found for Minecraft ${targetMcVersion}`);
   }
 
   const chosen = loaders.find((l) => l.loader && l.loader.stable) || loaders[0];
   const loaderVersion = chosen.loader.version;
-  const profileId = `fabric-loader-${loaderVersion}-${MC_VERSION}`;
+  const profileId = `fabric-loader-${loaderVersion}-${targetMcVersion}`;
 
   const versionDir = path.join(mcDir, 'versions', profileId);
   const profileJsonPath = path.join(versionDir, `${profileId}.json`);
@@ -64,14 +69,14 @@ async function ensureFabricProfile(mcDir, ramGb, jvmArgs, iconDataUri, onProgres
     fabricProfile = JSON.parse(fs.readFileSync(profileJsonPath, 'utf8'));
     if (log) log(`Fabric profile already installed: ${profileId}`);
   } else {
-    const profileUrl = `https://meta.fabricmc.net/v2/versions/loader/${MC_VERSION}/${loaderVersion}/profile/json`;
+    const profileUrl = `https://meta.fabricmc.net/v2/versions/loader/${targetMcVersion}/${loaderVersion}/profile/json`;
     if (log) log(`Installing Fabric profile ${profileId}...`);
     fabricProfile = await fetchJson(profileUrl);
     await fs.promises.mkdir(versionDir, { recursive: true });
     await fs.promises.writeFile(profileJsonPath, JSON.stringify(fabricProfile, null, 2), 'utf8');
   }
 
-  // Upsert "Neon Client 1.21.11" into launcher_profiles.json for the Official Minecraft Launcher
+  // Upsert profile into launcher_profiles.json for the Official Minecraft Launcher
   const launcherProfilesPath = path.join(mcDir, 'launcher_profiles.json');
   let lpData = { profiles: {}, version: 3 };
   try {
@@ -89,21 +94,25 @@ async function ensureFabricProfile(mcDir, ramGb, jvmArgs, iconDataUri, onProgres
   const extraArgs = (jvmArgs || '').trim();
   const javaArgs = `-Xmx${ramGb}G ${extraArgs}`.trim();
 
-  lpData.profiles['neon-client-1.21.11'] = {
+  const profileEntry = {
     created: lpData.profiles['neon-client-1.21.11']?.created || nowIso,
     icon: iconDataUri || 'Redstone_Block',
     javaArgs,
     lastUsed: nowIso,
     lastVersionId: profileId,
-    name: `Neon Client ${MC_VERSION}`,
+    name: profileDisplayName,
     type: 'custom',
   };
+  if (path.resolve(targetGameDir) !== path.resolve(mcDir)) {
+    profileEntry.gameDir = targetGameDir;
+  }
+  lpData.profiles['neon-client-1.21.11'] = profileEntry;
 
   await fs.promises.mkdir(mcDir, { recursive: true });
   await fs.promises.writeFile(launcherProfilesPath, JSON.stringify(lpData, null, 2), 'utf8');
-  if (log) log(`Synced "Neon Client ${MC_VERSION}" profile in launcher_profiles.json (${javaArgs})`);
+  if (log) log(`Synced "${profileDisplayName}" profile in launcher_profiles.json (${javaArgs})`);
 
-  return { profileId, loaderVersion, fabricProfile };
+  return { profileId, loaderVersion, mcVersion: targetMcVersion, fabricProfile };
 }
 
 /**
@@ -189,6 +198,7 @@ async function openOfficialMinecraftLauncher(mcDir, log) {
  */
 async function directLaunchMinecraft({
   mcDir,
+  gameDir,
   fabricInfo,
   ramGb,
   jvmArgs,
@@ -200,6 +210,9 @@ async function directLaunchMinecraft({
   onExit,
 }) {
   const log = (msg) => onLog && onLog(msg);
+  const effectiveGameDir = gameDir || mcDir;
+  const targetMcVersion = fabricInfo?.mcVersion || MC_VERSION;
+  await fs.promises.mkdir(effectiveGameDir, { recursive: true });
 
   // 1. Resolve Java 21+
   let resolvedJava = javaPath && fs.existsSync(javaPath) ? javaPath : null;
@@ -212,29 +225,29 @@ async function directLaunchMinecraft({
     log(`Using detected Java ${detected.major}: ${resolvedJava}`);
   }
 
-  // 2. Fetch vanilla 1.21.11 metadata
-  const vanillaDir = path.join(mcDir, 'versions', MC_VERSION);
-  const vanillaJsonPath = path.join(vanillaDir, `${MC_VERSION}.json`);
+  // 2. Fetch vanilla metadata
+  const vanillaDir = path.join(mcDir, 'versions', targetMcVersion);
+  const vanillaJsonPath = path.join(vanillaDir, `${targetMcVersion}.json`);
   let vanillaMeta;
 
   if (fs.existsSync(vanillaJsonPath)) {
     vanillaMeta = JSON.parse(fs.readFileSync(vanillaJsonPath, 'utf8'));
   } else {
-    if (onProgress) onProgress({ stage: 'vanilla', label: `Fetching Minecraft ${MC_VERSION} manifest...`, percent: 10 });
+    if (onProgress) onProgress({ stage: 'vanilla', label: `Fetching Minecraft ${targetMcVersion} manifest...`, percent: 10 });
     const manifest = await fetchJson(MOJANG_MANIFEST_API);
-    const entry = manifest.versions.find((v) => v.id === MC_VERSION);
-    if (!entry) throw new Error(`Minecraft ${MC_VERSION} not found in Mojang version manifest.`);
+    const entry = manifest.versions.find((v) => v.id === targetMcVersion);
+    if (!entry) throw new Error(`Minecraft ${targetMcVersion} not found in Mojang version manifest.`);
     vanillaMeta = await fetchJson(entry.url);
     await fs.promises.mkdir(vanillaDir, { recursive: true });
     await fs.promises.writeFile(vanillaJsonPath, JSON.stringify(vanillaMeta, null, 2), 'utf8');
   }
 
   // 3. Ensure vanilla client JAR
-  const clientJarPath = path.join(vanillaDir, `${MC_VERSION}.jar`);
+  const clientJarPath = path.join(vanillaDir, `${targetMcVersion}.jar`);
   if (!fs.existsSync(clientJarPath)) {
-    log(`Downloading Minecraft ${MC_VERSION} client JAR...`);
+    log(`Downloading Minecraft ${targetMcVersion} client JAR...`);
     await downloadFile(vanillaMeta.downloads.client.url, clientJarPath, (p) => {
-      if (onProgress) onProgress({ stage: 'client', label: `Downloading Minecraft ${MC_VERSION} JAR`, ...p });
+      if (onProgress) onProgress({ stage: 'client', label: `Downloading Minecraft ${targetMcVersion} JAR`, ...p });
     });
   }
 
@@ -380,7 +393,7 @@ async function directLaunchMinecraft({
     '--version',
     fabricInfo.profileId,
     '--gameDir',
-    mcDir,
+    effectiveGameDir,
     '--assetsDir',
     assetsDir,
     '--assetIndex',
@@ -395,11 +408,11 @@ async function directLaunchMinecraft({
     'Neon-Client',
   ];
 
-  log(`Spawning Minecraft ${MC_VERSION} (Fabric ${fabricInfo.loaderVersion}) as ${safeUser} [${credentials?.type || 'offline'}]...`);
+  log(`Spawning Minecraft ${targetMcVersion} (Fabric ${fabricInfo.loaderVersion}) as ${safeUser} [${credentials?.type || 'offline'}] in ${effectiveGameDir}...`);
   if (onProgress) onProgress({ stage: 'running', label: 'Minecraft is running!', percent: 100 });
 
   const child = spawn(resolvedJava, args, {
-    cwd: mcDir,
+    cwd: effectiveGameDir,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
