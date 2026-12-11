@@ -2,6 +2,9 @@ package com.neonclient.util;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.DrawStyle;
+import net.minecraft.world.debug.gizmo.GizmoDrawing;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.Box;
@@ -82,57 +85,48 @@ public final class WorldDraw {
         return new Box(p.x - hw, p.y, p.z - hw, p.x + hw, p.y + e.getHeight(), p.z + hw);
     }
 
-    public static void box(DrawContext ctx, MinecraftClient mc, Box b, int color) {
-        int w = width(mc);
-        int h = height(mc);
-        ProjectionUtils.ScreenPoint c = ProjectionUtils.projectToScreen(
-                (b.minX + b.maxX) * 0.5, (b.minY + b.maxY) * 0.5, (b.minZ + b.maxZ) * 0.5, w, h);
-        if (c == null) {
+    /**
+     * Real in-world outline (vanilla gizmo renderer, drawn through walls), like Anubis does. Only call this from a
+     * {@code Render3DEvent} handler. Lines get slightly thinner and the fill fainter with distance.
+     */
+    public static void box(Box b, int argb) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        Vec3d cam = mc.gameRenderer.getCamera().getCameraPos();
+        double d = b.getCenter().distanceTo(cam);
+        int a = argb >>> 24;
+        if (a < 8) {
             return;
         }
-        double hx = (b.maxX - b.minX) * 0.5;
-        double hy = (b.maxY - b.minY) * 0.5;
-        double cx = (b.minX + b.maxX) * 0.5;
-        double cy = (b.minY + b.maxY) * 0.5;
-        double cz = (b.minZ + b.maxZ) * 0.5;
-        ProjectionUtils.ScreenPoint e = ProjectionUtils.projectToScreen(cx, cy + hy, cz, w, h);
-        float px = e == null ? 99f : Math.abs(e.y() - c.y()) * 2f;
-        if (px < 7f) {
-            // too small for a readable wireframe: small filled marker instead
-            int x = Math.round(c.x());
-            int y = Math.round(c.y());
-            int r = 2;
-            ctx.fill(x - r - 1, y - r - 1, x + r + 2, y + r + 2, 0x90000000);
-            ctx.fill(x - r, y - r, x + r + 1, y + r + 1, color);
-            return;
-        }
-        RenderUtils.drawProjectedBox(ctx, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, w, h, color);
+        float width = (float) Math.max(1.2, 2.4 - d / 120.0);
+        int fill = (argb & 0x00FFFFFF) | (Math.round(a * 0.14f) << 24);
+        GizmoDrawing.box(b, DrawStyle.filledAndStroked(argb, width, fill)).ignoreOcclusion();
     }
 
-    /** Tracer line that starts a bit away from the crosshair so lines do not pile up in the middle. */
-    public static void line(DrawContext ctx, float cx, float cy, float px, float py, int color) {
-        float dx = px - cx;
-        float dy = py - cy;
-        float len = (float) Math.sqrt(dx * dx + dy * dy);
-        if (len < 40f) {
-            return;
-        }
-        float k = 22f / len;
-        RenderUtils.drawLine(ctx, cx + dx * k, cy + dy * k, px, py, color);
+    /** Line in world space through walls. Only call this from a {@code Render3DEvent} handler. */
+    public static void line(Vec3d from, Vec3d to, int argb, float width) {
+        GizmoDrawing.line(from, to, argb, width).ignoreOcclusion();
     }
 
-    /** Line from the screen center / bottom to a world point; points off screen are clamped to the edge. */
-    public static void tracer(DrawContext ctx, MinecraftClient mc, boolean fromBottom, double x, double y, double z, int color) {
-        int w = width(mc);
-        int h = height(mc);
-        ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectClamped(x, y, z, w, h, 4, 4, 4);
-        if (pt != null) {
-            if (fromBottom) {
-                RenderUtils.drawLine(ctx, w * 0.5f, h, pt.x(), pt.y(), color);
-            } else {
-                line(ctx, w * 0.5f, h * 0.5f, pt.x(), pt.y(), color);
-            }
+    /**
+     * Tracer from the crosshair (a small ring around it, so lines do not pile up into one point) or from the bottom
+     * of the screen to a world point. Only call this from a {@code Render3DEvent} handler.
+     */
+    public static void tracer(MinecraftClient mc, boolean fromBottom, double x, double y, double z, int argb) {
+        Camera cam = mc.gameRenderer.getCamera();
+        Vec3d eye = cam.getCameraPos();
+        Vec3d fwd = Vec3d.fromPolar(cam.getPitch(), cam.getYaw());
+        Vec3d up = Vec3d.fromPolar(cam.getPitch() - 90.0f, cam.getYaw());
+        Vec3d target = new Vec3d(x, y, z);
+        Vec3d s0 = eye.add(fwd);
+        Vec3d start;
+        if (fromBottom) {
+            start = s0.subtract(up.multiply(0.45));
+        } else {
+            Vec3d toT = target.subtract(s0);
+            Vec3d lateral = toT.subtract(fwd.multiply(toT.dotProduct(fwd)));
+            start = lateral.lengthSquared() > 1.0E-6 ? s0.add(lateral.normalize().multiply(0.07)) : s0;
         }
+        line(start, target, argb, 1.4f);
     }
 
     /** Dark pill with text, centered on the point. */

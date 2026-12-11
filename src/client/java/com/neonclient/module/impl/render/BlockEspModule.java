@@ -1,5 +1,6 @@
 package com.neonclient.module.impl.render;
 
+import com.neonclient.event.events.Render3DEvent;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.InGameTickEvent;
 import com.neonclient.event.events.Render2DEvent;
@@ -130,16 +131,16 @@ public class BlockEspModule extends Module {
     }
 
     @EventHandler
-    private void onRender2D(Render2DEvent event) {
+    private void onRender3D(Render3DEvent event) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null) {
             return;
         }
         int c = color.get();
         for (Box b : groups) {
-            WorldDraw.box(event.getContext(), mc, b, c);
+            WorldDraw.box(b, c);
             if (tracers.get()) {
-                WorldDraw.tracer(event.getContext(), mc, false, b.getCenter().x, b.getCenter().y, b.getCenter().z, WorldDraw.alpha(c, 180));
+                WorldDraw.tracer(mc, false, b.getCenter().x, b.getCenter().y, b.getCenter().z, WorldDraw.alpha(c, 180));
             }
         }
     }

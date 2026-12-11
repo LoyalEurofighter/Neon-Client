@@ -1,5 +1,6 @@
 package com.neonclient.module.impl.render;
 
+import com.neonclient.event.events.Render3DEvent;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.module.Category;
@@ -36,13 +37,16 @@ public class PearlTrajectoryModule extends Module {
         super("PearlTrajectory", "Predicts where a held pearl lands and previews thrown pearls", Category.RENDER);
     }
 
+    private final List<Object[]> pendingLabels = new java.util.ArrayList<>();
+
     @EventHandler
-    private void onRender2D(Render2DEvent event) {
+    private void onRender3D(Render3DEvent event) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || mc.world == null) {
             return;
         }
-        float delta = event.getTickCounter().getTickProgress(true);
+        pendingLabels.clear();
+        float delta = event.getTickDelta();
         if (held.get()) {
             boolean holding = false;
             for (Hand hand : Hand.values()) {
@@ -57,7 +61,7 @@ public class PearlTrajectoryModule extends Module {
                 Vec3d start = eye.add(-Math.cos(yawRad) * 0.16, -0.1, -Math.sin(yawRad) * 0.16);
                 Vec3d motion = mc.player.getVelocity();
                 Vec3d vel = look.multiply(1.5).add(motion.x, mc.player.isOnGround() ? 0.0 : motion.y, motion.z);
-                draw(event, mc, start, vel, heldColor.get(), delta);
+                draw(mc, start, vel, heldColor.get(), delta);
             }
         }
         if (thrown.get()) {
@@ -67,19 +71,31 @@ public class PearlTrajectoryModule extends Module {
                 if (!othersOnly.get() && pearl.getOwner() != mc.player) {
                     continue;
                 }
-                draw(event, mc, pearl.getLerpedPos(delta), pearl.getVelocity(), thrownColor.get(), delta);
+                draw(mc, pearl.getLerpedPos(delta), pearl.getVelocity(), thrownColor.get(), delta);
             }
         }
     }
 
-    private void draw(Render2DEvent event, MinecraftClient mc, Vec3d start, Vec3d vel, int color, float delta) {
+    @EventHandler
+    private void onRender2D(Render2DEvent event) {
+        MinecraftClient mc = getMc();
+        if (mc == null || pendingLabels.isEmpty()) {
+            return;
+        }
+        for (Object[] l : pendingLabels) {
+            Vec3d p = (Vec3d) l[0];
+            WorldDraw.label(event.getContext(), mc, p.x, p.y, p.z, (String) l[1], (Integer) l[2]);
+        }
+    }
+
+    private void draw(MinecraftClient mc, Vec3d start, Vec3d vel, int color, float delta) {
         HitResult[] hit = new HitResult[1];
         List<Vec3d> path = TrajectoriesModule.simulate(mc, start, vel, 0.03, 0.99, maxSteps.getInt(), hit);
-        TrajectoriesModule.drawPath(event.getContext(), mc, path, color, landingColor.get(), true, hit[0] != null);
+        TrajectoriesModule.drawPath(path, color, landingColor.get(), true, hit[0] != null);
         if (labels.get() && hit[0] != null && !path.isEmpty()) {
             Vec3d end = path.get(path.size() - 1);
-            WorldDraw.label(event.getContext(), mc, end.x, end.y + 0.5, end.z,
-                    String.format("%.0fm", mc.player.getLerpedPos(delta).distanceTo(end)), landingColor.get());
+            pendingLabels.add(new Object[]{end.add(0.0, 0.5, 0.0),
+                    String.format("%.0fm", mc.player.getLerpedPos(delta).distanceTo(end)), landingColor.get()});
         }
     }
 }

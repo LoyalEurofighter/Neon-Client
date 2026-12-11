@@ -1,5 +1,6 @@
 package com.neonclient.module.impl.render;
 
+import com.neonclient.event.events.Render3DEvent;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.module.Category;
@@ -50,9 +51,31 @@ public class ItemEspModule extends Module {
     }
 
     @EventHandler
-    private void onRender2D(Render2DEvent event) {
+    private void onRender3D(Render3DEvent event) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || mc.world == null) {
+            return;
+        }
+        float delta = event.getTickDelta();
+        double max = range.get();
+        int c = color.get();
+        for (Entity e : mc.world.getEntities()) {
+            if (!(e instanceof ItemEntity item) || mc.player.distanceTo(e) > max || !matches(item.getStack())) {
+                continue;
+            }
+            Vec3d p = e.getLerpedPos(delta);
+            Box b = new Box(p.x - 0.25, p.y, p.z - 0.25, p.x + 0.25, p.y + 0.5, p.z + 0.25);
+            WorldDraw.box(b, WorldDraw.alpha(c, WorldDraw.fadeAlpha(mc.player.distanceTo(e))));
+            if (tracers.get()) {
+                WorldDraw.tracer(mc, false, p.x, p.y + 0.25, p.z, WorldDraw.alpha(c, 200));
+            }
+        }
+    }
+
+    @EventHandler
+    private void onRender2D(Render2DEvent event) {
+        MinecraftClient mc = getMc();
+        if (mc == null || mc.player == null || mc.world == null || !labels.get()) {
             return;
         }
         float delta = event.getTickCounter().getTickProgress(true);
@@ -63,16 +86,9 @@ public class ItemEspModule extends Module {
                 continue;
             }
             Vec3d p = e.getLerpedPos(delta);
-            Box b = new Box(p.x - 0.25, p.y, p.z - 0.25, p.x + 0.25, p.y + 0.5, p.z + 0.25);
-            WorldDraw.box(event.getContext(), mc, b, WorldDraw.alpha(c, WorldDraw.fadeAlpha(mc.player.distanceTo(e))));
-            if (tracers.get()) {
-                WorldDraw.tracer(event.getContext(), mc, false, p.x, p.y + 0.25, p.z, WorldDraw.alpha(c, 200));
-            }
-            if (labels.get()) {
-                ItemStack s = item.getStack();
-                String name = s.getName().getString() + (s.getCount() > 1 ? " x" + s.getCount() : "");
-                WorldDraw.tag(event.getContext(), mc, p.x, p.y + 0.8, p.z, name, c, mc.player.distanceTo(e));
-            }
+            ItemStack s = item.getStack();
+            String name = s.getName().getString() + (s.getCount() > 1 ? " x" + s.getCount() : "");
+            WorldDraw.tag(event.getContext(), mc, p.x, p.y + 0.8, p.z, name, c, mc.player.distanceTo(e));
         }
     }
 }

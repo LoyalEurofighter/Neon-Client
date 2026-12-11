@@ -1,5 +1,6 @@
 package com.neonclient.module.impl.render;
 
+import com.neonclient.event.events.Render3DEvent;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.InGameTickEvent;
 import com.neonclient.event.events.KeyEvent;
@@ -248,6 +249,29 @@ public class StorageEspModule extends Module {
     }
 
     @EventHandler
+    private void onRender3D(Render3DEvent event) {
+        MinecraftClient mc = getMc();
+        if (mc == null || mc.player == null || renderList.isEmpty()) {
+            return;
+        }
+        boolean drawBorders = blockBorders.get();
+        boolean drawTracers = tracers.get();
+        int limit = Math.min(maxRendered.getInt(), renderList.size());
+        for (int i = 0; i < limit; i++) {
+            StorageEntry entry = renderList.get(i);
+            BlockPos pos = entry.pos;
+            int baseColor = colorOf(entry.blockId);
+            if (drawBorders) {
+                WorldDraw.box(new net.minecraft.util.math.Box(pos), WorldDraw.alpha(baseColor, WorldDraw.fadeAlpha(entry.distance)));
+            }
+            if (drawTracers && i < 6) { // only the nearest few: a fan of lines is just noise
+                int tracerColor = WorldDraw.alpha(baseColor, Math.min(170, WorldDraw.fadeAlpha(entry.distance)));
+                WorldDraw.tracer(mc, false, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, tracerColor);
+            }
+        }
+    }
+
+    @EventHandler
     private void onRender2D(Render2DEvent event) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || renderList.isEmpty()) {
@@ -255,38 +279,7 @@ public class StorageEspModule extends Module {
         }
 
         DrawContext ctx = event.getContext();
-        int scaledW = mc.getWindow().getScaledWidth();
         int scaledH = mc.getWindow().getScaledHeight();
-        float centerX = scaledW * 0.5f;
-        float centerY = scaledH * 0.5f;
-
-        boolean drawBorders = blockBorders.get();
-        boolean drawTracers = tracers.get();
-        int limit = Math.min(maxRendered.getInt(), renderList.size());
-
-        if (drawBorders || drawTracers) {
-            for (int i = 0; i < limit; i++) {
-                StorageEntry entry = renderList.get(i);
-                BlockPos pos = entry.pos;
-                int baseColor = colorOf(entry.blockId);
-                int color = WorldDraw.alpha(baseColor, WorldDraw.fadeAlpha(entry.distance));
-
-                if (drawBorders) {
-                    com.neonclient.util.WorldDraw.box(ctx, mc, new net.minecraft.util.math.Box(pos), color);
-                }
-
-                if (drawTracers && i < 6) { // only the nearest few: a fan of lines is just noise
-                    ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectToScreen(
-                            pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-                            scaledW, scaledH
-                    );
-                    if (pt != null) {
-                        int tracerColor = WorldDraw.alpha(baseColor, Math.min(170, WorldDraw.fadeAlpha(entry.distance)));
-                        com.neonclient.util.WorldDraw.line(ctx, centerX, centerY, pt.x(), pt.y(), tracerColor);
-                    }
-                }
-            }
-        }
 
         if (hudList.get()) {
             renderHudList(ctx, mc, scaledH);
