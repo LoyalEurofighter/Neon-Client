@@ -63,6 +63,16 @@ public class HoleEspModule extends Module {
     private final ColorSetting tunnelColor = addSetting(new ColorSetting("TunnelColor", "Tunnel", 0xFF38BDF8));
     private final ColorSetting stairColor = addSetting(new ColorSetting("StairColor", "Staircase", 0xFFFB923C));
 
+    private final BooleanSetting autoRescan = addSetting(
+            new BooleanSetting("AutoRescan", "Re-check what is still there automatically (found blocks are remembered until a rescan sees them gone)", true)
+    );
+    private final NumberSetting rescanSeconds = addSetting(
+            new NumberSetting("RescanSeconds", "Seconds between automatic rescans", 1.0, 0.25, 60.0, 0.25)
+    );
+
+    /** Everything found so far, remembered until a rescan sees the area again and the spot is gone. */
+    private final java.util.Map<BlockPos, Kind> memory = new java.util.HashMap<>();
+    private boolean forceScan = true;
     private final List<Spot> spots = new ArrayList<>();
     private int tickCounter;
 
@@ -72,26 +82,33 @@ public class HoleEspModule extends Module {
 
     @Override
     protected void onEnable() {
-        tickCounter = 20;
+        tickCounter = 0;
+        forceScan = true;
     }
 
     @Override
     protected void onDisable() {
         spots.clear();
+        memory.clear();
     }
 
     @EventHandler
     private void onWorldChange(WorldChangeEvent event) {
         spots.clear();
-        tickCounter = 20;
+        memory.clear();
+        forceScan = true;
     }
 
     @EventHandler
     private void onTick(InGameTickEvent.Post event) {
-        if (++tickCounter < 20) {
+        if (!autoRescan.get() && !forceScan) {
+            return;
+        }
+        if (!forceScan && ++tickCounter < Math.max(1, (int) Math.round(rescanSeconds.get() * 20.0))) {
             return;
         }
         tickCounter = 0;
+        forceScan = false;
         scan();
     }
 
@@ -113,7 +130,6 @@ public class HoleEspModule extends Module {
     }
 
     private void scan() {
-        spots.clear();
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || mc.world == null) {
             return;
@@ -197,10 +213,26 @@ public class HoleEspModule extends Module {
                 found.add(new Spot(p, Kind.STAIRCASE, dist(origin, p)));
             }
         }
-        found.sort(Comparator.comparingInt(Spot::dist));
+        // forget what was remembered inside the area we just looked at (its chunks are loaded), keep the rest
+        memory.keySet().removeIf(p -> Math.abs(p.getX() - origin.getX()) <= r
+                && Math.abs(p.getZ() - origin.getZ()) <= r
+                && Math.abs(p.getY() - origin.getY()) <= v
+                && w.isChunkLoaded(p.getX() >> 4, p.getZ() >> 4));
+        for (Spot s : found) {
+            memory.put(s.pos(), s.kind());
+        }
+        if (memory.size() > 4000) {
+            memory.keySet().removeIf(p -> dist(origin, p) > 160);
+        }
+        List<Spot> all = new ArrayList<>(memory.size());
+        for (var e : memory.entrySet()) {
+            all.add(new Spot(e.getKey(), e.getValue(), dist(origin, e.getKey())));
+        }
+        all.sort(Comparator.comparingInt(Spot::dist));
+        spots.clear();
         int limit = maxRendered.getInt();
-        for (int i = 0; i < found.size() && i < limit; i++) {
-            spots.add(found.get(i));
+        for (int i = 0; i < all.size() && i < limit; i++) {
+            spots.add(all.get(i));
         }
     }
 

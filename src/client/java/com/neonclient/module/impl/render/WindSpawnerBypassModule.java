@@ -85,6 +85,13 @@ public class WindSpawnerBypassModule extends Module {
             new BooleanSetting("ChatAlert", "Announce newly found spawners in chat", true)
     );
 
+    private final BooleanSetting autoRescan = addSetting(
+            new BooleanSetting("AutoRescan", "Re-check what is still there automatically (found things are remembered until a rescan sees them gone)", true)
+    );
+    private final NumberSetting rescanSeconds = addSetting(
+            new NumberSetting("RescanSeconds", "Seconds between automatic rescans", 1.0, 0.25, 60.0, 0.25)
+    );
+
     private final Map<BlockPos, Spawner> found = new ConcurrentHashMap<>();
     private final Set<BlockPos> announced = ConcurrentHashMap.newKeySet();
     private final List<Spawner> renderList = new ArrayList<>();
@@ -162,20 +169,29 @@ public class WindSpawnerBypassModule extends Module {
 
     @EventHandler
     private void onTick(InGameTickEvent.Post event) {
-        if (++tickCounter < 20) {
+        int interval = autoRescan.get() ? Math.max(1, (int) Math.round(rescanSeconds.get() * 20.0)) : 20;
+        if (++tickCounter < interval) {
             return;
         }
         tickCounter = 0;
-        rebuild();
+        rebuild(autoRescan.get());
     }
 
-    private void rebuild() {
+    @EventHandler
+    private void onWorldChange(com.neonclient.event.events.WorldChangeEvent event) {
+        found.clear();
+        announced.clear();
+        renderList.clear();
+    }
+
+    private void rebuild(boolean scan) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || mc.world == null) {
             return;
         }
 
         // Fallback: block entities of chunks that are already loaded
+        if (scan) {
         ChunkPos center = mc.player.getChunkPos();
         int r = chunkRadius.getInt();
         for (int cx = center.x - r; cx <= center.x + r; cx++) {
@@ -202,7 +218,8 @@ public class WindSpawnerBypassModule extends Module {
             }
         }
 
-        // Drop spawners whose block entity is gone (mined / replaced) in chunks we have loaded
+        // Spawners are remembered forever (also when you walk away and the chunk unloads). Only a rescan that
+        // sees the loaded chunk without the spawner removes it.
         found.keySet().removeIf(pos -> {
             WorldChunk chunk = mc.world.getChunkManager().getChunk(pos.getX() >> 4, pos.getZ() >> 4, ChunkStatus.FULL, false);
             if (chunk == null || chunk.getBlockEntity(pos) != null) {
@@ -211,6 +228,7 @@ public class WindSpawnerBypassModule extends Module {
             announced.remove(pos);
             return true;
         });
+        }
 
         double maxDist = maxDistance.get();
         renderList.clear();

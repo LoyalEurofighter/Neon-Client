@@ -104,6 +104,13 @@ public class StorageEspModule extends Module {
         return selection.colorOf(blockId, 0xFFFFAA00);
     }
 
+    private final BooleanSetting autoRescan = addSetting(
+            new BooleanSetting("AutoRescan", "Re-check what is still there automatically (found things are remembered until a rescan sees them gone)", true)
+    );
+    private final NumberSetting rescanSeconds = addSetting(
+            new NumberSetting("RescanSeconds", "Seconds between automatic rescans", 1.0, 0.25, 60.0, 0.25)
+    );
+
     // Persistent map: discovered storage stays pinned until manually refreshed!
     private final Map<BlockPos, StorageEntry> persistentEntries = new ConcurrentHashMap<>();
     private final List<StorageEntry> renderList = new ArrayList<>();
@@ -136,7 +143,7 @@ public class StorageEspModule extends Module {
         persistentEntries.clear();
         renderList.clear();
         tickCounter = 20;
-        rebuildRenderList();
+        rebuildRenderList(true);
         ChatUtils.info("StorageESP refreshed (" + persistentEntries.size() + " found in loaded chunks).");
     }
 
@@ -241,11 +248,18 @@ public class StorageEspModule extends Module {
 
     @EventHandler
     private void onTick(InGameTickEvent.Post event) {
-        if (++tickCounter < 20) {
+        int interval = autoRescan.get() ? Math.max(1, (int) Math.round(rescanSeconds.get() * 20.0)) : 20;
+        if (++tickCounter < interval) {
             return;
         }
         tickCounter = 0;
-        rebuildRenderList();
+        rebuildRenderList(autoRescan.get());
+    }
+
+    @EventHandler
+    private void onWorldChange(com.neonclient.event.events.WorldChangeEvent event) {
+        persistentEntries.clear();
+        renderList.clear();
     }
 
     @EventHandler
@@ -313,14 +327,14 @@ public class StorageEspModule extends Module {
         }
     }
 
-    private void rebuildRenderList() {
+    private void rebuildRenderList(boolean scan) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || mc.world == null) {
             return;
         }
 
         // Fallback: ingest any selected block with a block entity from loaded chunks
-        if (chunkFallback.get()) {
+        if (scan && chunkFallback.get()) {
             ChunkPos center = mc.player.getChunkPos();
             int r = chunkRadius.getInt();
             for (int cx = center.x - r; cx <= center.x + r; cx++) {
@@ -344,6 +358,20 @@ public class StorageEspModule extends Module {
                     }
                 }
             }
+        }
+
+        if (scan) {
+            // Remembered storages stay forever, also when their chunk unloads. Only a rescan that can see the
+            // loaded chunk and finds a different block there removes one.
+            persistentEntries.values().removeIf(entry -> {
+                WorldChunk chunk = mc.world.getChunkManager().getChunk(
+                        entry.pos.getX() >> 4, entry.pos.getZ() >> 4, ChunkStatus.FULL, false);
+                if (chunk == null) {
+                    return false;
+                }
+                var state = chunk.getBlockState(entry.pos);
+                return !selection.contains(Registries.BLOCK.getId(state.getBlock()).toString());
+            });
         }
 
         renderList.clear();
