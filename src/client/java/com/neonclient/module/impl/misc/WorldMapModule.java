@@ -104,16 +104,50 @@ public class WorldMapModule extends Module {
         int mx = x + (int) Math.max(2, Math.min(s - 2, fx));
         int my = y + (int) Math.max(2, Math.min(s - 2, fy));
         double yaw = Math.toRadians(mc.player.getYaw());
-        float dx = (float) (-Math.sin(yaw) * 9.0);
-        float dy = (float) (Math.cos(yaw) * 9.0);
-        RenderUtils.drawLine(ctx, mx, my, mx + dx, my + dy, 0xFFFFFFFF);
-        int dot = outside ? 0xFFFF5555 : 0xFF38BDF8;
-        ctx.fill(mx - 3, my - 3, mx + 4, my + 4, 0xFF000000);
-        ctx.fill(mx - 2, my - 2, mx + 3, my + 3, dot);
+        // navigation arrow pointing the way you are looking (yaw 0 = south = down on the map)
+        double fxv = -Math.sin(yaw);
+        double fyv = Math.cos(yaw);
+        double rxv = Math.cos(yaw);
+        double ryv = Math.sin(yaw);
+        int fill = outside ? 0xFFFF5555 : 0xFF38BDF8;
+        for (int dy = -12; dy <= 12; dy++) {
+            for (int dx = -12; dx <= 12; dx++) {
+                double fa = dx * fxv + dy * fyv;
+                double fb = dx * rxv + dy * ryv;
+                int col;
+                if (inArrow(fa, fb, 4.4, 8.5, 6.5, 3.0)) {
+                    col = fill;
+                } else if (inArrow(fa, fb, 6.2, 11.0, 8.8, 4.0)) {
+                    col = 0xFF0B0D12;
+                } else {
+                    continue;
+                }
+                ctx.fill(mx + dx, my + dy, mx + dx + 1, my + dy + 1, col);
+            }
+        }
 
         if (coords.get()) {
             String text = (int) px + ", " + (int) pz + (outside ? " (outside map)" : "");
             ctx.drawTextWithShadow(mc.textRenderer, text, x, y + s + 4, 0xFFE6EAF2);
         }
+    }
+
+    /**
+     * Arrowhead in (forward, side) coordinates: tip at {@code tip} ahead, the two back corners {@code back} behind
+     * and {@code wing} to each side, with a notch {@code notch} behind the centre.
+     */
+    private static boolean inArrow(double a, double b, double notch, double tip, double back, double wing) {
+        // tip (tip,0), left (-back,-wing*2), notch (-notch*0.45,0), right (-back,wing*2)
+        double w = wing * 2.0;
+        return inTri(a, b, tip, 0, -back, -w, -notch * 0.45, 0) || inTri(a, b, tip, 0, -notch * 0.45, 0, -back, w);
+    }
+
+    private static boolean inTri(double px, double py, double ax, double ay, double bx, double by, double cx, double cy) {
+        double d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+        double d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+        double d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+        boolean neg = d1 < 0 || d2 < 0 || d3 < 0;
+        boolean pos = d1 > 0 || d2 > 0 || d3 > 0;
+        return !(neg && pos);
     }
 }
