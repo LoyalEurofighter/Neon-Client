@@ -28,6 +28,7 @@ import com.neonclient.module.impl.combat.ReachModule;
 import com.neonclient.module.impl.combat.ShieldBreakerModule;
 import com.neonclient.module.impl.combat.TriggerBotModule;
 import com.neonclient.module.impl.misc.AutoLogModule;
+import com.neonclient.module.impl.misc.AutoProfileModule;
 import com.neonclient.module.impl.client.ClientSettingsModule;
 import com.neonclient.module.impl.misc.ChatUtilsModule;
 import com.neonclient.module.impl.misc.ClickGuiModule;
@@ -38,12 +39,14 @@ import com.neonclient.module.impl.misc.KeyWindChargeModule;
 import com.neonclient.module.impl.misc.PacketLoggerModule;
 import com.neonclient.module.impl.misc.WeatherNotifierModule;
 import com.neonclient.module.impl.movement.AutoWalkModule;
+import com.neonclient.module.impl.movement.ElytraCruiseModule;
 import com.neonclient.module.impl.movement.FlightModule;
 import com.neonclient.module.impl.movement.SpeedModule;
 import com.neonclient.module.impl.movement.StepModule;
 import com.neonclient.module.impl.movement.TimerModule;
 import com.neonclient.module.impl.movement.VelocityModule;
 import com.neonclient.module.impl.player.AutoEatModule;
+import com.neonclient.module.impl.player.AutoFishModule;
 import com.neonclient.module.impl.player.AutoSprintModule;
 import com.neonclient.module.impl.player.AutoToolModule;
 import com.neonclient.module.impl.player.FastPlaceModule;
@@ -199,6 +202,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new KeyFireworkModule());
         moduleManager.register(new WeatherNotifierModule());
         moduleManager.register(new ChatUtilsModule());
+        moduleManager.register(new AutoProfileModule());
 
         // Render
         HudModule hud = moduleManager.register(new HudModule());
@@ -247,11 +251,13 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new FastPlaceModule());
         moduleManager.register(new AutoToolModule());
         moduleManager.register(new AutoEatModule());
+        moduleManager.register(new AutoFishModule());
         moduleManager.register(new NoFallModule());
 
         // Movement
         moduleManager.register(new StepModule());
         moduleManager.register(new FlightModule());
+        moduleManager.register(new ElytraCruiseModule());
         moduleManager.register(new TimerModule());
         moduleManager.register(new SpeedModule());
         moduleManager.register(new VelocityModule());
