@@ -1,6 +1,6 @@
 # Neon Client — Feature Roadmap (MC 1.21.11 Fabric)
 
-Phased roadmap for **Neon Client** (currently 84 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
+Phased roadmap for **Neon Client** (currently 85 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
 
 > **Risk Tiers**
 > - `Client-Only / Legit` — Purely visual, HUD, or local UX; safe on any server.
@@ -64,7 +64,7 @@ These unblock multiple features across Phases 1–3 and should land first:
   Compact circular/square radar showing nearby players, friends (green), mobs, and waypoints (respects F1/F3/Panic). Preferred over a full terrain minimap, since players can already install Xaero's Minimap via the Launcher's Modrinth browser.
 - [x] **Breadcrumbs & Motion Trails** (`Client-Only / Legit`)
   Smooth fading neon line trails via `WorldDraw` behind yourself, other players, or projectiles.
-- [ ] **Auto-Fish & Auto-Farm** (`Anticheat-Lab / High-Risk`)
+- [x] **Auto-Fish & Auto-Farm** (`Anticheat-Lab / High-Risk`)
   Configurable randomized delay bounds, durability guards, supported crop list, and `currentScreen == null` safety guard.
 - [x] **Elytra Pitch-Lock Cruise & Bounce** (`Anticheat-Lab / High-Risk`)
   Pitch-lock cruise assist for long Nether travel; Elytra Bounce strictly tagged as high-risk / anticheat-lab only.

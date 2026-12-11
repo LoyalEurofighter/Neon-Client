@@ -20,3 +20,4 @@ Use this matrix on your own local Paper/Purpur server (`localhost`, e.g. with Gr
 | `MaceSwap` | `MinFall=2.0, SwapDelayMs=75` | BadPackets / SlotSwap | _TBD_ | Test rapid legit hotbar scroll during fall | Verify `SwapDelayMs` prevents instant swap-back flags |
 | `AutoFish` | `MinDelayMs=180, MaxDelayMs=420, MinDurability=5` | BadPackets / Interact | _TBD_ | Test normal manual fishing | Verify `currentScreen == null` guard |
 | `ElytraCruise` | `CruisePitch=2.0, Bounce=false` | Simulation / Elytra | _TBD_ | Test smooth manual gliding | Test `Bounce=true` strictly on local GrimAC lab |
+| `AutoFarm` | `Range=4.0, MinDelayMs=120, MaxDelayMs=260` | FastBreak / Interact | _TBD_ | Test manual harvesting | Verify `currentScreen == null` guard |

@@ -93,6 +93,7 @@ import com.neonclient.module.impl.render.ZoomModule;
 import com.neonclient.waypoint.StashLogManager;
 import com.neonclient.waypoint.WaypointManager;
 import com.neonclient.module.impl.world.AutoDebrisMinerModule;
+import com.neonclient.module.impl.world.AutoFarmModule;
 import com.neonclient.module.impl.world.AutoMineModule;
 import com.neonclient.module.impl.world.ChunkFinderModule;
 import com.neonclient.module.impl.world.NukerModule;
@@ -287,6 +288,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new ChunkFinderModule());
         moduleManager.register(new SeedMinerModule());
         moduleManager.register(new AutoDebrisMinerModule());
+        moduleManager.register(new AutoFarmModule());
     }
 
     public EventBus getEventBus() {
