@@ -45,10 +45,10 @@
 - **Fabric API:** `0.141.7+1.21.11` (or newer for `1.21.11`)
 
 ### Option 1 — Neon Client Launcher (Recommended · Windows & Linux)
-1. Download the **Neon Client Launcher** from the [**Launcher Release (`v1.2.0`)**](https://github.com/LoyalEurofighter/Neon-Client/releases/tag/launcher-v1.2.0):
+1. Download the **Neon Client Launcher** from the [**Launcher Release (`v1.3.0`)**](https://github.com/LoyalEurofighter/Neon-Client/releases/tag/launcher-v1.3.0):
    - **Windows:** `Neon-Client-Launcher-Setup-*.exe` (installer) or `Neon-Client-Launcher-Portable-*.exe`
    - **Linux:** `Neon-Client-Launcher-*-linux-x86_64.AppImage`, `.deb`, or `.tar.gz`
-2. Sign in with **Microsoft**, a **User Access Token**, or an **Offline** test account, change your **Skin & Cape**, create custom modpacks or pull full modpacks/mods/shaders/resource packs from **Modrinth & CurseForge** (shaders auto-install **Iris**), and click **`LAUNCH NEON`** with the 12-mod **Neon Performance Pack** + dual auto-updater.
+2. Features a **Modrinth-inspired Liquid Glass UI**, one-click in-app **Custom Java Runtime Downloads** (**Oracle GraalVM 21 & 25**, **Azul Zulu 21**, **Eclipse Temurin 21**, **Amazon Corretto 21**, **BellSoft Liberica 21**) + tuned GC flag presets, **Microsoft / User Token / Offline** accounts with **Skin & Cape Studio**, **Modrinth & CurseForge** browser for mods/shaders/resource packs/modpacks (shaders auto-install **Iris**), the 12-mod **Neon Performance Pack**, and a dual auto-updater.
 
 ### Option 2 — Manual Fabric Mod JAR
 1. Download the latest `neon-client-v*-mc1.21.11.jar` from the [**Releases**](https://github.com/LoyalEurofighter/Neon-Client/releases/latest) page.

@@ -273,3 +273,74 @@ test('PackManager creates custom modpacks, toggles/removes files, and imports .m
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+const {
+  JAVA_CATALOG,
+  JVM_PRESETS,
+  resolveRuntimeDownload,
+  findJavaBinaryInDir,
+  JavaManager,
+} = require('../src/main/javaManager');
+
+test('JavaManager exposes 6 custom runtimes (including GraalVM 21 & 25), resolves OS URLs, and tracks state', async () => {
+  assert.equal(JAVA_CATALOG.length, 6);
+  assert.ok(JAVA_CATALOG.some((r) => r.id === 'graalvm-21'));
+  assert.ok(JAVA_CATALOG.some((r) => r.id === 'graalvm-25'));
+  assert.ok(JAVA_CATALOG.some((r) => r.id === 'zulu-21'));
+  assert.ok(JVM_PRESETS.length >= 4);
+
+  const g21Linux = await resolveRuntimeDownload('graalvm-21', 'linux');
+  assert.equal(g21Linux.ext, 'tar.gz');
+  assert.ok(g21Linux.url.includes('graalvm-jdk-21_linux-x64_bin.tar.gz'));
+
+  const g21Win = await resolveRuntimeDownload('graalvm-21', 'win32');
+  assert.equal(g21Win.ext, 'zip');
+  assert.ok(g21Win.url.includes('graalvm-jdk-21_windows-x64_bin.zip'));
+
+  const g25Linux = await resolveRuntimeDownload('graalvm-25', 'linux');
+  assert.ok(g25Linux.url.includes('graalvm-jdk-25_linux-x64_bin.tar.gz'));
+
+  const g25Win = await resolveRuntimeDownload('graalvm-25', 'win32');
+  assert.ok(g25Win.url.includes('graalvm-jdk-25_windows-x64_bin.zip'));
+
+  const correttoWin = await resolveRuntimeDownload('corretto-21', 'win32');
+  assert.equal(correttoWin.ext, 'zip');
+  assert.ok(correttoWin.url.includes('amazon-corretto-21-x64-windows-jdk.zip'));
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-java-test-'));
+  try {
+    const exeName = process.platform === 'win32' ? 'java.exe' : 'java';
+    const fakeBinDir = path.join(tmpDir, 'runtimes', 'graalvm-21', 'graalvm-jdk-21.0.6', 'bin');
+    fs.mkdirSync(fakeBinDir, { recursive: true });
+    const fakeJava = path.join(fakeBinDir, exeName);
+    fs.writeFileSync(fakeJava, '#!/bin/sh\necho java\n');
+
+    const found = findJavaBinaryInDir(path.join(tmpDir, 'runtimes', 'graalvm-21'));
+    assert.equal(found, fakeJava);
+
+    const jm = new JavaManager(tmpDir);
+    jm.installed['graalvm-21'] = {
+      id: 'graalvm-21',
+      name: 'Oracle GraalVM 21',
+      version: '21 (latest)',
+      major: 21,
+      javaPath: fakeJava,
+      dir: path.join(tmpDir, 'runtimes', 'graalvm-21'),
+    };
+    jm.save();
+
+    const reloaded = new JavaManager(tmpDir);
+    const catalog = reloaded.getCatalogWithState(fakeJava);
+    const g21 = catalog.find((r) => r.id === 'graalvm-21');
+    assert.equal(g21.installed, true);
+    assert.equal(g21.active, true);
+    assert.equal(g21.javaPath, fakeJava);
+
+    reloaded.removeRuntime('graalvm-21');
+    assert.equal(fs.existsSync(fakeJava), false);
+    assert.equal(reloaded.getCatalogWithState(fakeJava).find((r) => r.id === 'graalvm-21').installed, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+

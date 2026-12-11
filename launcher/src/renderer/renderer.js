@@ -1,10 +1,21 @@
 /* ============================================================================
-   Neon Client Launcher — Renderer Logic
-   Modpacks, Modrinth & CurseForge Browser (Mods/Shaders/RP/Modpacks),
-   Neon Performance Pack, Microsoft/Token Auth & Skin Studio
+   Neon Client Launcher — Renderer Logic (v1.3.0)
+   Modrinth App × Neon Liquid Glass UI, In-App Custom Java Runtimes
+   (GraalVM 21/25, Zulu, Temurin, Corretto, Liberica), Modpacks,
+   Modrinth & CurseForge Browser, Microsoft/Token Auth & Skin Studio
    ============================================================================ */
 
 const api = window.neonLauncher;
+
+const TAB_TITLES = {
+  play: 'Home',
+  discover: 'Discover',
+  versions: 'Library & Modpacks',
+  java: 'Java Runtimes',
+  account: 'Account & Skin Studio',
+  settings: 'Settings',
+  console: 'Live Console',
+};
 
 const state = {
   boot: null,
@@ -14,7 +25,9 @@ const state = {
   auth: { activeAccountId: null, accounts: [] },
   packsState: { activePackId: 'neon-performance', packs: [] },
   activePackContents: { mods: [], shaderpacks: [], resourcepacks: [] },
-  activeSubtab: 'mypacks', // 'mypacks' | 'discover' | 'releases'
+  javaRuntimes: [],
+  jvmPresets: [],
+  activeSubtab: 'mypacks', // 'mypacks' | 'releases'
   inspectorFolder: 'perf', // 'perf' | 'mods' | 'shaderpacks' | 'resourcepacks'
   discoverSource: 'modrinth', // 'modrinth' | 'curseforge'
   discoverType: 'mod', // 'mod' | 'shader' | 'resourcepack' | 'modpack'
@@ -41,33 +54,49 @@ function formatDownloads(n) {
   return String(n);
 }
 
-// ---- Navigation Pill Indicator ----
-function positionNavIndicator(activeBtn) {
-  const indicator = $('nav-indicator');
-  if (!indicator || !activeBtn) return;
-  const bar = activeBtn.parentElement;
-  const barRect = bar.getBoundingClientRect();
-  const btnRect = activeBtn.getBoundingClientRect();
-  indicator.style.width = `${btnRect.width}px`;
-  indicator.style.transform = `translate3d(${btnRect.left - barRect.left - 3}px, 0, 0)`;
+// ---- Global Progress Bar Helpers ----
+function showGlobalProgress(label, percent) {
+  const pill = $('global-progress');
+  if (!pill) return;
+  pill.hidden = false;
+  if (label !== undefined) $('progress-label').textContent = label;
+  if (percent !== undefined) {
+    const pct = Math.max(0, Math.min(100, percent));
+    $('progress-percent').textContent = `${pct}%`;
+    $('progress-fill').style.width = `${pct}%`;
+  }
 }
 
+function hideGlobalProgressSoon(delayMs = 1300) {
+  setTimeout(() => {
+    if (!state.busy) {
+      const pill = $('global-progress');
+      if (pill) pill.hidden = true;
+    }
+  }, delayMs);
+}
+
+// ---- Sidebar Navigation ----
 function switchTab(tabName) {
-  document.querySelectorAll('.nav-tab').forEach((btn) => {
+  document.querySelectorAll('.rail-btn[data-tab]').forEach((btn) => {
     const isActive = btn.dataset.tab === tabName;
     btn.classList.toggle('active', isActive);
     btn.setAttribute('aria-selected', String(isActive));
-    if (isActive) positionNavIndicator(btn);
   });
 
   document.querySelectorAll('.view').forEach((view) => {
     view.classList.toggle('active', view.id === `view-${tabName}`);
   });
 
+  const titleEl = $('topbar-title');
+  if (titleEl) {
+    titleEl.textContent = TAB_TITLES[tabName] || 'Neon Client';
+  }
+
   if (tabName === 'console') {
     $('console-dot').hidden = true;
   }
-  if (tabName === 'versions' && state.activeSubtab === 'discover' && !state.discoverInitialized) {
+  if (tabName === 'discover' && !state.discoverInitialized) {
     runDiscoverSearch();
   }
 }
@@ -80,8 +109,15 @@ function switchSubtab(subtabName) {
   document.querySelectorAll('.subview').forEach((v) => {
     v.classList.toggle('active', v.id === `subview-${subtabName}`);
   });
-  if (subtabName === 'discover' && !state.discoverInitialized) {
-    runDiscoverSearch();
+}
+
+function openCreatePackDialog() {
+  switchTab('versions');
+  switchSubtab('mypacks');
+  const box = $('create-pack-box');
+  if (box) {
+    box.hidden = false;
+    $('input-new-pack-name')?.focus();
   }
 }
 
@@ -134,11 +170,13 @@ function drawHeadAvatar(canvas, img) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   if (!img) {
+    const w = canvas.width;
+    const h = canvas.height;
     ctx.fillStyle = '#252936';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#ff3344';
-    ctx.fillRect(4, 7, 4, 3);
-    ctx.fillRect(12, 7, 4, 3);
+    ctx.fillRect(Math.round(w * 0.22), Math.round(h * 0.39), Math.round(w * 0.22), Math.round(h * 0.16));
+    ctx.fillRect(Math.round(w * 0.56), Math.round(h * 0.39), Math.round(w * 0.22), Math.round(h * 0.16));
     return;
   }
   ctx.drawImage(img, 8, 8, 8, 8, 0, 0, canvas.width, canvas.height);
@@ -149,11 +187,13 @@ function renderSkinCanvases(dataUri, variant) {
   const frontCanvas = $('skin-canvas-front');
   const backCanvas = $('skin-canvas-back');
   const playAvatar = $('play-avatar-canvas');
+  const railAvatar = $('rail-avatar-canvas');
 
   if (!dataUri) {
     drawPlaceholderBody(frontCanvas);
     drawPlaceholderBody(backCanvas);
     drawHeadAvatar(playAvatar, null);
+    drawHeadAvatar(railAvatar, null);
     return;
   }
 
@@ -165,6 +205,7 @@ function renderSkinCanvases(dataUri, variant) {
     drawBodyView(frontCanvas, img, scale, armW, isModern, false);
     drawBodyView(backCanvas, img, scale, armW, isModern, true);
     drawHeadAvatar(playAvatar, img);
+    drawHeadAvatar(railAvatar, img);
   };
   img.src = dataUri;
 }
@@ -313,16 +354,33 @@ function getActivePack() {
   return packs.find((p) => p.id === state.packsState.activePackId) || packs[0];
 }
 
+function getActiveJavaSummary() {
+  const managed = (state.javaRuntimes || []).find((r) => r.active);
+  if (managed) {
+    return { shortLabel: managed.name, longLabel: `Active: ${managed.name}` };
+  }
+  const customPath = (state.boot?.config?.javaPath || '').trim();
+  if (customPath) {
+    return { shortLabel: 'Custom Java', longLabel: `Active: Custom (${customPath})` };
+  }
+  const sysJava = state.boot?.javaInfo;
+  if (sysJava?.major) {
+    return { shortLabel: `System Java ${sysJava.major}`, longLabel: `Active: System Java ${sysJava.major} (Auto)` };
+  }
+  return { shortLabel: 'Download Java 21+', longLabel: 'Active: Auto-Detect (None found)' };
+}
+
 // ---- Sync UI from State ----
 function renderAll() {
   if (!state.boot) return;
   const { config, mcVersion, launcherVersion, platform, totalRamGb, javaInfo, installs, companionsMeta } = state.boot;
   const activeAcc = getActiveAccount();
   const activePack = getActivePack();
+  const javaSummary = getActiveJavaSummary();
 
   $('launcher-version-tag').textContent = `v${launcherVersion}`;
   $('platform-meta').textContent = `${platform === 'win32' ? 'Windows' : 'Linux'} · x64`;
-  $('java-detected-meta').textContent = javaInfo ? `Detected Java ${javaInfo.major}` : 'Java 21 not detected';
+  $('java-detected-meta').textContent = javaSummary.shortLabel;
 
   // Play Account Chip
   const playName = $('play-account-name');
@@ -340,23 +398,20 @@ function renderAll() {
       playBadge.classList.add('offline');
     }
   } else {
-    playName.textContent = 'Sign in / Set Account';
-    playBadge.textContent = 'ACCOUNT';
+    playName.textContent = 'Sign in / Account';
+    playBadge.textContent = 'SIGN IN';
     playBadge.classList.add('offline');
   }
 
-  // Launch mode chip
+  // Play Java Runtime Chip
+  $('play-java-text').textContent = `☕ ${javaSummary.shortLabel}`;
+
+  // Launch mode visibility in Settings
   const isDirect = config.launchMode === 'direct';
-  $('mc-mode-text').textContent = isDirect
-    ? `Direct Launch (${activeAcc ? activeAcc.username : config.username})`
-    : 'Sync & Open Launcher';
   $('username-setting-block').style.display = isDirect ? 'flex' : 'none';
 
-  // Installed version
+  // Installed version + Topbar status pill
   const installedTag = state.installed?.installedTag || null;
-  $('installed-version-label').textContent = installedTag ? `Neon: ${installedTag}` : 'Not installed in pack';
-
-  // Status chip
   const led = $('mod-status-led');
   const statusText = $('mod-status-text');
   led.classList.remove('ok', 'update');
@@ -364,16 +419,16 @@ function renderAll() {
   if (state.latestRelease) {
     if (!installedTag) {
       led.classList.add('update');
-      statusText.textContent = `Ready to install · ${state.latestRelease.tag}`;
+      statusText.textContent = `Ready · ${state.latestRelease.tag}`;
     } else if (installedTag !== state.latestRelease.tag && config.selectedVersion === 'latest') {
       led.classList.add('update');
-      statusText.textContent = `Update available: ${installedTag} → ${state.latestRelease.tag}`;
+      statusText.textContent = `Update: ${installedTag} → ${state.latestRelease.tag}`;
     } else {
       led.classList.add('ok');
-      statusText.textContent = `Up to date · ${installedTag}`;
+      statusText.textContent = `Neon ${installedTag} · Up to date`;
     }
   } else {
-    statusText.textContent = installedTag ? `Installed · ${installedTag}` : 'Offline / checking releases...';
+    statusText.textContent = installedTag ? `Installed · ${installedTag}` : 'Checking releases...';
   }
 
   // Play Active Modpack selector
@@ -404,35 +459,33 @@ function renderAll() {
   }
   sel.value = config.selectedVersion || 'latest';
 
-  // Active pack summary card on Play tab
+  // Hero banner active pack details
   const counts = activePack?.counts || { mods: 0, shaders: 0, resourcepacks: 0 };
   const enabledPerfCount = Object.keys(companionsMeta || {}).filter(
     (k) => companionsMeta[k].required || Boolean(config.companions?.[k])
   ).length;
   $('play-pack-card-title').textContent = activePack?.name || 'Neon Performance Pack';
-  $('perf-pack-count-pill').textContent = `${counts.mods} MODS · ${counts.shaders} SHADERS · ${counts.resourcepacks} RP`;
   $('play-pack-card-sub').textContent = activePack?.usePerformanceBase
-    ? `Includes ${enabledPerfCount} Neon Performance Pack mods (Sodium, Lithium, FerriteCore, ImmediatelyFast, Culling...)`
-    : activePack?.description || 'Custom Fabric modpack instance';
-  $('toggle-perf-pack').checked = Boolean(activePack?.usePerformanceBase);
+    ? `${enabledPerfCount} Neon Performance mods · ${counts.mods} mods · ${counts.shaders} shaders · ${counts.resourcepacks} RP`
+    : `${activePack?.description || 'Custom Fabric modpack'} · ${counts.mods} mods · ${counts.shaders} shaders · ${counts.resourcepacks} RP`;
 
-  // Launch button state
+  // Play button state
   const launchBtn = $('btn-launch');
   const killBtn = $('btn-kill-game');
   if (state.gameRunning) {
     launchBtn.disabled = true;
-    $('btn-launch-label').textContent = 'MINECRAFT RUNNING';
-    $('btn-launch-sub').textContent = 'Check Console tab for live output';
+    $('btn-launch-label').textContent = 'RUNNING';
+    $('btn-launch-sub').textContent = 'Open Console for live log';
     killBtn.hidden = false;
   } else if (state.busy) {
     launchBtn.disabled = true;
-    $('btn-launch-label').textContent = 'SYNCING...';
-    $('btn-launch-sub').textContent = 'Updating Neon Client & active modpack';
+    $('btn-launch-label').textContent = 'WORKING';
+    $('btn-launch-sub').textContent = 'Syncing files...';
     killBtn.hidden = true;
   } else {
     launchBtn.disabled = false;
-    $('btn-launch-label').textContent = installedTag ? 'LAUNCH NEON' : 'INSTALL & LAUNCH';
-    $('btn-launch-sub').textContent = `${activePack?.name || 'Neon'} · MC ${activePack?.mcVersion || mcVersion} · ${config.ramGb} GB RAM`;
+    $('btn-launch-label').textContent = installedTag ? 'PLAY' : 'INSTALL & PLAY';
+    $('btn-launch-sub').textContent = `MC ${activePack?.mcVersion || mcVersion} · ${config.ramGb} GB · ${javaSummary.shortLabel}`;
     killBtn.hidden = true;
   }
 
@@ -465,11 +518,238 @@ function renderAll() {
   $('toggle-auto-check-launcher').checked = Boolean(config.autoCheckLauncherUpdates);
   $('toggle-close-on-launch').checked = Boolean(config.closeOnLaunch);
 
+  renderHomeInstances();
   renderMyPacksAndInspector();
   renderDiscoverHeader();
   renderVersionsList();
+  renderJavaView();
   renderAccountsAndSkinPanel();
   renderReleaseNotes(state.latestRelease);
+}
+
+// ---- Home: Modrinth-Style "Jump back in" Instance Cards ----
+function renderHomeInstances() {
+  const grid = $('home-instances-grid');
+  if (!grid) return;
+  grid.textContent = '';
+
+  const packs = state.packsState?.packs || [];
+  const activePack = getActivePack();
+  const defaultMc = state.boot?.mcVersion || '1.21.11';
+
+  for (const pack of packs) {
+    const isActive = Boolean(activePack && activePack.id === pack.id);
+    const counts = pack.counts || { mods: 0, shaders: 0, resourcepacks: 0 };
+
+    const card = document.createElement('div');
+    card.className = `instance-card${isActive ? ' active' : ''}`;
+    card.addEventListener('click', () => handleSelectPack(pack.id));
+
+    const top = document.createElement('div');
+    top.className = 'instance-card-top';
+
+    const iconBox = document.createElement('div');
+    iconBox.className = 'instance-icon-box';
+
+    const img = document.createElement('img');
+    img.src = '../../assets/icon.png';
+    img.alt = '';
+
+    const playOverlay = document.createElement('div');
+    playOverlay.className = 'instance-play-overlay';
+    playOverlay.title = `Launch ${pack.name}`;
+    playOverlay.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+    playOverlay.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (state.busy || state.gameRunning) return;
+      if (!isActive) {
+        await handleSelectPack(pack.id);
+      }
+      handleLaunch();
+    });
+
+    iconBox.append(img, playOverlay);
+
+    const meta = document.createElement('div');
+    meta.className = 'instance-meta';
+
+    const title = document.createElement('div');
+    title.className = 'instance-title';
+    title.textContent = pack.name;
+    title.title = pack.name;
+
+    const sub = document.createElement('div');
+    sub.className = 'instance-sub';
+    sub.textContent = `Fabric ${pack.mcVersion || defaultMc} · ${(pack.source || 'custom').toUpperCase()}`;
+
+    meta.append(title, sub);
+    top.append(iconBox, meta);
+
+    const stats = document.createElement('div');
+    stats.className = 'instance-stats-row';
+
+    const countSpan = document.createElement('span');
+    countSpan.textContent = `${counts.mods} mods · ${counts.shaders} shaders · ${counts.resourcepacks} RP`;
+
+    const badge = document.createElement('span');
+    badge.className = `pill-tag${isActive ? ' emerald' : ''}`;
+    badge.textContent = isActive ? 'ACTIVE' : 'SELECT';
+
+    stats.append(countSpan, badge);
+    card.append(top, stats);
+    grid.appendChild(card);
+  }
+}
+
+// ---- Java Runtimes View (GraalVM 21/25, Zulu, Temurin, Corretto, Liberica) ----
+function renderJavaView() {
+  const grid = $('java-runtimes-grid');
+  const presetsRow = $('jvm-presets-row');
+  if (!grid || !presetsRow) return;
+
+  const summary = getActiveJavaSummary();
+  $('java-active-chip').textContent = summary.longLabel;
+
+  grid.textContent = '';
+  for (const rt of state.javaRuntimes || []) {
+    const card = document.createElement('div');
+    card.className = `java-card${rt.active ? ' active' : ''}`;
+
+    const top = document.createElement('div');
+
+    const header = document.createElement('div');
+    header.className = 'java-card-header';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'java-card-name';
+    nameEl.textContent = rt.name;
+
+    const badge = document.createElement('span');
+    badge.className = `pill-tag${
+      rt.badgeTone === 'emerald' ? ' emerald' : rt.badgeTone === 'crimson' ? ' crimson' : ''
+    }`;
+    badge.textContent = rt.badge || `JAVA ${rt.major}`;
+
+    header.append(nameEl, badge);
+
+    const desc = document.createElement('div');
+    desc.className = 'java-card-desc';
+    desc.textContent = rt.description;
+
+    const meta = document.createElement('div');
+    meta.className = 'java-card-meta';
+    meta.textContent = rt.installed
+      ? `Installed (${rt.installedVersion || `Java ${rt.major}`}) · ${rt.javaPath}`
+      : `${rt.vendor} · Java ${rt.major} · Official Direct Download`;
+    meta.title = meta.textContent;
+
+    top.append(header, desc, meta);
+
+    const footer = document.createElement('div');
+    footer.className = 'java-card-footer';
+
+    if (!rt.installed) {
+      const dlBtn = document.createElement('button');
+      dlBtn.className = 'glass-pill-btn glass-pill-sm glass-pill-emerald';
+      dlBtn.textContent = 'Download & Use';
+      dlBtn.disabled = state.busy;
+      dlBtn.addEventListener('click', () => handleInstallJavaRuntime(rt, dlBtn));
+      footer.appendChild(dlBtn);
+    } else {
+      const useBtn = document.createElement('button');
+      useBtn.className = `glass-pill-btn glass-pill-sm${rt.active ? ' glass-pill-emerald' : ''}`;
+      useBtn.textContent = rt.active ? 'Active ✓' : 'Use Runtime';
+      useBtn.disabled = rt.active || state.busy;
+      useBtn.addEventListener('click', () => handleUseJavaRuntime(rt));
+      footer.appendChild(useBtn);
+
+      const rmBtn = document.createElement('button');
+      rmBtn.className = 'glass-pill-btn glass-pill-sm';
+      rmBtn.textContent = '×';
+      rmBtn.title = `Remove ${rt.name}`;
+      rmBtn.disabled = state.busy;
+      rmBtn.addEventListener('click', () => handleRemoveJavaRuntime(rt));
+      footer.appendChild(rmBtn);
+    }
+
+    card.append(top, footer);
+    grid.appendChild(card);
+  }
+
+  // JVM Flag Presets
+  const currentArgs = (state.boot?.config?.jvmArgs || '').trim();
+  let matchedLabel = 'Custom JVM Flags';
+  presetsRow.textContent = '';
+
+  for (const preset of state.jvmPresets || []) {
+    const isMatch = currentArgs === preset.args.trim();
+    if (isMatch) matchedLabel = preset.label;
+
+    const btn = document.createElement('button');
+    btn.className = `glass-pill-btn glass-pill-sm${isMatch ? ' glass-pill-emerald' : ''}`;
+    btn.textContent = preset.label;
+    btn.title = preset.args;
+    btn.addEventListener('click', async () => {
+      await patchConfig({ jvmArgs: preset.args });
+      showToast(`Applied JVM preset: ${preset.label}`, 'success');
+    });
+    presetsRow.appendChild(btn);
+  }
+  $('jvm-current-preview').textContent = matchedLabel;
+}
+
+async function handleInstallJavaRuntime(rt, btnEl) {
+  if (state.busy) return;
+  state.busy = true;
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'Downloading...';
+  }
+  showGlobalProgress(`Downloading ${rt.name}...`, 4);
+  renderAll();
+
+  try {
+    const res = await api.installJavaRuntime({
+      runtimeId: rt.id,
+      activate: true,
+      applyFlags: true,
+    });
+    state.boot.config = res.config;
+    state.javaRuntimes = res.javaRuntimes || [];
+    showToast(`${rt.name} installed & activated with tuned GC flags!`, 'success');
+  } catch (err) {
+    showToast(err.message || `Failed to download ${rt.name}`, 'error');
+  } finally {
+    state.busy = false;
+    hideGlobalProgressSoon(1400);
+    renderAll();
+  }
+}
+
+async function handleUseJavaRuntime(rt) {
+  if (state.busy) return;
+  try {
+    const res = await api.useJavaRuntime({ runtimeId: rt.id, applyFlags: true });
+    state.boot.config = res.config;
+    state.javaRuntimes = res.javaRuntimes || [];
+    showToast(`Switched active runtime to ${rt.name}!`, 'success');
+    renderAll();
+  } catch (err) {
+    showToast(err.message || 'Could not switch Java runtime', 'error');
+  }
+}
+
+async function handleRemoveJavaRuntime(rt) {
+  if (state.busy) return;
+  try {
+    const res = await api.removeJavaRuntime(rt.id);
+    state.boot.config = res.config;
+    state.javaRuntimes = res.javaRuntimes || [];
+    showToast(`Removed ${rt.name}.`, 'info');
+    renderAll();
+  } catch (err) {
+    showToast(err.message || 'Could not remove runtime', 'error');
+  }
 }
 
 // ---- My Modpacks & Pack Inspector ----
@@ -554,6 +834,40 @@ function renderMyPacksAndInspector() {
   insp.textContent = '';
 
   if (state.inspectorFolder === 'perf') {
+    // Master toggle for using the Neon Performance Base on the active pack
+    if (activePack) {
+      const masterRow = document.createElement('div');
+      masterRow.className = `pack-card-row${activePack.usePerformanceBase ? ' active' : ''}`;
+
+      const masterInfo = document.createElement('div');
+      masterInfo.className = 'pack-mod-info';
+      const mTitle = document.createElement('span');
+      mTitle.className = 'pack-mod-name';
+      mTitle.textContent = 'Include Neon Performance Base in this Modpack';
+      const mDesc = document.createElement('div');
+      mDesc.className = 'pack-mod-desc';
+      mDesc.textContent = 'Auto-sync the enabled Fabric optimization mods below whenever this modpack launches.';
+      masterInfo.append(mTitle, mDesc);
+
+      const mSw = document.createElement('label');
+      mSw.className = 'neon-switch';
+      const mInput = document.createElement('input');
+      mInput.type = 'checkbox';
+      mInput.checked = Boolean(activePack.usePerformanceBase);
+      mInput.addEventListener('change', async (e) => {
+        const res = await api.updatePack(activePack.id, { usePerformanceBase: e.target.checked });
+        state.packsState = res.packs;
+        renderAll();
+      });
+      const mTrack = document.createElement('span');
+      mTrack.className = 'neon-switch-track';
+      mTrack.appendChild(document.createElement('span')).className = 'neon-switch-knob';
+      mSw.append(mInput, mTrack);
+
+      masterRow.append(masterInfo, mSw);
+      insp.appendChild(masterRow);
+    }
+
     const meta = state.boot?.companionsMeta || {};
     const config = state.boot?.config || {};
     const installedCompanions = state.installed?.companions || {};
@@ -768,7 +1082,7 @@ function renderDiscoverResults() {
 
     const btn = document.createElement('button');
     btn.className = 'glass-pill-btn glass-pill-sm glass-pill-emerald';
-    btn.textContent = item.type === 'modpack' ? 'Pull Pack' : 'Add';
+    btn.textContent = item.type === 'modpack' ? 'Pull Pack' : 'Install';
     btn.disabled = state.busy;
     btn.addEventListener('click', () => handleInstallDiscoverItem(item, btn));
 
@@ -818,7 +1132,7 @@ async function handleInstallDiscoverItem(item, btnEl) {
   const origLabel = btnEl.textContent;
   btnEl.disabled = true;
   btnEl.textContent = item.type === 'modpack' ? 'Pulling...' : 'Adding...';
-  $('launch-progress').hidden = false;
+  showGlobalProgress(item.type === 'modpack' ? `Pulling ${item.title}...` : `Installing ${item.title}...`, 10);
 
   try {
     const includeNeonClient = $('chk-pull-bundle-neon').checked;
@@ -834,10 +1148,11 @@ async function handleInstallDiscoverItem(item, btnEl) {
 
     if (res.isModpack) {
       showToast(`Pulled modpack "${res.pack.name}" and set as active!`, 'success');
+      switchTab('versions');
       switchSubtab('mypacks');
     } else {
       showToast(`Added ${item.title} to ${res.installedItem.subDir}/!`, 'success');
-      btnEl.textContent = 'Added ✓';
+      btnEl.textContent = 'Installed ✓';
     }
     renderAll();
   } catch (err) {
@@ -846,9 +1161,7 @@ async function handleInstallDiscoverItem(item, btnEl) {
   } finally {
     state.busy = false;
     btnEl.disabled = false;
-    setTimeout(() => {
-      if (!state.busy) $('launch-progress').hidden = true;
-    }, 1400);
+    hideGlobalProgressSoon(1400);
     renderAll();
   }
 }
@@ -1087,7 +1400,7 @@ async function checkLauncherUpdates(quiet = false) {
 async function handleInstallVersion(tag) {
   if (state.busy) return;
   state.busy = true;
-  $('launch-progress').hidden = false;
+  showGlobalProgress(`Installing Neon-Client ${tag}...`, 8);
   renderAll();
   try {
     const res = await api.installMod(tag);
@@ -1099,9 +1412,7 @@ async function handleInstallVersion(tag) {
     showToast(err.message || 'Install failed', 'error');
   } finally {
     state.busy = false;
-    setTimeout(() => {
-      if (!state.busy) $('launch-progress').hidden = true;
-    }, 1200);
+    hideGlobalProgressSoon(1200);
     renderAll();
   }
 }
@@ -1109,7 +1420,7 @@ async function handleInstallVersion(tag) {
 async function handleSyncPerformancePack() {
   if (state.busy) return;
   state.busy = true;
-  $('launch-progress').hidden = false;
+  showGlobalProgress('Syncing Neon Performance Pack...', 10);
   renderAll();
   try {
     const res = await api.syncPerformancePack();
@@ -1121,9 +1432,7 @@ async function handleSyncPerformancePack() {
     showToast(err.message || 'Failed to sync Performance Pack', 'error');
   } finally {
     state.busy = false;
-    setTimeout(() => {
-      if (!state.busy) $('launch-progress').hidden = true;
-    }, 1200);
+    hideGlobalProgressSoon(1200);
     renderAll();
   }
 }
@@ -1142,10 +1451,7 @@ async function handleSetCape(capeId) {
 async function handleLaunch() {
   if (state.busy || state.gameRunning) return;
   state.busy = true;
-  $('launch-progress').hidden = false;
-  $('progress-label').textContent = 'Preparing Neon Client & Modpack...';
-  $('progress-percent').textContent = '0%';
-  $('progress-fill').style.width = '5%';
+  showGlobalProgress('Preparing Neon Client & Modpack...', 5);
   renderAll();
 
   try {
@@ -1165,9 +1471,7 @@ async function handleLaunch() {
     appendLog({ ts: new Date().toLocaleTimeString('en-GB', { hour12: false }), level: 'error', message: err.message });
   } finally {
     state.busy = false;
-    setTimeout(() => {
-      if (!state.busy) $('launch-progress').hidden = true;
-    }, 1600);
+    hideGlobalProgressSoon(1600);
     renderAll();
   }
 }
@@ -1178,6 +1482,7 @@ async function patchConfig(patch) {
   state.installed = res.installedState;
   if (res.packs) state.packsState = res.packs;
   if (res.activePackContents) state.activePackContents = res.activePackContents;
+  if (res.javaRuntimes) state.javaRuntimes = res.javaRuntimes;
   renderAll();
 }
 
@@ -1187,31 +1492,24 @@ function bindEvents() {
   $('btn-maximize').addEventListener('click', () => api.window.maximize());
   $('btn-close').addEventListener('click', () => api.window.close());
 
-  document.querySelectorAll('.nav-tab').forEach((btn) => {
+  // Left vertical sidebar rail navigation
+  $('rail-brand-home').addEventListener('click', () => switchTab('play'));
+  $('rail-create-pack').addEventListener('click', openCreatePackDialog);
+  $('rail-account-btn').addEventListener('click', () => switchTab('account'));
+
+  document.querySelectorAll('.rail-btn[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
   document.querySelectorAll('.subtab-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchSubtab(btn.dataset.subtab));
   });
-  window.addEventListener('resize', () => {
-    const active = document.querySelector('.nav-tab.active');
-    if (active) positionNavIndicator(active);
-  });
 
-  // Play view
+  // Home view
   $('play-account-chip').addEventListener('click', () => switchTab('account'));
+  $('play-java-chip').addEventListener('click', () => switchTab('java'));
   $('play-pack-select').addEventListener('change', (e) => handleSelectPack(e.target.value));
-  $('btn-play-discover').addEventListener('click', () => {
-    switchTab('versions');
-    switchSubtab('discover');
-  });
-  $('toggle-perf-pack').addEventListener('change', async (e) => {
-    const activePack = getActivePack();
-    if (!activePack) return;
-    const res = await api.updatePack(activePack.id, { usePerformanceBase: e.target.checked });
-    state.packsState = res.packs;
-    renderAll();
-  });
+  $('btn-home-discover').addEventListener('click', () => switchTab('discover'));
+  $('btn-home-new-pack').addEventListener('click', openCreatePackDialog);
 
   $('btn-launch').addEventListener('click', handleLaunch);
   $('btn-kill-game').addEventListener('click', () => api.killGame());
@@ -1232,6 +1530,12 @@ function bindEvents() {
   $('btn-open-shaders-folder').addEventListener('click', () => api.openFolder('shaderpacks'));
   $('btn-open-rp-folder').addEventListener('click', () => api.openFolder('resourcepacks'));
   $('btn-open-profiles-folder').addEventListener('click', () => api.openFolder('profiles'));
+
+  // Java Runtimes view
+  $('btn-java-reset-auto').addEventListener('click', async () => {
+    await patchConfig({ javaPath: '' });
+    showToast('Switched back to system auto-detected Java.', 'info');
+  });
 
   // My Modpacks & Inspector
   $('btn-toggle-create-pack').addEventListener('click', () => {
@@ -1266,7 +1570,7 @@ function bindEvents() {
   $('btn-import-archive').addEventListener('click', async () => {
     if (state.busy) return;
     state.busy = true;
-    $('launch-progress').hidden = false;
+    showGlobalProgress('Importing modpack archive...', 8);
     try {
       const res = await api.importLocalModpack({ includeNeonClient: true });
       if (!res) return;
@@ -1278,15 +1582,13 @@ function bindEvents() {
       showToast(err.message || 'Modpack import failed', 'error');
     } finally {
       state.busy = false;
-      setTimeout(() => {
-        if (!state.busy) $('launch-progress').hidden = true;
-      }, 1400);
+      hideGlobalProgressSoon(1400);
       renderAll();
     }
   });
 
   $('btn-sync-pack-now').addEventListener('click', handleSyncPerformancePack);
-  $('btn-inspector-browse').addEventListener('click', () => switchSubtab('discover'));
+  $('btn-inspector-browse').addEventListener('click', () => switchTab('discover'));
   document.querySelectorAll('[data-folder]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.inspectorFolder = btn.dataset.folder;
@@ -1473,7 +1775,7 @@ function bindEvents() {
     if (!state.launcherUpdateReady) {
       btn.disabled = true;
       btn.textContent = 'Downloading...';
-      $('launch-progress').hidden = false;
+      showGlobalProgress('Downloading Launcher update...', 5);
       try {
         await api.downloadLauncherUpdate();
         state.launcherUpdateReady = true;
@@ -1484,6 +1786,8 @@ function bindEvents() {
         btn.disabled = false;
         btn.textContent = 'Retry Download';
         showToast(err.message || 'Update download failed', 'error');
+      } finally {
+        hideGlobalProgressSoon(1400);
       }
     } else {
       btn.disabled = true;
@@ -1537,6 +1841,7 @@ function bindEvents() {
     const res = await api.pickJavaPath();
     if (res) {
       state.boot.config = res.config;
+      if (res.javaRuntimes) state.javaRuntimes = res.javaRuntimes;
       renderAll();
     }
   });
@@ -1559,11 +1864,7 @@ function bindEvents() {
   // Live IPC Streams
   api.onLog(appendLog);
   api.onProgress((p) => {
-    $('launch-progress').hidden = false;
-    $('progress-label').textContent = p.label || 'Working...';
-    const pct = Math.max(0, Math.min(100, p.percent || 0));
-    $('progress-percent').textContent = `${pct}%`;
-    $('progress-fill').style.width = `${pct}%`;
+    showGlobalProgress(p.label || 'Working...', p.percent || 0);
   });
   api.onGameState((s) => {
     state.gameRunning = Boolean(s.running);
@@ -1574,16 +1875,14 @@ function bindEvents() {
 // ---- Boot ----
 async function init() {
   bindEvents();
-  requestAnimationFrame(() => {
-    const active = document.querySelector('.nav-tab.active');
-    if (active) positionNavIndicator(active);
-  });
 
   state.boot = await api.bootstrap();
   state.installed = state.boot.installedState;
   state.auth = state.boot.auth || { activeAccountId: null, accounts: [] };
   state.packsState = state.boot.packs || { activePackId: 'neon-performance', packs: [] };
   state.activePackContents = state.boot.activePackContents || { mods: [], shaderpacks: [], resourcepacks: [] };
+  state.javaRuntimes = state.boot.javaRuntimes || [];
+  state.jvmPresets = state.boot.jvmPresets || [];
   state.gameRunning = state.boot.isGameRunning;
   await loadActiveAccountSkin();
   renderAll();
@@ -1600,4 +1899,7 @@ async function init() {
   }
 }
 
-init();
+init().catch((err) => {
+  console.error(err);
+  showToast(err.message || 'Launcher failed to initialize', 'error');
+});

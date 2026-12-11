@@ -37,6 +37,10 @@ contextBridge.exposeInMainWorld('neonLauncher', {
   importSkinByUsername: (username) => ipcRenderer.invoke('skin:importUsername', username),
   applySkin: (payload) => ipcRenderer.invoke('skin:apply', payload),
   setCape: (capeId) => ipcRenderer.invoke('skin:setCape', capeId),
+  // Custom Java Runtimes
+  installJavaRuntime: (payload) => ipcRenderer.invoke('java:install', payload),
+  useJavaRuntime: (payload) => ipcRenderer.invoke('java:use', payload),
+  removeJavaRuntime: (runtimeId) => ipcRenderer.invoke('java:remove', runtimeId),
   // Mods & Performance Pack
   checkModReleases: () => ipcRenderer.invoke('mod:checkReleases'),
   installMod: (tag) => ipcRenderer.invoke('mod:install', tag),

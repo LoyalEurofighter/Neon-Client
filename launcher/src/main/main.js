@@ -6,6 +6,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage } = require('ele
 const { ConfigStore } = require('./configStore');
 const { AuthManager } = require('./authManager');
 const { PackManager } = require('./packManager');
+const { JavaManager, JVM_PRESETS } = require('./javaManager');
 const {
   searchModrinth,
   searchCurseForge,
@@ -43,6 +44,7 @@ let mainWindow = null;
 let configStore = null;
 let authManager = null;
 let packManager = null;
+let javaManager = null;
 let cachedModReleases = [];
 let cachedLauncherUpdate = null;
 let downloadedLauncherUpdatePath = null;
@@ -141,7 +143,60 @@ function registerIpc() {
       auth: authManager.listPublic(),
       packs: packManager.listWithCounts(config.minecraftDir),
       activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
+      javaRuntimes: javaManager.getCatalogWithState(config.javaPath),
+      jvmPresets: JVM_PRESETS,
       isGameRunning: Boolean(activeGameProcess),
+    };
+  });
+
+  // ---- Custom Java Runtimes (GraalVM 21/25, Zulu, Temurin, Corretto, Liberica) ----
+  ipcMain.handle('java:install', async (_event, { runtimeId, activate = true, applyFlags = true }) => {
+    const installed = await javaManager.installRuntime(runtimeId, emitProgress, emitLog);
+    let config = configStore.get();
+    if (activate) {
+      const catalogItem = javaManager.getCatalogWithState(installed.javaPath).find((r) => r.id === runtimeId);
+      const patch = { javaPath: installed.javaPath };
+      if (applyFlags && catalogItem?.recommendedArgs) {
+        patch.jvmArgs = catalogItem.recommendedArgs;
+      }
+      config = configStore.update(patch);
+    }
+    return {
+      installed,
+      config,
+      javaRuntimes: javaManager.getCatalogWithState(config.javaPath),
+    };
+  });
+
+  ipcMain.handle('java:use', (_event, { runtimeId, applyFlags = false }) => {
+    const list = javaManager.getCatalogWithState(configStore.get().javaPath);
+    const target = list.find((r) => r.id === runtimeId);
+    if (!target || !target.installed || !target.javaPath) {
+      throw new Error('Runtime is not installed yet.');
+    }
+    const patch = { javaPath: target.javaPath };
+    if (applyFlags && target.recommendedArgs) {
+      patch.jvmArgs = target.recommendedArgs;
+    }
+    const config = configStore.update(patch);
+    emitLog(`Active Java runtime switched to ${target.name} (${target.javaPath})`, 'success');
+    return {
+      config,
+      javaRuntimes: javaManager.getCatalogWithState(config.javaPath),
+    };
+  });
+
+  ipcMain.handle('java:remove', (_event, runtimeId) => {
+    const before = javaManager.getCatalogWithState(configStore.get().javaPath).find((r) => r.id === runtimeId);
+    javaManager.removeRuntime(runtimeId);
+    let config = configStore.get();
+    if (before?.active) {
+      config = configStore.update({ javaPath: '' });
+    }
+    emitLog(`Removed Java runtime ${runtimeId}.`);
+    return {
+      config,
+      javaRuntimes: javaManager.getCatalogWithState(config.javaPath),
     };
   });
 
@@ -154,6 +209,7 @@ function registerIpc() {
       installedState,
       packs: packManager.listWithCounts(next.minecraftDir),
       activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
+      javaRuntimes: javaManager.getCatalogWithState(next.javaPath),
     };
   });
 
@@ -184,7 +240,10 @@ function registerIpc() {
     });
     if (res.canceled || !res.filePaths.length) return null;
     const config = configStore.update({ javaPath: res.filePaths[0] });
-    return { config };
+    return {
+      config,
+      javaRuntimes: javaManager.getCatalogWithState(config.javaPath),
+    };
   });
 
   ipcMain.handle('shell:openFolder', async (_event, kind) => {
@@ -772,6 +831,7 @@ app.whenReady().then(() => {
   configStore = new ConfigStore(userData);
   authManager = new AuthManager(userData, safeStorage);
   packManager = new PackManager(userData);
+  javaManager = new JavaManager(userData);
   registerIpc();
   createWindow();
 
