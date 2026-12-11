@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <title>Neon Client Launcher</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Universal minimalist backdrop matching in-game Neon Client -->
+  <div class="backdrop-layer" aria-hidden="true">
+    <img src="../../assets/backdrop.png" alt="" class="backdrop-img" />
+    <div class="ambient-glow ambient-crimson"></div>
+    <div class="ambient-glow ambient-indigo"></div>
+    <div class="vignette-overlay"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Custom Frameless Liquid Glass Titlebar -->
+    <header class="titlebar">
+      <div class="titlebar-brand">
+        <img src="../../assets/icon.png" alt="Ne" class="brand-mini-icon" />
+        <span class="brand-title">NEON CLIENT</span>
+        <span class="brand-edition" id="launcher-version-tag">v1.0.0</span>
+      </div>
+
+      <!-- Sliding Liquid Glass Navigation Pill Bar -->
+      <nav class="nav-pill-bar" role="tablist" aria-label="Launcher navigation">
+        <div class="nav-pill-indicator" id="nav-indicator"></div>
+        <button class="nav-tab active" data-tab="play" role="tab" aria-selected="true">Play</button>
+        <button class="nav-tab" data-tab="versions" role="tab" aria-selected="false">Versions &amp; Mods</button>
+        <button class="nav-tab" data-tab="settings" role="tab" aria-selected="false">Settings</button>
+        <button class="nav-tab" data-tab="console" role="tab" aria-selected="false">
+          Console
+          <span class="console-dot" id="console-dot" hidden></span>
+        </button>
+      </nav>
+
+      <!-- Window Controls -->
+      <div class="window-controls">
+        <button class="win-btn" id="btn-minimize" title="Minimize" aria-label="Minimize">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
+        <button class="win-btn" id="btn-maximize" title="Maximize" aria-label="Maximize">
+          <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+        <button class="win-btn win-btn-close" id="btn-close" title="Close" aria-label="Close">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Launcher Self-Update Banner (slides in smoothly when launcher update exists) -->
+    <div class="update-banner" id="launcher-update-banner" hidden>
+      <div class="update-banner-left">
+        <span class="update-badge">LAUNCHER UPDATE</span>
+        <span class="update-banner-text" id="launcher-update-text">New launcher version available</span>
+      </div>
+      <div class="update-banner-actions">
+        <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-launcher-update-action">
+          Download Update
+        </button>
+        <button class="glass-pill-btn glass-pill-sm" id="btn-launcher-update-dismiss">Later</button>
+      </div>
+    </div>
+
+    <!-- Main Stage -->
+    <main class="stage">
+      <!-- Periodic Table Neon Element Badge (top-right, matches in-game RenderUtils.drawNeonElementBadge) -->
+      <div class="neon-element-tile" title="Neon — Atomic Number 10 · 20.18">
+        <span class="tile-number">10</span>
+        <img src="../../assets/icon.png" alt="Ne" class="tile-logo" />
+        <span class="tile-name">Neon</span>
+        <span class="tile-mass">20.18</span>
+      </div>
+
+      <!-- TAB 1: PLAY -->
+      <section class="view active" id="view-play" role="tabpanel">
+        <div class="play-layout">
+          <div class="hero-block">
+            <div class="hero-kicker">MINECRAFT 1.21.11 · FABRIC EDITION</div>
+            <h1 class="hero-title">NEON CLIENT</h1>
+            <p class="hero-subtitle" id="hero-status-subtitle">
+              Liquid Glass Fabric utility client with automatic updates and seamless profile sync.
+            </p>
+
+            <!-- Compact Status & Quick Controls Row -->
+            <div class="status-row">
+              <div class="glass-chip" id="mod-status-chip">
+                <span class="status-led" id="mod-status-led"></span>
+                <span id="mod-status-text">Checking latest release...</span>
+              </div>
+              <div class="glass-chip" id="mc-mode-chip">
+                <span id="mc-mode-text">Sync &amp; Open Launcher</span>
+              </div>
+              <button class="glass-pill-btn glass-pill-sm" id="btn-check-updates-quick" title="Check GitHub for updates">
+                Check Updates
+              </button>
+            </div>
+          </div>
+
+          <!-- Two-Column Glass Cards: Launch Dock + Release Notes -->
+          <div class="play-grid">
+            <!-- Left: Launch Controls Glass Panel -->
+            <div class="glass-panel launch-panel">
+              <div class="panel-header">
+                <span class="panel-title">LAUNCH PROFILE</span>
+                <span class="panel-meta" id="installed-version-label">Not installed</span>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="play-version-select">NEON CLIENT VERSION</label>
+                <div class="select-wrap">
+                  <select id="play-version-select" class="glass-select">
+                    <option value="latest">Latest Release (Auto-Update)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="companion-strip">
+                <span class="field-label">INCLUDED FABRIC MODS</span>
+                <div class="companion-pills" id="play-companion-pills">
+                  <label class="mini-toggle-pill locked" title="Required by Neon Client">
+                    <input type="checkbox" checked disabled />
+                    <span>Fabric API</span>
+                  </label>
+                  <label class="mini-toggle-pill">
+                    <input type="checkbox" data-companion="sodium" />
+                    <span>Sodium</span>
+                  </label>
+                  <label class="mini-toggle-pill">
+                    <input type="checkbox" data-companion="lithium" />
+                    <span>Lithium</span>
+                  </label>
+                  <label class="mini-toggle-pill">
+                    <input type="checkbox" data-companion="modmenu" />
+                    <span>Mod Menu</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Progress Track -->
+              <div class="launch-progress" id="launch-progress" hidden>
+                <div class="progress-meta">
+                  <span id="progress-label">Preparing...</span>
+                  <span id="progress-percent">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="progress-fill"></div>
+                </div>
+              </div>
+
+              <!-- Hero Full-Pill Capsule Launch Button -->
+              <div class="launch-actions">
+                <button class="glass-pill-btn glass-pill-hero" id="btn-launch">
+                  <span class="hero-btn-label" id="btn-launch-label">LAUNCH NEON</span>
+                  <span class="hero-btn-sub" id="btn-launch-sub">MC 1.21.11 · Fabric</span>
+                </button>
+                <button class="glass-pill-btn glass-pill-danger" id="btn-kill-game" hidden>
+                  Stop
+                </button>
+              </div>
+            </div>
+
+            <!-- Right: Latest Release Notes Glass Panel -->
+            <div class="glass-panel notes-panel">
+              <div class="panel-header">
+                <span class="panel-title">WHAT'S NEW</span>
+                <button class="text-link-btn" id="btn-open-release-url">GitHub Release ↗</button>
+              </div>
+              <div class="release-notes-body" id="release-notes-body">
+                <p class="muted">Fetching latest release notes from GitHub...</p>
+              </div>
+              <div class="notes-footer">
+                <button class="glass-pill-btn glass-pill-sm" id="btn-open-mods-folder">Mods Folder</button>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-open-profiles-folder">Config Profiles</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: VERSIONS & MODS -->
+      <section class="view" id="view-versions" role="tabpanel">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">VERSIONS &amp; MODS</h2>
+            <p class="section-desc">Switch between any Neon Client GitHub release or manage bundled Fabric 1.21.11 mods.</p>
+          </div>
+          <div class="section-actions">
+            <button class="glass-pill-btn glass-pill-sm" id="btn-refresh-releases">Refresh List</button>
+            <button class="glass-pill-btn glass-pill-sm" id="btn-versions-open-mods">Open Mods Folder</button>
+          </div>
+        </div>
+
+        <div class="glass-panel versions-list-panel">
+          <div class="panel-header">
+            <span class="panel-title">AVAILABLE RELEASES</span>
+            <span class="panel-meta" id="versions-count-meta">0 releases</span>
+          </div>
+          <div class="versions-list" id="versions-list">
+            <div class="empty-state">Loading releases from GitHub...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SETTINGS -->
+      <section class="view" id="view-settings" role="tabpanel">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">LAUNCHER SETTINGS</h2>
+            <p class="section-desc">Configure Minecraft paths, launch mode, memory allocation, and auto-updater behavior.</p>
+          </div>
+          <div class="section-actions">
+            <button class="glass-pill-btn glass-pill-sm" id="btn-check-all-updates">Check All Updates</button>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <!-- Column 1: Minecraft & Launch -->
+          <div class="glass-panel settings-panel">
+            <div class="panel-header">
+              <span class="panel-title">MINECRAFT &amp; LAUNCH</span>
+              <span class="panel-meta" id="platform-meta">Linux / Windows</span>
+            </div>
+
+            <div class="setting-row-block">
+              <label class="field-label" for="setting-launch-mode">LAUNCH MODE</label>
+              <div class="select-wrap">
+                <select id="setting-launch-mode" class="glass-select">
+                  <option value="official">Sync &amp; Open Official / Prism Launcher (Recommended for MS Accounts)</option>
+                  <option value="direct">Direct Launch Standalone (Offline / Local Test Server)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="setting-row-block" id="username-setting-block">
+              <label class="field-label" for="setting-username">DIRECT LAUNCH USERNAME</label>
+              <input type="text" id="setting-username" class="glass-input" maxlength="16" placeholder="NeonPlayer" />
+            </div>
+
+            <div class="setting-row-block">
+              <label class="field-label" for="setting-detected-installs">DETECTED INSTALLATIONS</label>
+              <div class="select-wrap">
+                <select id="setting-detected-installs" class="glass-select"></select>
+              </div>
+            </div>
+
+            <div class="setting-row-block">
+              <label class="field-label" for="setting-mc-dir">MINECRAFT DIRECTORY</label>
+              <div class="input-with-btn">
+                <input type="text" id="setting-mc-dir" class="glass-input" readonly />
+                <button class="glass-pill-btn glass-pill-sm" id="btn-pick-mc-dir">Browse</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Column 2: Performance & Updater -->
+          <div class="glass-panel settings-panel">
+            <div class="panel-header">
+              <span class="panel-title">JAVA, MEMORY &amp; UPDATER</span>
+              <span class="panel-meta" id="java-detected-meta">Java 21</span>
+            </div>
+
+            <div class="setting-row-block">
+              <div class="slider-header">
+                <label class="field-label" for="setting-ram-slider">ALLOCATED MEMORY (RAM)</label>
+                <span class="slider-value" id="setting-ram-value">4 GB</span>
+              </div>
+              <input type="range" id="setting-ram-slider" class="glass-slider" min="2" max="16" step="1" value="4" />
+            </div>
+
+            <div class="setting-row-block">
+              <label class="field-label" for="setting-jvm-args">JVM ARGUMENTS</label>
+              <input type="text" id="setting-jvm-args" class="glass-input" placeholder="-XX:+UseG1GC" />
+            </div>
+
+            <div class="setting-row-block">
+              <label class="field-label" for="setting-java-path">JAVA 21+ EXECUTABLE (OPTIONAL)</label>
+              <div class="input-with-btn">
+                <input type="text" id="setting-java-path" class="glass-input" placeholder="Auto-detected Java 21" readonly />
+                <button class="glass-pill-btn glass-pill-sm" id="btn-pick-java">Browse</button>
+              </div>
+            </div>
+
+            <div class="toggle-list">
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title">Auto-update Neon Client on launch</div>
+                  <div class="toggle-sub">Automatically fetch the latest MC 1.21.11 JAR before starting</div>
+                </div>
+                <label class="neon-switch">
+                  <input type="checkbox" id="toggle-auto-update-mod" />
+                  <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
+                </label>
+              </div>
+
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title">Check launcher updates on startup</div>
+                  <div class="toggle-sub">Notify &amp; self-update when a new launcher build is released</div>
+                </div>
+                <label class="neon-switch">
+                  <input type="checkbox" id="toggle-auto-check-launcher" />
+                  <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
+                </label>
+              </div>
+
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title">Minimize / close when game starts</div>
+                  <div class="toggle-sub">Keep desktop clean once Minecraft launches</div>
+                </div>
+                <label class="neon-switch">
+                  <input type="checkbox" id="toggle-close-on-launch" />
+                  <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: CONSOLE -->
+      <section class="view" id="view-console" role="tabpanel">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">LIVE CONSOLE</h2>
+            <p class="section-desc">Real-time auto-updater logs, Fabric sync status, and direct Minecraft game output.</p>
+          </div>
+          <div class="section-actions">
+            <button class="glass-pill-btn glass-pill-sm" id="btn-copy-console">Copy Log</button>
+            <button class="glass-pill-btn glass-pill-sm" id="btn-clear-console">Clear</button>
+          </div>
+        </div>
+
+        <div class="glass-panel console-panel">
+          <div class="console-output" id="console-output"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Toast Notification Stack -->
+    <div class="toast-container" id="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

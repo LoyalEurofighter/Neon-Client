@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   attach-jar:
+    if: ${{ !startsWith(inputs.tag || github.event.release.tag_name, 'launcher-v') }}
     runs-on: ubuntu-latest
     steps:
       - name: Determine tag

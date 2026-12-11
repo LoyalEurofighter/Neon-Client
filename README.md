@@ -44,7 +44,13 @@
 - **Fabric Loader:** `0.20.1+`
 - **Fabric API:** `0.141.7+1.21.11` (or newer for `1.21.11`)
 
-### Quick Start
+### Option 1 — Neon Client Launcher (Recommended · Windows & Linux)
+1. Download the **Neon Client Launcher** from the [**Launcher Release**](https://github.com/LoyalEurofighter/Neon-Client/releases/tag/launcher-v1.0.0):
+   - **Windows:** `Neon-Client-Launcher-Setup-*.exe` (installer) or `Neon-Client-Launcher-Portable-*.exe`
+   - **Linux:** `Neon-Client-Launcher-*-linux-x64.AppImage`, `.deb`, or `.tar.gz`
+2. Open the launcher and click **`LAUNCH NEON`** — it automatically installs Fabric `1.21.11`, **Fabric API**, optional performance mods (**Sodium**, **Lithium**, **Mod Menu**), and auto-updates both **Neon-Client** and the **Launcher** itself.
+
+### Option 2 — Manual Fabric Mod JAR
 1. Download the latest `neon-client-v*-mc1.21.11.jar` from the [**Releases**](https://github.com/LoyalEurofighter/Neon-Client/releases/latest) page.
 2. Drop both **Fabric API** and **Neon-Client** into your `.minecraft/mods/` folder.
 3. Launch Minecraft `1.21.11` with Fabric Loader.

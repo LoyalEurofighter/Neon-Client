@@ -1,0 +1,102 @@
+name: Build & Attach Launcher (Linux + Windows)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Launcher release tag to build and attach binaries to (e.g. launcher-v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - name: Determine whether release is a launcher release
+        id: check
+        run: |
+          TAG="${{ inputs.tag || github.event.release.tag_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [[ "$TAG" == launcher-v* ]]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-linux:
+    needs: meta
+    if: needs.meta.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies & test
+        working-directory: launcher
+        run: |
+          npm ci || npm install
+          npm test
+
+      - name: Build Linux packages (AppImage, deb, tar.gz)
+        working-directory: launcher
+        run: npm run build:linux
+
+      - name: Upload Linux launcher packages to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ needs.meta.outputs.tag }}"
+          gh release upload "$TAG" \
+            launcher/dist/*.AppImage \
+            launcher/dist/*.deb \
+            launcher/dist/*.tar.gz \
+            --clobber
+
+  build-windows:
+    needs: meta
+    if: needs.meta.outputs.should_run == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies & test
+        working-directory: launcher
+        shell: bash
+        run: |
+          npm ci || npm install
+          npm test
+
+      - name: Build Windows packages (NSIS Setup .exe + Portable .exe)
+        working-directory: launcher
+        shell: bash
+        run: npm run build:win
+
+      - name: Upload Windows launcher packages to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="${{ needs.meta.outputs.tag }}"
+          gh release upload "$TAG" \
+            launcher/dist/*Setup*.exe \
+            launcher/dist/*Portable*.exe \
+            --clobber
