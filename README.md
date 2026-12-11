@@ -4,16 +4,18 @@
 
 # Neon-Client
 
-**A modular, high-performance Fabric utility & SMP client for Minecraft `1.21.11`.**
+**A modular, high-performance Fabric utility & SMP client for Minecraft `1.21.11` — complete with the official cross-platform Neon Client Launcher.**
 
 [![Build & Test](https://github.com/LoyalEurofighter/Neon-Client/actions/workflows/build.yml/badge.svg)](https://github.com/LoyalEurofighter/Neon-Client/actions/workflows/build.yml)
-[![Latest Release](https://img.shields.io/github/v/release/LoyalEurofighter/Neon-Client?color=ff3344&label=Release)](https://github.com/LoyalEurofighter/Neon-Client/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/LoyalEurofighter/Neon-Client?color=1bd96a&label=Launcher)](https://github.com/LoyalEurofighter/Neon-Client/releases/latest)
+[![Mod Version](https://img.shields.io/badge/Mod-v0.11.0-ff3344.svg)](https://github.com/LoyalEurofighter/Neon-Client/releases/tag/v0.11.0)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-2563eb.svg)](https://github.com/LoyalEurofighter/Neon-Client/releases/latest)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11-4E7CFF.svg)](https://www.minecraft.net/)
 [![Fabric](https://img.shields.io/badge/Loader-Fabric%200.20.1%2B-dbd0b4.svg)](https://fabricmc.net/)
-[![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://adoptium.net/)
+[![Java](https://img.shields.io/badge/Java-21%2B%20%2F%20GraalVM-orange.svg)](https://github.com/LoyalEurofighter/Neon-Client/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](LICENSE)
 
-[Download Latest JAR](https://github.com/LoyalEurofighter/Neon-Client/releases/latest) · [Highlights](#highlights) · [Modules (67)](#modules) · [Controls & Commands](#controls--commands) · [Building from Source](#building-from-source) · [Changelog](CHANGELOG.md)
+[**Download Neon Client Launcher (Windows & Linux)**](https://github.com/LoyalEurofighter/Neon-Client/releases/latest) · [Standalone Mod JAR (`v0.11.0`)](https://github.com/LoyalEurofighter/Neon-Client/releases/tag/v0.11.0) · [Launcher Features](#neon-client-launcher) · [Modules (67)](#modules) · [Controls & Commands](#controls--commands) · [Building from Source](#building-from-source)
 
 </div>
 
@@ -24,7 +26,37 @@
 
 ---
 
-## Highlights
+## Neon Client Launcher
+
+The **Neon Client Launcher** is the main release for Neon-Client on **Windows** and **Linux**, providing a smooth **Modrinth-inspired × Liquid Glass** desktop experience that automatically installs and updates everything for you:
+
+- **Modrinth-Style Liquid Glass Interface:** Left vertical icon navigation rail with hover tooltips and emerald active indicators, **"Jump back in"** modpack instance cards with hover Play overlays, global top-bar progress pill, minimalist backdrop, and the Periodic Table **Neon (`10 Ne`)** badge.
+- **In-App Custom Java Runtimes (Peak FPS):** Download, switch between, and uninstall high-performance Java engines right inside the **Java Runtimes** tab — **Oracle GraalVM 21**, **Oracle GraalVM 25**, **Azul Zulu 21**, **Eclipse Temurin 21**, **Amazon Corretto 21**, and **BellSoft Liberica 21** — paired with one-click tuned JVM GC presets (*GraalVM Peak FPS G1GC*, *Generational ZGC*, *Java 25 Default ZGC*, *Shenandoah GC*).
+- **12-Mod Neon Performance Pack:** Automatically syncs verified MC `1.21.11` Fabric optimization mods (**Fabric API**, **Sodium**, **Sodium Extra**, **Reese's Sodium Options**, **Lithium**, **FerriteCore**, **ImmediatelyFast**, **Entity Culling**, **MoreCulling**, **BadOptimizations**, **Dynamic FPS**, and **Mod Menu**).
+- **Custom Modpacks + Modrinth & CurseForge Browser:** Create isolated modpacks, import `.mrpack` / CurseForge `.zip` archives, or browse and one-click install **Mods**, **Shaders** (auto-installs **Iris**), **Resource Packs**, and full **Modpacks** directly from **Modrinth** and **CurseForge**.
+- **Accounts & Skin Studio:** Sign in with **Microsoft OAuth**, a **Minecraft User Access Token**, or an **Offline** test account; preview Front/Back pixel skins (Classic/Slim), import skins by username or PNG, upload skins directly to Mojang, and toggle unlocked capes.
+- **Dual Auto-Updater:** Automatically keeps both **Neon-Client** (`v*`) and **Neon Client Launcher** (`launcher-v*`) up to date.
+
+---
+
+## Installation
+
+### Recommended — Neon Client Launcher (Windows & Linux)
+1. Download the latest installer or portable build from [**Releases (Latest)**](https://github.com/LoyalEurofighter/Neon-Client/releases/latest):
+   - **Windows:** `Neon-Client-Launcher-Setup-*-win-x64.exe` (installer) or `Neon-Client-Launcher-Portable-*-win-x64.exe` (portable)
+   - **Linux:** `Neon-Client-Launcher-*-linux-x86_64.AppImage`, `.deb`, or `.tar.gz`
+2. Open the launcher, optionally download **Oracle GraalVM 21 / 25** in the **Java Runtimes** tab for maximum FPS, sign in with **Microsoft** / **User Token** / **Offline**, and hit **`PLAY`**.
+3. Press **`Right Shift`** in-game (or on the Title Screen) to open the Neon ClickGUI.
+
+### Alternative — Manual Standalone Fabric Mod JAR
+*Requires Minecraft `1.21.11`, Java `21+`, Fabric Loader `0.20.1+`, and Fabric API `0.141.7+1.21.11`.*
+1. Download `neon-client-v0.11.0-mc1.21.11.jar` from the [**Mod Release (`v0.11.0`)**](https://github.com/LoyalEurofighter/Neon-Client/releases/tag/v0.11.0) (or browse all releases [here](https://github.com/LoyalEurofighter/Neon-Client/releases)).
+2. Drop both **Fabric API** and **Neon-Client** into your `.minecraft/mods/` folder.
+3. Launch Minecraft `1.21.11` with Fabric Loader and press **`Right Shift`** (rebindable in **Options → Controls → Key Binds → Neon Client**).
+
+---
+
+## Client Highlights
 
 - **Liquid Glass UI & Universal Minimalist Backdrop:** Full-pill capsule Liquid Glass buttons and restyled sliders across all Minecraft menus, a minimalist dark charcoal/crimson-indigo backdrop across every out-of-world screen with a glowing Periodic Table **Neon (`10 Ne`)** badge, and `Minecraft: Neon Client Edition` window branding.
 - **Z-Ordered Liquid Glass ClickGUI (`Right Shift`, rebindable in Minecraft Controls):** Floating multi-column category panels with inline module settings, an inline HSB color picker, live `SEARCH` panel, adjustable `GuiScale` (`Client`), and bottom-center `CONFIGS`, `HUD`, `FRIENDS`, `MACROS`, and `PANIC` controls.
@@ -33,28 +65,6 @@
 - **Seed & Debris Tools:** **`SeedMiner`** predicts Ancient Debris (Netherite), Diamonds, Emeralds, Gold, Iron, Lapis, Redstone, and Nether Quartz from any world seed (`.seed <value>`) using vanilla MC `1.21.11` `ChunkRandom` + `Xoroshiro128PlusPlusRandom` math with a bindable `RescanKey`, alongside **`AutoDebrisMiner`** for automated safe Ancient Debris tunneling.
 - **Built-In Macros & MediaHUD:** Bind any keyboard key or mouse button to run client commands, server commands, chat messages, or `;`-chained actions via the ClickGUI `MACROS` modal or `.macro`. **`MediaHUD`** renders a live now-playing card (Spotify, YouTube Music, SoundCloud, etc.) with album art, progress/time-left, and media keybinds on Windows & Linux.
 - **Conflict-Free Fabric Architecture:** Split `src/main` / `src/client` source sets (`"environment": "client"`), zero `@Redirect` Mixins, compatible with **Sodium**, **Iris**, and **Mod Menu**, plus crash-proof atomic JSON config profiles with `.bak` recovery.
-
----
-
-## Installation
-
-### Requirements
-- **Minecraft:** `1.21.11` (Java Edition)
-- **Java:** JDK 21+
-- **Fabric Loader:** `0.20.1+`
-- **Fabric API:** `0.141.7+1.21.11` (or newer for `1.21.11`)
-
-### Option 1 — Neon Client Launcher (Recommended · Windows & Linux)
-1. Download the **Neon Client Launcher** from the [**Launcher Release (`v1.3.0`)**](https://github.com/LoyalEurofighter/Neon-Client/releases/tag/launcher-v1.3.0):
-   - **Windows:** `Neon-Client-Launcher-Setup-*.exe` (installer) or `Neon-Client-Launcher-Portable-*.exe`
-   - **Linux:** `Neon-Client-Launcher-*-linux-x86_64.AppImage`, `.deb`, or `.tar.gz`
-2. Features a **Modrinth-inspired Liquid Glass UI**, one-click in-app **Custom Java Runtime Downloads** (**Oracle GraalVM 21 & 25**, **Azul Zulu 21**, **Eclipse Temurin 21**, **Amazon Corretto 21**, **BellSoft Liberica 21**) + tuned GC flag presets, **Microsoft / User Token / Offline** accounts with **Skin & Cape Studio**, **Modrinth & CurseForge** browser for mods/shaders/resource packs/modpacks (shaders auto-install **Iris**), the 12-mod **Neon Performance Pack**, and a dual auto-updater.
-
-### Option 2 — Manual Fabric Mod JAR
-1. Download the latest `neon-client-v*-mc1.21.11.jar` from the [**Releases**](https://github.com/LoyalEurofighter/Neon-Client/releases/latest) page.
-2. Drop both **Fabric API** and **Neon-Client** into your `.minecraft/mods/` folder.
-3. Launch Minecraft `1.21.11` with Fabric Loader.
-4. Press **`Right Shift`** (rebindable in **Options → Controls → Key Binds → Neon Client**) to open the ClickGUI.
 
 ---
 
@@ -234,10 +244,24 @@ Neon-Client ships with **67 modules** across **8 categories**:
 
 ## Building from Source
 
+### Neon Client Launcher (Electron — Windows & Linux)
 ```bash
 git clone https://github.com/LoyalEurofighter/Neon-Client.git
-cd Neon-Client
+cd Neon-Client/launcher
 
+npm install
+npm test
+
+# Run locally
+npm start
+
+# Package for Linux (.AppImage, .deb, .tar.gz) or Windows (Setup .exe + Portable .exe)
+npm run build:linux
+npm run build:win
+```
+
+### Neon-Client Fabric Mod (MC `1.21.11`)
+```bash
 # Run the JUnit 5 test suite and build the remapped JAR (build/libs/neon-client-*.jar)
 ./gradlew test build
 
@@ -246,8 +270,9 @@ cd Neon-Client
 ```
 
 ### Architecture & Testing
-- **Source Layout:** All client code lives in `src/client/java/com/neonclient/` (`event`, `module`, `setting`, `config`, `friend`, `macro`, `input`, `command`, `ui`, `util`, `mixin/client`).
-- **Unit Tests (`src/test/java/com/neonclient/`):** Pure-Java JUnit 5 tests covering `EventBus`, `Settings`, `ConfigManager` (including `.bak` corrupt-file recovery), `FriendManager`, `MacroManager`, `SeedOreSimulator`, `RotationUtils`, `TpsTracker`, `KeyNameUtils`, `ProjectionUtils`, and `PolygonUtils`.
+- **Launcher Layout:** Desktop Electron app lives in `launcher/` (`src/main` for auth, skins, modpacks, Modrinth/CurseForge store, custom Java runtime manager, Fabric installer, and dual auto-updater; `src/renderer` for the Modrinth-style Liquid Glass UI; `test/launcher.test.js` for Node unit tests).
+- **Mod Layout:** All client mod code lives in `src/client/java/com/neonclient/` (`event`, `module`, `setting`, `config`, `friend`, `macro`, `input`, `command`, `ui`, `util`, `mixin/client`).
+- **Mod Unit Tests (`src/test/java/com/neonclient/`):** Pure-Java JUnit 5 tests covering `EventBus`, `Settings`, `ConfigManager` (including `.bak` corrupt-file recovery), `FriendManager`, `MacroManager`, `SeedOreSimulator`, `RotationUtils`, `TpsTracker`, `KeyNameUtils`, `ProjectionUtils`, and `PolygonUtils`.
 - **Anticheat Lab:** See [ANTICHEAT_TEST_MATRIX.md](ANTICHEAT_TEST_MATRIX.md) for a structured local server benchmarking matrix.
 
 ---
