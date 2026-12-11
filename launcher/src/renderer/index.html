@@ -39,6 +39,10 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         </button>
 
+        <button class="rail-btn" data-tab="screenshots" role="tab" aria-selected="false" data-tooltip="Screenshots">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        </button>
+
         <button class="rail-btn" data-tab="java" role="tab" aria-selected="false" data-tooltip="Java Runtimes (GraalVM)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
         </button>
@@ -175,6 +179,15 @@
                 </div>
               </div>
               <div class="instance-cards-grid" id="home-instances-grid"></div>
+            <div class="home-col-header" style="margin-top:18px">
+              <span class="home-section-heading">Servers · Quick Join</span>
+            </div>
+            <form class="inline-btn-group" id="server-add-form" style="margin-bottom:10px;gap:8px">
+              <input class="text-input" id="server-name" placeholder="Name (optional)" maxlength="40" />
+              <input class="text-input" id="server-address" placeholder="play.example.net[:port]" required />
+              <button class="glass-pill-btn glass-pill-sm" type="submit">+ Add</button>
+            </form>
+            <div class="instance-cards-grid" id="home-servers-grid"></div>
             </div>
 
             <div class="glass-panel notes-panel">
@@ -591,6 +604,29 @@
                   </label>
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-screenshots" role="tabpanel">
+          <div class="section-header-row">
+            <div>
+              <h2 class="section-title">Screenshots</h2>
+              <p class="section-desc" id="shots-count">Every screenshot from all your modpacks, newest first.</p>
+            </div>
+            <div class="section-actions">
+              <button class="glass-pill-btn glass-pill-sm" id="btn-shots-refresh">Refresh</button>
+            </div>
+          </div>
+          <div class="shots-grid" id="shots-grid"></div>
+          <div class="shots-lightbox" id="shots-lightbox" hidden>
+            <img id="shots-lightbox-img" alt="Screenshot" />
+            <div class="shots-lightbox-bar">
+              <span id="shots-lightbox-name"></span>
+              <button class="glass-pill-btn glass-pill-sm" id="shots-copy">Copy</button>
+              <button class="glass-pill-btn glass-pill-sm" id="shots-reveal">Show in folder</button>
+              <button class="glass-pill-btn glass-pill-sm" id="shots-delete">Delete</button>
+              <button class="glass-pill-btn glass-pill-sm" id="shots-close">Close</button>
             </div>
           </div>
         </section>

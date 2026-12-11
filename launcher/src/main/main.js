@@ -1,9 +1,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, nativeImage, clipboard } = require('electron');
 
 const { ConfigStore } = require('./configStore');
+const extras = require('./extras');
 const { AuthManager } = require('./authManager');
 const { PackManager } = require('./packManager');
 const { JavaManager, JVM_PRESETS } = require('./javaManager');
@@ -704,8 +705,57 @@ function registerIpc() {
     return applyLauncherUpdate(downloadedLauncherUpdatePath, app, shell, emitLog);
   });
 
+  // ---- Quick-join servers ----
+  ipcMain.handle('servers:list', () => configStore.get().servers || []);
+  ipcMain.handle('servers:add', (_e, payload) => {
+    const servers = extras.addServer(configStore.get().servers, payload);
+    configStore.update({ servers });
+    return servers;
+  });
+  ipcMain.handle('servers:remove', (_e, id) => {
+    const servers = extras.removeServer(configStore.get().servers, String(id));
+    configStore.update({ servers });
+    return servers;
+  });
+
+  // ---- Screenshot library ----
+  const shotSources = () => {
+    const cfg = configStore.get();
+    return packManager.listWithCounts(cfg.minecraftDir).packs.map((p) => ({
+      packId: p.id,
+      packName: p.name,
+      gameDir: p.resolvedGameDir,
+    }));
+  };
+  ipcMain.handle('shots:list', () => extras.listScreenshots(shotSources()));
+  ipcMain.handle('shots:thumb', (_e, file) => {
+    if (!extras.isAllowedScreenshotPath(file, shotSources())) return '';
+    const img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) return '';
+    return img.resize({ width: 360, quality: 'good' }).toDataURL();
+  });
+  ipcMain.handle('shots:full', (_e, file) => {
+    if (!extras.isAllowedScreenshotPath(file, shotSources())) return '';
+    return nativeImage.createFromPath(file).toDataURL();
+  });
+  ipcMain.handle('shots:copy', (_e, file) => {
+    if (!extras.isAllowedScreenshotPath(file, shotSources())) return false;
+    clipboard.writeImage(nativeImage.createFromPath(file));
+    return true;
+  });
+  ipcMain.handle('shots:reveal', (_e, file) => {
+    if (!extras.isAllowedScreenshotPath(file, shotSources())) return false;
+    shell.showItemInFolder(file);
+    return true;
+  });
+  ipcMain.handle('shots:delete', async (_e, file) => {
+    if (!extras.isAllowedScreenshotPath(file, shotSources())) return false;
+    await shell.trashItem(file);
+    return true;
+  });
+
   // ---- Main Play / Launch Pipeline (Active Modpack Aware!) ----
-  ipcMain.handle('game:launch', async () => {
+  ipcMain.handle('game:launch', async (_event, launchOpts = {}) => {
     if (activeGameProcess) {
       throw new Error('Minecraft is already running.');
     }
@@ -778,6 +828,9 @@ function registerIpc() {
         javaPath: config.javaPath,
         username: config.username,
         credentials,
+        quickPlayServer: launchOpts && launchOpts.serverId
+          ? (config.servers || []).find((x) => x.id === launchOpts.serverId)?.address || ''
+          : '',
         onProgress: emitProgress,
         onLog: (line) => emitLog(line, line.startsWith('[STDERR]') ? 'warn' : 'game'),
         onExit: (code) => {

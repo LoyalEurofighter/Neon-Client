@@ -15,6 +15,7 @@ const TAB_TITLES = {
   account: 'Account & Skin Studio',
   settings: 'Settings',
   console: 'Live Console',
+  screenshots: 'Screenshots',
 };
 
 const state = {
@@ -93,6 +94,7 @@ function switchTab(tabName) {
     titleEl.textContent = TAB_TITLES[tabName] || 'Neon Client';
   }
 
+  if (tabName === 'screenshots') loadScreenshots();
   if (tabName === 'console') {
     $('console-dot').hidden = true;
   }
@@ -373,6 +375,7 @@ function getActiveJavaSummary() {
 // ---- Sync UI from State ----
 function renderAll() {
   if (!state.boot) return;
+  renderServers();
   const { config, mcVersion, launcherVersion, platform, totalRamGb, javaInfo, installs, companionsMeta } = state.boot;
   const activeAcc = getActiveAccount();
   const activePack = getActivePack();
@@ -1448,14 +1451,14 @@ async function handleSetCape(capeId) {
   }
 }
 
-async function handleLaunch() {
+async function handleLaunch(serverId) {
   if (state.busy || state.gameRunning) return;
   state.busy = true;
   showGlobalProgress('Preparing Neon Client & Modpack...', 5);
   renderAll();
 
   try {
-    const res = await api.launchGame();
+    const res = await api.launchGame(serverId ? { serverId } : {});
     if (res.installed) state.installed = res.installed;
     if (res.packs) state.packsState = res.packs;
     if (res.activePackContents) state.activePackContents = res.activePackContents;
@@ -1873,8 +1876,112 @@ function bindEvents() {
 }
 
 // ---- Boot ----
+// ---- Quick-join servers ----
+function renderServers() {
+  const grid = $('home-servers-grid');
+  if (!grid) return;
+  const servers = state.boot.config.servers || [];
+  grid.textContent = '';
+  if (!servers.length) {
+    const p = document.createElement('p');
+    p.className = 'section-desc';
+    p.textContent = 'No servers yet. Add one above to join it straight from the launcher.';
+    grid.appendChild(p);
+    return;
+  }
+  for (const srv of servers) {
+    const card = document.createElement('div');
+    card.className = 'instance-card';
+    const title = document.createElement('strong');
+    title.textContent = srv.name;
+    const addr = document.createElement('div');
+    addr.className = 'section-desc';
+    addr.textContent = srv.address;
+    const row = document.createElement('div');
+    row.className = 'inline-btn-group';
+    const join = document.createElement('button');
+    join.className = 'glass-pill-btn glass-pill-sm';
+    join.textContent = 'Join';
+    join.disabled = state.busy || state.gameRunning;
+    join.addEventListener('click', () => handleLaunch(srv.id));
+    const del = document.createElement('button');
+    del.className = 'glass-pill-btn glass-pill-sm';
+    del.textContent = 'Remove';
+    del.addEventListener('click', async () => {
+      state.boot.config.servers = await api.removeServer(srv.id);
+      renderServers();
+    });
+    row.append(join, del);
+    card.append(title, addr, row);
+    grid.appendChild(card);
+  }
+}
+
+// ---- Screenshot library ----
+const shots = { list: [], current: null };
+async function loadScreenshots() {
+  shots.list = await api.listScreenshots();
+  const grid = $('shots-grid');
+  grid.textContent = '';
+  $('shots-count').textContent = shots.list.length
+    ? `${shots.list.length} screenshot${shots.list.length === 1 ? '' : 's'} across all modpacks, newest first.`
+    : 'No screenshots yet. Press F2 in game and they will show up here.';
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target);
+      api.screenshotThumb(e.target.dataset.path).then((url) => { if (url) e.target.src = url; });
+    }
+  }, { rootMargin: '200px' });
+  for (const item of shots.list) {
+    const fig = document.createElement('figure');
+    fig.className = 'shot-card';
+    const img = document.createElement('img');
+    img.dataset.path = item.path;
+    img.alt = item.name;
+    img.loading = 'lazy';
+    const cap = document.createElement('figcaption');
+    cap.textContent = `${item.packName} · ${new Date(item.mtime).toLocaleDateString()}`;
+    fig.append(img, cap);
+    fig.addEventListener('click', () => openShot(item));
+    grid.appendChild(fig);
+    io.observe(img);
+  }
+}
+async function openShot(item) {
+  shots.current = item;
+  $('shots-lightbox-name').textContent = item.name;
+  $('shots-lightbox-img').src = await api.screenshotFull(item.path);
+  $('shots-lightbox').hidden = false;
+}
+function bindExtras() {
+  $('server-add-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      state.boot.config.servers = await api.addServer({ name: $('server-name').value, address: $('server-address').value });
+      $('server-name').value = '';
+      $('server-address').value = '';
+      renderServers();
+    } catch (err) {
+      showToast(err.message || 'Could not add server', 'error');
+    }
+  });
+  $('btn-shots-refresh').addEventListener('click', loadScreenshots);
+  $('shots-close').addEventListener('click', () => { $('shots-lightbox').hidden = true; });
+  $('shots-copy').addEventListener('click', async () => { if (await api.copyScreenshot(shots.current.path)) showToast('Copied to clipboard', 'success'); });
+  $('shots-reveal').addEventListener('click', () => api.revealScreenshot(shots.current.path));
+  $('shots-delete').addEventListener('click', async () => {
+    if (await api.deleteScreenshot(shots.current.path)) {
+      $('shots-lightbox').hidden = true;
+      loadScreenshots();
+    }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('shots-lightbox').hidden = true; });
+}
+
 async function init() {
   bindEvents();
+  bindExtras();
 
   state.boot = await api.bootstrap();
   state.installed = state.boot.installedState;

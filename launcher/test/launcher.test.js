@@ -344,3 +344,31 @@ test('JavaManager exposes 6 custom runtimes (including GraalVM 21 & 25), resolve
   }
 });
 
+
+test('server quick-join validation and quickPlay args', () => {
+  const { normalizeServer, addServer, removeServer, buildQuickPlayArgs } = require('../src/main/extras');
+  assert.equal(normalizeServer({ address: 'Play.Example.net:25565' }).address, 'play.example.net');
+  assert.equal(normalizeServer({ address: 'a.b:1234', name: 'X' }).address, 'a.b:1234');
+  assert.throws(() => normalizeServer({ address: 'bad host; rm' }));
+  assert.throws(() => normalizeServer({ address: 'a.b:99999' }));
+  let list = addServer([], { address: 'mc.test' });
+  assert.throws(() => addServer(list, { address: 'mc.test' }));
+  assert.equal(removeServer(list, list[0].id).length, 0);
+  assert.deepEqual(buildQuickPlayArgs('mc.test'), ['--quickPlayMultiplayer', 'mc.test']);
+  assert.deepEqual(buildQuickPlayArgs(''), []);
+});
+
+test('screenshot listing sorted and path guarded', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const { listScreenshots, isAllowedScreenshotPath } = require('../src/main/extras');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-'));
+  fs.mkdirSync(path.join(dir, 'screenshots'));
+  fs.writeFileSync(path.join(dir, 'screenshots', 'a.png'), 'x');
+  fs.writeFileSync(path.join(dir, 'screenshots', 'b.txt'), 'x');
+  const src = [{ packId: 'p', packName: 'P', gameDir: dir }];
+  const res = listScreenshots(src);
+  assert.equal(res.length, 1);
+  assert.ok(isAllowedScreenshotPath(res[0].path, src));
+  assert.ok(!isAllowedScreenshotPath(path.join(dir, '..', 'evil.png'), src));
+});

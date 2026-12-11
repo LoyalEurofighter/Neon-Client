@@ -205,6 +205,7 @@ async function directLaunchMinecraft({
   javaPath,
   username,
   credentials,
+  quickPlayServer,
   onProgress,
   onLog,
   onExit,
@@ -406,6 +407,7 @@ async function directLaunchMinecraft({
     launchUserType,
     '--versionType',
     'Neon-Client',
+    ...(quickPlayServer ? ['--quickPlayMultiplayer', String(quickPlayServer)] : []),
   ];
 
   log(`Spawning Minecraft ${targetMcVersion} (Fabric ${fabricInfo.loaderVersion}) as ${safeUser} [${credentials?.type || 'offline'}] in ${effectiveGameDir}...`);
