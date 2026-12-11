@@ -74,11 +74,13 @@ import com.neonclient.module.impl.misc.PlayerDetectorModule;
 import com.neonclient.module.impl.render.NameProtectModule;
 import com.neonclient.module.impl.render.WindSpawnerBypassModule;
 import com.neonclient.module.impl.render.ArmorHudModule;
+import com.neonclient.module.impl.render.BreadcrumbsModule;
 import com.neonclient.module.impl.render.CombatStatsHudModule;
 import com.neonclient.module.impl.render.CustomCrosshairModule;
 import com.neonclient.module.impl.render.ItemCounterHudModule;
 import com.neonclient.module.impl.render.MaceHudModule;
 import com.neonclient.module.impl.render.PotionHudModule;
+import com.neonclient.module.impl.render.RadarHudModule;
 import com.neonclient.module.impl.render.ShulkerPeekModule;
 import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.module.impl.render.TimeWeatherModule;
@@ -236,6 +238,8 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new CombatStatsHudModule());
         moduleManager.register(new WaypointsModule());
         moduleManager.register(new MaceHudModule());
+        moduleManager.register(new RadarHudModule());
+        moduleManager.register(new BreadcrumbsModule());
 
         // Player
         moduleManager.register(new AutoSprintModule());

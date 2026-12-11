@@ -102,6 +102,23 @@ const SYNC_FILE_MAP = [
   { key: 'hotbarNbt', filename: 'hotbar.nbt' },
 ];
 
+const NEON_CLIENT_CONFIG_REL = path.join('config', 'neon-client');
+
+function copyDirRecursive(srcDir, dstDir) {
+  if (!fs.existsSync(srcDir)) return false;
+  fs.mkdirSync(dstDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = path.join(srcDir, entry.name);
+    const dstPath = path.join(dstDir, entry.name);
+    if (entry.isDirectory()) {
+      copyDirRecursive(srcPath, dstPath);
+    } else if (entry.isFile() && !entry.name.endsWith('.tmp')) {
+      fs.copyFileSync(srcPath, dstPath);
+    }
+  }
+  return true;
+}
+
 function syncSettingsToInstance(sharedDir, gameDir, opts = {}) {
   if (!opts.enabled) return { synced: [] };
   fs.mkdirSync(sharedDir, { recursive: true });
@@ -114,6 +131,13 @@ function syncSettingsToInstance(sharedDir, gameDir, opts = {}) {
     if (fs.existsSync(src)) {
       fs.copyFileSync(src, dst);
       synced.push(item.filename);
+    }
+  }
+  if (opts.neonClientConfig !== false) {
+    const srcNeon = path.join(sharedDir, NEON_CLIENT_CONFIG_REL);
+    const dstNeon = path.join(gameDir, NEON_CLIENT_CONFIG_REL);
+    if (copyDirRecursive(srcNeon, dstNeon)) {
+      synced.push('config/neon-client');
     }
   }
   return { synced };
@@ -130,6 +154,13 @@ function captureSettingsFromInstance(sharedDir, gameDir, opts = {}) {
     if (fs.existsSync(src)) {
       fs.copyFileSync(src, dst);
       captured.push(item.filename);
+    }
+  }
+  if (opts.neonClientConfig !== false) {
+    const srcNeon = path.join(gameDir, NEON_CLIENT_CONFIG_REL);
+    const dstNeon = path.join(sharedDir, NEON_CLIENT_CONFIG_REL);
+    if (copyDirRecursive(srcNeon, dstNeon)) {
+      captured.push('config/neon-client');
     }
   }
   return { captured };

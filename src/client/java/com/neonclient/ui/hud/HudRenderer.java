@@ -11,6 +11,7 @@ import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.module.impl.render.ItemCounterHudModule;
 import com.neonclient.module.impl.render.MaceHudModule;
 import com.neonclient.module.impl.render.PotionHudModule;
+import com.neonclient.module.impl.render.RadarHudModule;
 import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.util.RenderUtils;
 import com.neonclient.util.TpsTracker;
@@ -54,6 +55,7 @@ public class HudRenderer {
         registry.register(new ItemCounterHudElement());
         registry.register(new CombatStatsHudElement());
         registry.register(new MaceHudElement());
+        registry.register(new RadarHudElement());
     }
 
     @EventHandler
@@ -530,5 +532,18 @@ public class HudRenderer {
         @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { MaceHudModule m = mod(client); return m != null && m.isEnabled() && m.shouldRenderLive(mc); }
         @Override public boolean isEditable(MinecraftClient mc, NeonClient client) { MaceHudModule m = mod(client); return m != null && m.isEnabled(); }
         @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { MaceHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class RadarHudElement implements HudElement {
+        private static RadarHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(RadarHudModule.class) : null; }
+        @Override public String getId() { return "radar_hud"; }
+        @Override public String getDisplayName() { return "Radar HUD"; }
+        @Override public int getX(MinecraftClient mc) { RadarHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 6; }
+        @Override public int getY(MinecraftClient mc) { RadarHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 6; }
+        @Override public void setPosition(int x, int y) { RadarHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { RadarHudModule m = mod(client); return m != null ? m.getWidgetSize() : 88; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { RadarHudModule m = mod(client); return m != null ? m.getWidgetSize() : 88; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { RadarHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { RadarHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
     }
 }
