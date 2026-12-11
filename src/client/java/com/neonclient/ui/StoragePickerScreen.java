@@ -38,6 +38,9 @@ public class StoragePickerScreen extends Screen {
     private static final int TEXT = 0xFFF2F5FA;
     private static final int MUTED = 0xFF8A94A6;
 
+    /** What the picker lists. */
+    public enum Source { STORAGES, ALL_BLOCKS, ALL_ITEMS }
+
     private record Entry(String id, String name, ItemStack icon) { }
 
     private final Screen parent;
@@ -55,10 +58,40 @@ public class StoragePickerScreen extends Screen {
     private int px, py, pw, ph, gridX, gridY, gridW, gridH, cols, pitch;
 
     public StoragePickerScreen(Screen parent, BlockColorSetting setting) {
-        super(Text.literal("Storages"));
+        this(parent, setting, Source.STORAGES, "Storages");
+    }
+
+    public StoragePickerScreen(Screen parent, BlockColorSetting setting, Source source, String title) {
+        super(Text.literal(title));
         this.parent = parent;
         this.setting = setting;
         this.working = new LinkedHashMap<>(setting.get());
+        if (source == Source.ALL_BLOCKS) {
+            for (Block block : Registries.BLOCK) {
+                Identifier id = Registries.BLOCK.getId(block);
+                if (block.asItem() == net.minecraft.item.Items.AIR && block != net.minecraft.block.Blocks.AIR
+                        && block != net.minecraft.block.Blocks.CAVE_AIR && block != net.minecraft.block.Blocks.VOID_AIR) {
+                    // blocks without an item (water, fire, portals ...) still get listed, with a barrier icon
+                    entries.add(new Entry(id.toString(), block.getName().getString(),
+                            new ItemStack(net.minecraft.item.Items.BARRIER)));
+                } else if (block.asItem() != net.minecraft.item.Items.AIR) {
+                    entries.add(new Entry(id.toString(), block.getName().getString(), new ItemStack(block.asItem())));
+                }
+            }
+            entries.sort(java.util.Comparator.comparing(e -> e.name));
+            return;
+        }
+        if (source == Source.ALL_ITEMS) {
+            for (net.minecraft.item.Item item : Registries.ITEM) {
+                if (item == net.minecraft.item.Items.AIR) {
+                    continue;
+                }
+                ItemStack stack = new ItemStack(item);
+                entries.add(new Entry(Registries.ITEM.getId(item).toString(), stack.getName().getString(), stack));
+            }
+            entries.sort(java.util.Comparator.comparing(e -> e.name));
+            return;
+        }
         List<String> ids = new ArrayList<>();
         for (String s : new String[]{"chest", "trapped_chest", "ender_chest", "copper_chest", "exposed_copper_chest",
                 "weathered_copper_chest", "oxidized_copper_chest", "waxed_copper_chest", "waxed_exposed_copper_chest",
