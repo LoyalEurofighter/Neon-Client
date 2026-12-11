@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Neon Client Launcher
+Comment=Desktop launcher, modpack manager & auto-updater for Neon-Client (Minecraft 1.21.11 Fabric)
+Exec=neon-client-launcher %U
+Icon=io.github.loyaleurofighter.NeonClientLauncher
+Terminal=false
+Type=Application
+Categories=Game;
+Keywords=minecraft;fabric;modpack;launcher;neon;
+StartupWMClass=Neon Client Launcher

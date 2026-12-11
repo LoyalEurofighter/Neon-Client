@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.loyaleurofighter.NeonClientLauncher</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Neon Client Launcher</name>
+  <summary>Desktop launcher, modpack manager &amp; auto-updater for Neon-Client (Minecraft Fabric)</summary>
+  <description>
+    <p>
+      Neon Client Launcher is a fast, isolated Minecraft Fabric launcher with built-in Neon Performance Pack,
+      unified Modrinth and CurseForge browsing, in-app Java runtimes (GraalVM, Temurin, Azul Zulu),
+      screenshot library, quick-join servers, snapshots, crash log analyzer, themes, and Steam Deck / gamepad support.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.loyaleurofighter.NeonClientLauncher.desktop</launchable>
+  <url type="homepage">https://github.com/LoyalEurofighter/Neon-Client</url>
+  <developer id="io.github.loyaleurofighter">
+    <name>LoyalEurofighter</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+</component>

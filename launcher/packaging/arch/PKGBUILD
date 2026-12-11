@@ -1,0 +1,36 @@
+# Maintainer: LoyalEurofighter <noreply@github.com>
+pkgname=neon-client-launcher-bin
+pkgver=1.6.1
+pkgrel=1
+pkgdesc="Modrinth-style desktop launcher & auto-updater for Neon-Client (Minecraft 1.21.11 Fabric)"
+arch=('x86_64')
+url="https://github.com/LoyalEurofighter/Neon-Client"
+license=('MIT')
+depends=('alsa-lib' 'gtk3' 'libxss' 'nss' 'libsecret')
+optdepends=('jre21-openjdk: system Java 21 runtime (optional, launcher can download GraalVM/Temurin/Zulu in-app)')
+provides=('neon-client-launcher')
+conflicts=('neon-client-launcher')
+source=("https://github.com/LoyalEurofighter/Neon-Client/releases/download/launcher-v${pkgver}/Neon-Client-Launcher-${pkgver}-linux-x64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  install -dm755 "${pkgdir}/opt/neon-client-launcher"
+  cp -a "${srcdir}/Neon-Client-Launcher-${pkgver}-linux-x64/." "${pkgdir}/opt/neon-client-launcher/"
+
+  install -dm755 "${pkgdir}/usr/bin"
+  ln -s /opt/neon-client-launcher/neon-client-launcher "${pkgdir}/usr/bin/neon-client-launcher"
+
+  install -Dm644 "${pkgdir}/opt/neon-client-launcher/resources/app.asar.unpacked/assets/icon.png" \
+    "${pkgdir}/usr/share/icons/hicolor/256x256/apps/neon-client-launcher.png" 2>/dev/null || true
+
+  install -Dm644 /dev/stdin "${pkgdir}/usr/share/applications/neon-client-launcher.desktop" <<EOF
+[Desktop Entry]
+Name=Neon Client Launcher
+Comment=Desktop launcher & auto-updater for Neon-Client (Minecraft 1.21.11 Fabric)
+Exec=/usr/bin/neon-client-launcher %U
+Icon=neon-client-launcher
+Terminal=false
+Type=Application
+Categories=Game;
+EOF
+}

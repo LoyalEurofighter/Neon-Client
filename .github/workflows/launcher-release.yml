@@ -50,7 +50,7 @@ jobs:
           npm ci || npm install
           npm test
 
-      - name: Build Linux packages (AppImage, deb, tar.gz)
+      - name: Build Linux packages (AppImage, deb, pacman, tar.gz)
         working-directory: launcher
         run: npm run build:linux
 
@@ -62,7 +62,56 @@ jobs:
           gh release upload "$TAG" \
             launcher/dist/*.AppImage \
             launcher/dist/*.deb \
+            launcher/dist/*.pacman \
             launcher/dist/*.tar.gz \
+            --clobber
+
+  build-flatpak:
+    needs: meta
+    if: needs.meta.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Flatpak & flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.freedesktop.Platform//24.08 \
+            org.freedesktop.Sdk//24.08 \
+            org.electronjs.Electron2.BaseApp//24.08
+
+      - name: Pack unpacked Electron app
+        working-directory: launcher
+        run: |
+          npm ci || npm install
+          npm run pack
+
+      - name: Build Flatpak bundle (.flatpak)
+        working-directory: launcher
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          flatpak-builder --user --force-clean --repo=flatpak-repo flatpak-build \
+            packaging/flatpak/io.github.loyaleurofighter.NeonClientLauncher.yml
+          flatpak build-bundle flatpak-repo \
+            "dist/Neon-Client-Launcher-${VERSION}-linux-x86_64.flatpak" \
+            io.github.loyaleurofighter.NeonClientLauncher
+
+      - name: Upload Flatpak bundle to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ needs.meta.outputs.tag }}"
+          gh release upload "$TAG" \
+            launcher/dist/*.flatpak \
             --clobber
 
   build-windows:

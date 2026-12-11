@@ -479,3 +479,17 @@ test('Phase 3: Settings sync, conflict checker, snapshots/rollback, crash analyz
   const win = pt.createDesktopShortcut({ packId: 'p1', packName: 'Neon Pack', desktopDir: desk, platform: 'win32' });
   assert.ok(win.filePath.endsWith('.cmd'));
 });
+
+test('selfUpdater prefers .flatpak when FLATPAK_ID is set', () => {
+  const { pickLauncherUpdate } = require('../src/main/selfUpdater');
+  const releases = [{
+    tag_name: 'launcher-v2.0.0',
+    assets: [
+      { name: 'Neon-Client-Launcher-2.0.0-linux-x86_64.AppImage', browser_download_url: 'https://x/a' },
+      { name: 'Neon-Client-Launcher-2.0.0-linux-x86_64.flatpak', browser_download_url: 'https://x/f' },
+      { name: 'Neon-Client-Launcher-2.0.0-linux-x64.pacman', browser_download_url: 'https://x/p' },
+    ],
+  }];
+  const fp = pickLauncherUpdate(releases, '1.6.0', 'linux', { FLATPAK_ID: 'io.github.loyaleurofighter.NeonClientLauncher' });
+  assert.equal(fp.asset.name, 'Neon-Client-Launcher-2.0.0-linux-x86_64.flatpak');
+});

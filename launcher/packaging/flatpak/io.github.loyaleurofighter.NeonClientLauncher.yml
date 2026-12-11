@@ -1,0 +1,43 @@
+app-id: io.github.loyaleurofighter.NeonClientLauncher
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '24.08'
+command: neon-client-launcher
+separate-locales: false
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=all
+  - --filesystem=home
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.freedesktop.Notifications
+  - --env=ELECTRON_OZONE_PLATFORM_HINT=auto
+
+modules:
+  - name: neon-client-launcher
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/neon-client-launcher /app/bin
+      - cp -a linux-unpacked/. /app/neon-client-launcher/
+      - install -Dm755 neon-client-launcher.sh /app/bin/neon-client-launcher
+      - install -Dm644 io.github.loyaleurofighter.NeonClientLauncher.desktop /app/share/applications/io.github.loyaleurofighter.NeonClientLauncher.desktop
+      - install -Dm644 io.github.loyaleurofighter.NeonClientLauncher.metainfo.xml /app/share/metainfo/io.github.loyaleurofighter.NeonClientLauncher.metainfo.xml
+      - install -Dm644 icon.png /app/share/icons/hicolor/256x256/apps/io.github.loyaleurofighter.NeonClientLauncher.png
+    sources:
+      - type: dir
+        path: ../../dist/linux-unpacked
+        dest: linux-unpacked
+      - type: file
+        path: neon-client-launcher.sh
+      - type: file
+        path: io.github.loyaleurofighter.NeonClientLauncher.desktop
+      - type: file
+        path: io.github.loyaleurofighter.NeonClientLauncher.metainfo.xml
+      - type: file
+        path: ../../assets/icon.png

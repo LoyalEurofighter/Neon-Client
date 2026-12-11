@@ -46,12 +46,17 @@ function pickLauncherUpdate(rawReleases, currentVersion, platform = process.plat
         assets.find((a) => /\.exe$/i.test(a.name));
     }
   } else if (platform === 'linux') {
-    if (env.APPIMAGE) {
+    if (env.FLATPAK_ID) {
+      asset = assets.find((a) => /\.flatpak$/i.test(a.name));
+    }
+    if (!asset && env.APPIMAGE) {
       asset = assets.find((a) => /\.AppImage$/i.test(a.name));
     }
     if (!asset) {
       asset =
         assets.find((a) => /\.AppImage$/i.test(a.name)) ||
+        assets.find((a) => /\.flatpak$/i.test(a.name)) ||
+        assets.find((a) => /\.pacman$/i.test(a.name)) ||
         assets.find((a) => /\.deb$/i.test(a.name)) ||
         assets.find((a) => /\.tar\.gz$/i.test(a.name));
     }
