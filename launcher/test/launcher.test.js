@@ -85,7 +85,7 @@ test('OS defaults, Mojang rules, and Maven paths work cross-platform', () => {
     getDefaultMinecraftDir('win32', { APPDATA: 'C:\\Users\\Test\\AppData\\Roaming' }, 'C:\\Users\\Test'),
     path.join('C:\\Users\\Test\\AppData\\Roaming', '.minecraft')
   );
-  assert.equal(getDefaultMinecraftDir('linux', {}, '/home/tester'), '/home/tester/.minecraft');
+  assert.equal(getDefaultMinecraftDir('linux', {}, '/home/tester'), path.join('/home/tester', '.minecraft'));
 
   assert.equal(ruleMatches([{ action: 'allow', os: { name: 'linux' } }], 'linux'), true);
   assert.equal(ruleMatches([{ action: 'allow', os: { name: 'osx' } }], 'win32'), false);
@@ -93,4 +93,65 @@ test('OS defaults, Mojang rules, and Maven paths work cross-platform', () => {
     mavenCoordinateToPath('net.fabricmc:fabric-loader:0.20.1'),
     'net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar'
   );
+});
+
+const fs = require('node:fs');
+const os = require('node:os');
+const { AuthManager, buildMicrosoftAuthUrl, cleanBearerToken, maskToken } = require('../src/main/authManager');
+const { validateSkinPng } = require('../src/main/skinManager');
+const { COMPANION_MODS, getPerformancePackDefaults } = require('../src/main/modUpdater');
+
+test('Neon Performance Pack includes all 12 verified MC 1.21.11 optimization mods', () => {
+  const defaults = getPerformancePackDefaults();
+  assert.equal(Object.keys(COMPANION_MODS).length, 12);
+  assert.equal(defaults.fabricApi, true);
+  assert.equal(defaults.sodium, true);
+  assert.equal(defaults.lithium, true);
+  assert.equal(defaults.ferriteCore, true);
+  assert.equal(defaults.immediatelyFast, true);
+  assert.equal(defaults.entityCulling, true);
+  assert.equal(defaults.moreCulling, true);
+  assert.equal(defaults.badOptimizations, true);
+  assert.equal(defaults.dynamicFps, true);
+});
+
+test('AuthManager builds valid Microsoft OAuth URL and persists offline/token accounts', async () => {
+  const url = buildMicrosoftAuthUrl();
+  assert.ok(url.startsWith('https://login.live.com/oauth20_authorize.srf?'));
+  assert.ok(url.includes('00000000402b5328'));
+  assert.equal(cleanBearerToken('Bearer eyJtest123'), 'eyJtest123');
+  assert.equal(maskToken('eyJhbGciOiJIUzI1NiJ9.abcdef'), 'eyJhbG••••cdef');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-auth-test-'));
+  try {
+    const auth = new AuthManager(tmpDir, null);
+    const offline = auth.addOfflineAccount('NeonTester');
+    assert.equal(offline.account.username, 'NeonTester');
+    assert.equal(offline.account.type, 'offline');
+
+    const restored = new AuthManager(tmpDir, null);
+    assert.equal(restored.listPublic().accounts.length, 1);
+    assert.equal(restored.getActivePublic().username, 'NeonTester');
+
+    const creds = await restored.resolveLaunchCredentials();
+    assert.equal(creds.username, 'NeonTester');
+    assert.equal(creds.userType, 'legacy');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('validateSkinPng accepts 64x64 & 64x32 PNG headers and rejects invalid sizes', () => {
+  const makeFakePngHeader = (w, h) => {
+    const buf = Buffer.alloc(32);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+    buf.writeUInt32BE(w, 16);
+    buf.writeUInt32BE(h, 20);
+    return buf;
+  };
+
+  assert.deepEqual(validateSkinPng(makeFakePngHeader(64, 64)), { width: 64, height: 64 });
+  assert.deepEqual(validateSkinPng(makeFakePngHeader(64, 32)), { width: 64, height: 32 });
+  assert.throws(() => validateSkinPng(makeFakePngHeader(128, 128)), /Invalid Minecraft skin dimensions/);
+  assert.throws(() => validateSkinPng(Buffer.from('not-a-png')), /valid PNG/);
 });

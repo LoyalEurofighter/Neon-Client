@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { getDefaultMinecraftDir } = require('./utils');
+const { getPerformancePackDefaults } = require('./modUpdater');
 
 function getDefaultConfig() {
   const totalGb = Math.max(4, Math.floor(os.totalmem() / (1024 ** 3)));
@@ -17,12 +18,8 @@ function getDefaultConfig() {
     autoUpdateMod: true,
     autoCheckLauncherUpdates: true,
     closeOnLaunch: false,
-    companions: {
-      fabricApi: true,
-      sodium: true,
-      lithium: false,
-      modmenu: true,
-    },
+    performancePackEnabled: true,
+    companions: getPerformancePackDefaults(),
   };
 }
 

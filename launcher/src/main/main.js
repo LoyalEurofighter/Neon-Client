@@ -1,17 +1,26 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage } = require('electron');
 
 const { ConfigStore } = require('./configStore');
+const { AuthManager } = require('./authManager');
+const {
+  readLocalSkinFile,
+  fetchTextureAsDataUri,
+  fetchSkinByUsername,
+  uploadSkinBufferToMojang,
+  setMojangCape,
+} = require('./skinManager');
 const { detectMinecraftInstalls, detectJava21, compareVersions } = require('./utils');
 const {
   MC_VERSION,
   COMPANION_MODS,
+  getPerformancePackDefaults,
   fetchModReleases,
   readInstalledState,
   installModRelease,
-  syncCompanionMod,
+  syncAllCompanions,
 } = require('./modUpdater');
 const {
   checkLauncherUpdate,
@@ -26,6 +35,7 @@ const {
 
 let mainWindow = null;
 let configStore = null;
+let authManager = null;
 let cachedModReleases = [];
 let cachedLauncherUpdate = null;
 let downloadedLauncherUpdatePath = null;
@@ -58,10 +68,10 @@ function getIconDataUri() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1120,
-    height: 700,
-    minWidth: 940,
-    minHeight: 620,
+    width: 1160,
+    height: 730,
+    minWidth: 960,
+    minHeight: 640,
     frame: false,
     show: false,
     backgroundColor: '#0b0c10',
@@ -114,6 +124,8 @@ function registerIpc() {
       javaInfo,
       installedState,
       companionsMeta: COMPANION_MODS,
+      performancePackDefaults: getPerformancePackDefaults(),
+      auth: authManager.listPublic(),
       isGameRunning: Boolean(activeGameProcess),
     };
   });
@@ -165,7 +177,161 @@ function registerIpc() {
     return true;
   });
 
-  // Mod releases & updater
+  // ---- Authentication (Microsoft OAuth, User Access Token, Offline) ----
+  ipcMain.handle('auth:loginMicrosoft', async () => {
+    const res = await authManager.loginWithMicrosoft(BrowserWindow, mainWindow, emitLog);
+    // Auto-switch to Direct Launch when user signs in directly inside the Neon Launcher
+    const config = configStore.update({ launchMode: 'direct', username: res.account.username });
+    return { ...res, config };
+  });
+
+  ipcMain.handle('auth:loginToken', async (_event, payload) => {
+    const res = await authManager.loginWithToken(payload || {}, emitLog);
+    const config = configStore.update({ launchMode: 'direct', username: res.account.username });
+    return { ...res, config };
+  });
+
+  ipcMain.handle('auth:addOffline', async (_event, username) => {
+    const res = authManager.addOfflineAccount(username, emitLog);
+    const config = configStore.update({ username: res.account.username });
+    return { ...res, config };
+  });
+
+  ipcMain.handle('auth:setActive', (_event, accountId) => {
+    const state = authManager.setActiveAccount(accountId);
+    const active = authManager.getActivePublic();
+    const config = active ? configStore.update({ username: active.username }) : configStore.get();
+    return { state, config };
+  });
+
+  ipcMain.handle('auth:remove', (_event, accountId) => {
+    const state = authManager.removeAccount(accountId);
+    return { state };
+  });
+
+  // ---- Skin Studio & Capes ----
+  ipcMain.handle('skin:getActiveTexture', async () => {
+    const active = authManager.getActivePublic();
+    if (!active) return { dataUri: null, variant: 'classic' };
+
+    if (active.localSkinPath && fs.existsSync(active.localSkinPath)) {
+      try {
+        const local = await readLocalSkinFile(active.localSkinPath);
+        return { dataUri: local.dataUri, variant: active.skinVariant || 'classic', source: 'local' };
+      } catch {
+        // fall through to remote skinUrl
+      }
+    }
+    if (active.skinUrl) {
+      try {
+        const dataUri = await fetchTextureAsDataUri(active.skinUrl);
+        return { dataUri, variant: active.skinVariant || 'classic', source: 'mojang' };
+      } catch (err) {
+        emitLog(`Could not load Mojang skin texture: ${err.message}`, 'warn');
+      }
+    }
+    return { dataUri: null, variant: active.skinVariant || 'classic', source: 'default' };
+  });
+
+  ipcMain.handle('skin:pickFile', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Minecraft Skin (.png, 64x64 or 64x32)',
+      properties: ['openFile'],
+      filters: [{ name: 'Minecraft Skin PNG', extensions: ['png'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return null;
+    const loaded = await readLocalSkinFile(res.filePaths[0]);
+    return {
+      filePath: loaded.filePath,
+      width: loaded.width,
+      height: loaded.height,
+      dataUri: loaded.dataUri,
+    };
+  });
+
+  ipcMain.handle('skin:importUsername', async (_event, username) => {
+    emitLog(`Importing skin from Mojang player "${username}"...`);
+    const fetched = await fetchSkinByUsername(username);
+    // Save a local copy in userData/skins so it can be uploaded or kept offline
+    const skinsDir = path.join(app.getPath('userData'), 'skins');
+    await fs.promises.mkdir(skinsDir, { recursive: true });
+    const savedPath = path.join(skinsDir, `import-${fetched.username.toLowerCase()}.png`);
+    await fs.promises.writeFile(savedPath, fetched.buffer);
+    return {
+      filePath: savedPath,
+      username: fetched.username,
+      variant: fetched.variant,
+      dataUri: fetched.dataUri,
+    };
+  });
+
+  ipcMain.handle('skin:apply', async (_event, { filePath, variant }) => {
+    if (!filePath || !fs.existsSync(filePath)) {
+      throw new Error('Choose a PNG skin file or import a player skin first.');
+    }
+    const loaded = await readLocalSkinFile(filePath);
+    const normalizedVariant = variant === 'slim' ? 'slim' : 'classic';
+    const active = authManager.getActivePublic();
+
+    // Save persistent local copy for this account
+    const skinsDir = path.join(app.getPath('userData'), 'skins');
+    await fs.promises.mkdir(skinsDir, { recursive: true });
+    const persistedPath = path.join(skinsDir, `${(active?.username || 'default').toLowerCase()}.png`);
+    await fs.promises.writeFile(persistedPath, loaded.buffer);
+
+    if (active && active.canEditMojangSkin) {
+      const creds = await authManager.resolveLaunchCredentials(emitLog);
+      emitLog(`Uploading ${normalizedVariant} skin to Mojang for ${active.username}...`);
+      const updated = await uploadSkinBufferToMojang(creds.accessToken, loaded.buffer, normalizedVariant);
+      authManager.updateActiveProfileMeta({
+        skinUrl: updated.skinUrl,
+        skinVariant: updated.skinVariant,
+        localSkinPath: persistedPath,
+      });
+      emitLog(`Skin updated on Mojang for ${active.username}!`, 'success');
+      return {
+        uploadedToMojang: true,
+        auth: authManager.listPublic(),
+        dataUri: loaded.dataUri,
+        variant: updated.skinVariant,
+      };
+    }
+
+    if (active) {
+      authManager.updateActiveProfileMeta({
+        skinVariant: normalizedVariant,
+        localSkinPath: persistedPath,
+      });
+    }
+    emitLog(`Saved local skin preview (${normalizedVariant}). Sign in with Microsoft or a Mojang User Token to sync to Mojang servers.`);
+    return {
+      uploadedToMojang: false,
+      auth: authManager.listPublic(),
+      dataUri: loaded.dataUri,
+      variant: normalizedVariant,
+    };
+  });
+
+  ipcMain.handle('skin:setCape', async (_event, capeId) => {
+    const active = authManager.getActivePublic();
+    if (!active || !active.canEditMojangSkin) {
+      throw new Error('Sign in with Microsoft or a verified Mojang token to equip capes.');
+    }
+    const creds = await authManager.resolveLaunchCredentials(emitLog);
+    const res = await setMojangCape(creds.accessToken, capeId || null);
+    const updatedCapes = (active.capes || []).map((c) => ({
+      ...c,
+      active: Boolean(res.activeCapeId && c.id === res.activeCapeId),
+    }));
+    authManager.updateActiveProfileMeta({
+      capes: updatedCapes,
+      activeCapeId: res.activeCapeId,
+    });
+    emitLog(res.activeCapeId ? 'Equipped Mojang cape!' : 'Hidden Mojang cape.', 'success');
+    return { auth: authManager.listPublic() };
+  });
+
+  // ---- Modpack & Mod Releases ----
   ipcMain.handle('mod:checkReleases', async () => {
     emitLog('Checking GitHub for Neon-Client releases...');
     try {
@@ -218,7 +384,17 @@ function registerIpc() {
     return { installed, release: targetRelease };
   });
 
-  // Launcher self-updater
+  ipcMain.handle('mod:syncPerformancePack', async () => {
+    const config = configStore.get();
+    emitLog('Syncing Neon Performance Pack (MC 1.21.11 Fabric)...');
+    const results = await syncAllCompanions(config.minecraftDir, config.companions, emitProgress, emitLog);
+    const installed = readInstalledState(config.minecraftDir);
+    emitProgress({ stage: 'idle', label: 'Neon Performance Pack synced!', percent: 100 });
+    emitLog(`Neon Performance Pack ready (${Object.keys(installed.companions || {}).length} mods synced).`, 'success');
+    return { installed, results };
+  });
+
+  // ---- Launcher Self-Updater ----
   ipcMain.handle('launcher:checkUpdate', async () => {
     emitLog(`Checking for Neon Client Launcher updates (current v${app.getVersion()})...`);
     try {
@@ -254,7 +430,7 @@ function registerIpc() {
     return applyLauncherUpdate(downloadedLauncherUpdatePath, app, shell, emitLog);
   });
 
-  // Main Play / Launch pipeline
+  // ---- Main Play / Launch Pipeline ----
   ipcMain.handle('game:launch', async () => {
     if (activeGameProcess) {
       throw new Error('Minecraft is already running.');
@@ -293,15 +469,8 @@ function registerIpc() {
       emitLog(`Neon-Client ${installed.installedTag} already synced.`);
     }
 
-    // Step 2: Sync Fabric API (required) + chosen companion mods
-    for (const key of Object.keys(COMPANION_MODS)) {
-      const enabled = COMPANION_MODS[key].required || Boolean(config.companions?.[key]);
-      try {
-        await syncCompanionMod(mcDir, key, enabled, emitProgress, emitLog);
-      } catch (err) {
-        emitLog(`Companion mod (${key}) sync warning: ${err.message}`, 'warn');
-      }
-    }
+    // Step 2: Sync Fabric API + Neon Performance Pack mods
+    await syncAllCompanions(mcDir, config.companions, emitProgress, emitLog);
 
     // Step 3: Ensure Fabric Loader 1.21.11 profile
     const fabricInfo = await ensureFabricProfile(
@@ -315,6 +484,7 @@ function registerIpc() {
 
     // Step 4: Launch!
     if (config.launchMode === 'direct') {
+      const credentials = await authManager.resolveLaunchCredentials(emitLog);
       activeGameProcess = await directLaunchMinecraft({
         mcDir,
         fabricInfo,
@@ -322,6 +492,7 @@ function registerIpc() {
         jvmArgs: config.jvmArgs,
         javaPath: config.javaPath,
         username: config.username,
+        credentials,
         onProgress: emitProgress,
         onLog: (line) => emitLog(line, line.startsWith('[STDERR]') ? 'warn' : 'game'),
         onExit: (code) => {
@@ -337,6 +508,7 @@ function registerIpc() {
         launched: true,
         mode: 'direct',
         installed: readInstalledState(mcDir),
+        auth: authManager.listPublic(),
       };
     }
 
@@ -366,7 +538,9 @@ function registerIpc() {
 }
 
 app.whenReady().then(() => {
-  configStore = new ConfigStore(app.getPath('userData'));
+  const userData = app.getPath('userData');
+  configStore = new ConfigStore(userData);
+  authManager = new AuthManager(userData, safeStorage);
   registerIpc();
   createWindow();
 

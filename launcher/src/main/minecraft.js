@@ -194,6 +194,7 @@ async function directLaunchMinecraft({
   jvmArgs,
   javaPath,
   username,
+  credentials,
   onProgress,
   onLog,
   onExit,
@@ -344,13 +345,18 @@ async function directLaunchMinecraft({
     await Promise.all(workers);
   }
 
-  // 6. Build JVM + Game arguments
-  const safeUser = (username || 'NeonPlayer').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16) || 'NeonPlayer';
-  const offlineUuid = crypto
+  // 6. Build JVM + Game arguments (supports Microsoft OAuth, User Token, and Offline accounts)
+  const effectiveUser = credentials?.username || username || 'NeonPlayer';
+  const safeUser = effectiveUser.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16) || 'NeonPlayer';
+  const fallbackOfflineUuid = crypto
     .createHash('md5')
     .update(`OfflinePlayer:${safeUser}`)
     .digest('hex')
     .replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5');
+
+  const launchUuid = credentials?.uuid || fallbackOfflineUuid;
+  const launchToken = credentials?.accessToken || '0';
+  const launchUserType = credentials?.userType || 'legacy';
 
   const nativesDir = path.join(mcDir, 'versions', fabricInfo.profileId, 'natives');
   await fs.promises.mkdir(nativesDir, { recursive: true });
@@ -365,7 +371,7 @@ async function directLaunchMinecraft({
     ...extraJvm,
     `-Djava.library.path=${nativesDir}`,
     '-Dminecraft.launcher.brand=Neon-Client-Launcher',
-    '-Dminecraft.launcher.version=1.0.0',
+    '-Dminecraft.launcher.version=1.1.0',
     '-cp',
     classpath.join(cpSep),
     mainClass,
@@ -380,16 +386,16 @@ async function directLaunchMinecraft({
     '--assetIndex',
     assetIndexId,
     '--uuid',
-    offlineUuid,
+    launchUuid,
     '--accessToken',
-    '0',
+    launchToken,
     '--userType',
-    'legacy',
+    launchUserType,
     '--versionType',
     'Neon-Client',
   ];
 
-  log(`Spawning Minecraft ${MC_VERSION} (Fabric ${fabricInfo.loaderVersion}) as ${safeUser}...`);
+  log(`Spawning Minecraft ${MC_VERSION} (Fabric ${fabricInfo.loaderVersion}) as ${safeUser} [${credentials?.type || 'offline'}]...`);
   if (onProgress) onProgress({ stage: 'running', label: 'Minecraft is running!', percent: 100 });
 
   const child = spawn(resolvedJava, args, {

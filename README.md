@@ -45,10 +45,10 @@
 - **Fabric API:** `0.141.7+1.21.11` (or newer for `1.21.11`)
 
 ### Option 1 — Neon Client Launcher (Recommended · Windows & Linux)
-1. Download the **Neon Client Launcher** from the [**Launcher Release**](https://github.com/LoyalEurofighter/Neon-Client/releases/tag/launcher-v1.0.0):
+1. Download the **Neon Client Launcher** from the [**Launcher Release (`v1.1.0`)**](https://github.com/LoyalEurofighter/Neon-Client/releases/tag/launcher-v1.1.0):
    - **Windows:** `Neon-Client-Launcher-Setup-*.exe` (installer) or `Neon-Client-Launcher-Portable-*.exe`
-   - **Linux:** `Neon-Client-Launcher-*-linux-x64.AppImage`, `.deb`, or `.tar.gz`
-2. Open the launcher and click **`LAUNCH NEON`** — it automatically installs Fabric `1.21.11`, **Fabric API**, optional performance mods (**Sodium**, **Lithium**, **Mod Menu**), and auto-updates both **Neon-Client** and the **Launcher** itself.
+   - **Linux:** `Neon-Client-Launcher-*-linux-x86_64.AppImage`, `.deb`, or `.tar.gz`
+2. Sign in with **Microsoft**, a **User Access Token**, or an **Offline** test account, customize your **Skin & Cape** in the built-in Skin Studio, and click **`LAUNCH NEON`** — it automatically installs Fabric `1.21.11`, **Neon-Client**, the 12-mod **Neon Performance Pack** (`Sodium`, `Sodium Extra`, `Reese's Sodium Options`, `Lithium`, `FerriteCore`, `ImmediatelyFast`, `Entity Culling`, `MoreCulling`, `BadOptimizations`, `Dynamic FPS`, `Mod Menu`), and auto-updates both the mod and launcher.
 
 ### Option 2 — Manual Fabric Mod JAR
 1. Download the latest `neon-client-v*-mc1.21.11.jar` from the [**Releases**](https://github.com/LoyalEurofighter/Neon-Client/releases/latest) page.

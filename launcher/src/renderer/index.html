@@ -22,14 +22,15 @@
       <div class="titlebar-brand">
         <img src="../../assets/icon.png" alt="Ne" class="brand-mini-icon" />
         <span class="brand-title">NEON CLIENT</span>
-        <span class="brand-edition" id="launcher-version-tag">v1.0.0</span>
+        <span class="brand-edition" id="launcher-version-tag">v1.1.0</span>
       </div>
 
       <!-- Sliding Liquid Glass Navigation Pill Bar -->
       <nav class="nav-pill-bar" role="tablist" aria-label="Launcher navigation">
         <div class="nav-pill-indicator" id="nav-indicator"></div>
         <button class="nav-tab active" data-tab="play" role="tab" aria-selected="true">Play</button>
-        <button class="nav-tab" data-tab="versions" role="tab" aria-selected="false">Versions &amp; Mods</button>
+        <button class="nav-tab" data-tab="versions" role="tab" aria-selected="false">Modpack &amp; Versions</button>
+        <button class="nav-tab" data-tab="account" role="tab" aria-selected="false">Account &amp; Skin</button>
         <button class="nav-tab" data-tab="settings" role="tab" aria-selected="false">Settings</button>
         <button class="nav-tab" data-tab="console" role="tab" aria-selected="false">
           Console
@@ -51,7 +52,7 @@
       </div>
     </header>
 
-    <!-- Launcher Self-Update Banner (slides in smoothly when launcher update exists) -->
+    <!-- Launcher Self-Update Banner -->
     <div class="update-banner" id="launcher-update-banner" hidden>
       <div class="update-banner-left">
         <span class="update-badge">LAUNCHER UPDATE</span>
@@ -67,7 +68,7 @@
 
     <!-- Main Stage -->
     <main class="stage">
-      <!-- Periodic Table Neon Element Badge (top-right, matches in-game RenderUtils.drawNeonElementBadge) -->
+      <!-- Periodic Table Neon Element Badge (top-right, exact in-game tile) -->
       <div class="neon-element-tile" title="Neon — Atomic Number 10 · 20.18">
         <span class="tile-number">10</span>
         <img src="../../assets/icon.png" alt="Ne" class="tile-logo" />
@@ -81,12 +82,17 @@
           <div class="hero-block">
             <div class="hero-kicker">MINECRAFT 1.21.11 · FABRIC EDITION</div>
             <h1 class="hero-title">NEON CLIENT</h1>
-            <p class="hero-subtitle" id="hero-status-subtitle">
-              Liquid Glass Fabric utility client with automatic updates and seamless profile sync.
+            <p class="hero-subtitle">
+              Liquid Glass Fabric utility client paired with the Neon Performance Pack, automatic updates, and built-in Skin Studio.
             </p>
 
-            <!-- Compact Status & Quick Controls Row -->
+            <!-- Compact Status & Account Pill Row -->
             <div class="status-row">
+              <button class="glass-chip glass-chip-clickable" id="play-account-chip" title="Manage account & skin">
+                <canvas id="play-avatar-canvas" width="20" height="20" class="mini-avatar"></canvas>
+                <span id="play-account-name">Not signed in</span>
+                <span class="chip-tag" id="play-account-badge">SIGN IN</span>
+              </button>
               <div class="glass-chip" id="mod-status-chip">
                 <span class="status-led" id="mod-status-led"></span>
                 <span id="mod-status-text">Checking latest release...</span>
@@ -118,24 +124,22 @@
                 </div>
               </div>
 
-              <div class="companion-strip">
-                <span class="field-label">INCLUDED FABRIC MODS</span>
-                <div class="companion-pills" id="play-companion-pills">
-                  <label class="mini-toggle-pill locked" title="Required by Neon Client">
-                    <input type="checkbox" checked disabled />
-                    <span>Fabric API</span>
-                  </label>
-                  <label class="mini-toggle-pill">
-                    <input type="checkbox" data-companion="sodium" />
-                    <span>Sodium</span>
-                  </label>
-                  <label class="mini-toggle-pill">
-                    <input type="checkbox" data-companion="lithium" />
-                    <span>Lithium</span>
-                  </label>
-                  <label class="mini-toggle-pill">
-                    <input type="checkbox" data-companion="modmenu" />
-                    <span>Mod Menu</span>
+              <!-- Neon Performance Pack Highlight Card -->
+              <div class="perf-pack-card">
+                <div class="perf-pack-info">
+                  <div class="perf-pack-title-row">
+                    <span class="perf-pack-title">Neon Performance Pack</span>
+                    <span class="pill-tag emerald" id="perf-pack-count-pill">12 MODS</span>
+                  </div>
+                  <div class="perf-pack-sub">
+                    Sodium + Extra + Lithium + FerriteCore + ImmediatelyFast + Entity &amp; MoreCulling + BadOptimizations + Dynamic FPS
+                  </div>
+                </div>
+                <div class="perf-pack-controls">
+                  <button class="text-link-btn" id="btn-customize-pack">Customize</button>
+                  <label class="neon-switch" title="Enable / disable the full Neon Performance Pack">
+                    <input type="checkbox" id="toggle-perf-pack" />
+                    <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
                   </label>
                 </div>
               </div>
@@ -181,31 +185,167 @@
         </div>
       </section>
 
-      <!-- TAB 2: VERSIONS & MODS -->
+      <!-- TAB 2: MODPACK & VERSIONS -->
       <section class="view" id="view-versions" role="tabpanel">
         <div class="section-header-row">
           <div>
-            <h2 class="section-title">VERSIONS &amp; MODS</h2>
-            <p class="section-desc">Switch between any Neon Client GitHub release or manage bundled Fabric 1.21.11 mods.</p>
+            <h2 class="section-title">MODPACK &amp; VERSIONS</h2>
+            <p class="section-desc">Curated MC 1.21.11 Fabric performance modpack bundled with Neon Client + release switcher.</p>
           </div>
           <div class="section-actions">
-            <button class="glass-pill-btn glass-pill-sm" id="btn-refresh-releases">Refresh List</button>
-            <button class="glass-pill-btn glass-pill-sm" id="btn-versions-open-mods">Open Mods Folder</button>
+            <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-sync-pack-now">Sync Pack Now</button>
+            <button class="glass-pill-btn glass-pill-sm" id="btn-refresh-releases">Refresh Releases</button>
+            <button class="glass-pill-btn glass-pill-sm" id="btn-versions-open-mods">Mods Folder</button>
           </div>
         </div>
 
-        <div class="glass-panel versions-list-panel">
-          <div class="panel-header">
-            <span class="panel-title">AVAILABLE RELEASES</span>
-            <span class="panel-meta" id="versions-count-meta">0 releases</span>
+        <div class="modpack-split">
+          <!-- Left: Curated Neon Performance Pack -->
+          <div class="glass-panel pack-panel">
+            <div class="panel-header">
+              <span class="panel-title">NEON PERFORMANCE PACK (MC 1.21.11)</span>
+              <div class="inline-btn-group">
+                <button class="text-link-btn" id="btn-pack-enable-all">Enable All</button>
+                <span class="muted">·</span>
+                <button class="text-link-btn" id="btn-pack-minimal">Core Only</button>
+              </div>
+            </div>
+            <div class="pack-mods-list" id="pack-mods-list"></div>
           </div>
-          <div class="versions-list" id="versions-list">
-            <div class="empty-state">Loading releases from GitHub...</div>
+
+          <!-- Right: Neon Client GitHub Releases -->
+          <div class="glass-panel versions-list-panel">
+            <div class="panel-header">
+              <span class="panel-title">NEON CLIENT RELEASES</span>
+              <span class="panel-meta" id="versions-count-meta">0 releases</span>
+            </div>
+            <div class="versions-list" id="versions-list">
+              <div class="empty-state">Loading releases from GitHub...</div>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 3: SETTINGS -->
+      <!-- TAB 3: ACCOUNT & SKIN STUDIO -->
+      <section class="view" id="view-account" role="tabpanel">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">ACCOUNT &amp; SKIN STUDIO</h2>
+            <p class="section-desc">Sign in with Microsoft or a Minecraft User Token, manage saved accounts, and change your skin &amp; cape.</p>
+          </div>
+        </div>
+
+        <div class="account-grid">
+          <!-- Left: Authentication & Saved Accounts -->
+          <div class="glass-panel auth-panel">
+            <div class="panel-header">
+              <span class="panel-title">AUTHENTICATION</span>
+              <span class="panel-meta" id="auth-active-meta">No active account</span>
+            </div>
+
+            <!-- Microsoft Sign-In Button -->
+            <button class="glass-pill-btn glass-pill-ms" id="btn-login-microsoft">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="1" y="1" width="6.5" height="6.5" fill="#f25022"/>
+                <rect x="8.5" y="1" width="6.5" height="6.5" fill="#7fba00"/>
+                <rect x="1" y="8.5" width="6.5" height="6.5" fill="#00a4ef"/>
+                <rect x="8.5" y="8.5" width="6.5" height="6.5" fill="#ffb900"/>
+              </svg>
+              <span>Sign in with Microsoft</span>
+            </button>
+
+            <!-- User Access Token Login -->
+            <div class="auth-divider"><span>OR LOGIN WITH USER TOKEN</span></div>
+
+            <div class="token-form">
+              <input type="password" id="input-user-token" class="glass-input" placeholder="Paste Minecraft Access Token (Bearer / JWT)..." autocomplete="off" />
+              <div class="token-row-sub">
+                <input type="text" id="input-token-username" class="glass-input" maxlength="16" placeholder="Optional username (custom tokens)" />
+                <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-login-token">Sign in with Token</button>
+              </div>
+            </div>
+
+            <!-- Offline / Test Account -->
+            <div class="auth-divider"><span>OR OFFLINE / LOCAL TEST ACCOUNT</span></div>
+            <div class="input-with-btn">
+              <input type="text" id="input-offline-username" class="glass-input" maxlength="16" placeholder="Offline username (e.g. NeonTester)" />
+              <button class="glass-pill-btn glass-pill-sm" id="btn-add-offline">Add</button>
+            </div>
+
+            <!-- Saved Accounts List -->
+            <div class="accounts-section">
+              <span class="field-label">SAVED ACCOUNTS</span>
+              <div class="accounts-list" id="accounts-list">
+                <div class="empty-state">No accounts added yet.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Skin Studio & Capes -->
+          <div class="glass-panel skin-panel">
+            <div class="panel-header">
+              <span class="panel-title">SKIN STUDIO</span>
+              <span class="panel-meta" id="skin-status-meta">Classic Model</span>
+            </div>
+
+            <div class="skin-stage">
+              <div class="skin-preview-box">
+                <div class="skin-canvas-wrap">
+                  <div class="skin-view-col">
+                    <canvas id="skin-canvas-front" width="128" height="256" class="skin-canvas"></canvas>
+                    <span class="skin-view-label">FRONT</span>
+                  </div>
+                  <div class="skin-view-col">
+                    <canvas id="skin-canvas-back" width="128" height="256" class="skin-canvas"></canvas>
+                    <span class="skin-view-label">BACK</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="skin-controls">
+                <div class="field-group">
+                  <span class="field-label">MODEL VARIANT</span>
+                  <div class="variant-pills">
+                    <button class="glass-pill-btn glass-pill-sm active-variant" id="btn-variant-classic" data-variant="classic">Classic (Steve)</button>
+                    <button class="glass-pill-btn glass-pill-sm" id="btn-variant-slim" data-variant="slim">Slim (Alex)</button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <span class="field-label">LOAD SKIN FROM FILE</span>
+                  <div class="input-with-btn">
+                    <input type="text" id="skin-file-label" class="glass-input" placeholder="No PNG selected..." readonly />
+                    <button class="glass-pill-btn glass-pill-sm" id="btn-pick-skin">Browse PNG</button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <span class="field-label">IMPORT FROM MINECRAFT USERNAME</span>
+                  <div class="input-with-btn">
+                    <input type="text" id="input-skin-username" class="glass-input" maxlength="16" placeholder="e.g. Notch, Jeb_" />
+                    <button class="glass-pill-btn glass-pill-sm" id="btn-import-skin">Import</button>
+                  </div>
+                </div>
+
+                <button class="glass-pill-btn glass-pill-emerald skin-apply-btn" id="btn-apply-skin">
+                  Apply Skin to Account
+                </button>
+                <div class="skin-hint" id="skin-upload-hint">
+                  Sign in with Microsoft or a verified Mojang User Token to sync skin changes directly to Mojang.
+                </div>
+
+                <!-- Capes Strip -->
+                <div class="capes-section" id="capes-section" hidden>
+                  <span class="field-label">UNLOCKED MOJANG CAPES</span>
+                  <div class="capes-list" id="capes-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SETTINGS -->
       <section class="view" id="view-settings" role="tabpanel">
         <div class="section-header-row">
           <div>
@@ -218,7 +358,6 @@
         </div>
 
         <div class="settings-grid">
-          <!-- Column 1: Minecraft & Launch -->
           <div class="glass-panel settings-panel">
             <div class="panel-header">
               <span class="panel-title">MINECRAFT &amp; LAUNCH</span>
@@ -229,14 +368,14 @@
               <label class="field-label" for="setting-launch-mode">LAUNCH MODE</label>
               <div class="select-wrap">
                 <select id="setting-launch-mode" class="glass-select">
-                  <option value="official">Sync &amp; Open Official / Prism Launcher (Recommended for MS Accounts)</option>
-                  <option value="direct">Direct Launch Standalone (Offline / Local Test Server)</option>
+                  <option value="direct">Direct Launch (Uses Launcher Microsoft / Token / Offline Account)</option>
+                  <option value="official">Sync &amp; Open Official / Prism Launcher</option>
                 </select>
               </div>
             </div>
 
             <div class="setting-row-block" id="username-setting-block">
-              <label class="field-label" for="setting-username">DIRECT LAUNCH USERNAME</label>
+              <label class="field-label" for="setting-username">FALLBACK OFFLINE USERNAME</label>
               <input type="text" id="setting-username" class="glass-input" maxlength="16" placeholder="NeonPlayer" />
             </div>
 
@@ -256,7 +395,6 @@
             </div>
           </div>
 
-          <!-- Column 2: Performance & Updater -->
           <div class="glass-panel settings-panel">
             <div class="panel-header">
               <span class="panel-title">JAVA, MEMORY &amp; UPDATER</span>
@@ -322,12 +460,12 @@
         </div>
       </section>
 
-      <!-- TAB 4: CONSOLE -->
+      <!-- TAB 5: CONSOLE -->
       <section class="view" id="view-console" role="tabpanel">
         <div class="section-header-row">
           <div>
             <h2 class="section-title">LIVE CONSOLE</h2>
-            <p class="section-desc">Real-time auto-updater logs, Fabric sync status, and direct Minecraft game output.</p>
+            <p class="section-desc">Real-time auto-updater logs, Modpack sync status, auth logs, and direct Minecraft output.</p>
           </div>
           <div class="section-actions">
             <button class="glass-pill-btn glass-pill-sm" id="btn-copy-console">Copy Log</button>

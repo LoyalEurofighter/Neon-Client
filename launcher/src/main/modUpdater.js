@@ -6,32 +6,127 @@ const GITHUB_RELEASES_API = 'https://api.github.com/repos/LoyalEurofighter/Neon-
 const MC_VERSION = '1.21.11';
 const STATE_FILE = '.neon-launcher-state.json';
 
+/**
+ * Curated "Neon Performance Pack" — verified MC 1.21.11 Fabric optimization & utility mods from Modrinth.
+ */
 const COMPANION_MODS = {
   fabricApi: {
     slug: 'fabric-api',
     name: 'Fabric API',
+    summary: 'Core Fabric hooks required by Neon Client',
+    category: 'Core',
     required: true,
+    inPerformancePack: true,
     filePrefix: 'fabric-api-',
   },
   sodium: {
     slug: 'sodium',
     name: 'Sodium',
+    summary: 'Modern OpenGL chunk renderer (massive FPS boost)',
+    category: 'FPS',
     required: false,
+    inPerformancePack: true,
     filePrefix: 'sodium-fabric-',
+  },
+  sodiumExtra: {
+    slug: 'sodium-extra',
+    name: 'Sodium Extra',
+    summary: 'Granular particles, animations & fog FPS controls',
+    category: 'FPS',
+    required: false,
+    inPerformancePack: true,
+    filePrefix: 'sodium-extra-',
+  },
+  reesesSodiumOptions: {
+    slug: 'reeses-sodium-options',
+    name: "Reese's Sodium Options",
+    summary: 'Clean scrollable video settings screen for Sodium',
+    category: 'UI',
+    required: false,
+    inPerformancePack: true,
+    filePrefix: 'reeses-sodium-options-',
   },
   lithium: {
     slug: 'lithium',
     name: 'Lithium',
+    summary: 'Zero-behavior-change physics, AI & chunk tick optimizer',
+    category: 'TPS/FPS',
     required: false,
+    inPerformancePack: true,
     filePrefix: 'lithium-fabric-',
+  },
+  ferriteCore: {
+    slug: 'ferrite-core',
+    name: 'FerriteCore',
+    summary: 'Cuts Minecraft RAM usage by up to 45%',
+    category: 'Memory',
+    required: false,
+    inPerformancePack: true,
+    filePrefix: 'ferritecore-',
+  },
+  immediatelyFast: {
+    slug: 'immediatelyfast',
+    name: 'ImmediatelyFast',
+    summary: 'Batches HUD, text, entities & 2D ESP rendering',
+    category: 'HUD/ESP',
+    required: false,
+    inPerformancePack: true,
+    filePrefix: 'ImmediatelyFast-',
+  },
+  entityCulling: {
+    slug: 'entityculling',
+    name: 'Entity Culling',
+    summary: 'Async path-traced culling for hidden mobs & chests',
+    category: 'FPS',
+    required: false,
+    inPerformancePack: true,
+    filePrefix: 'entityculling-',
+  },
+  moreCulling: {
+    slug: 'moreculling',
+    name: 'MoreCulling',
+    summary: 'Extra face culling for leaves, block states & frames',
+    category: 'FPS',
+    required: false,
+    inPerformancePack: true,
+    filePrefix: 'moreculling-',
+  },
+  badOptimizations: {
+    slug: 'badoptimizations',
+    name: 'BadOptimizations',
+    summary: 'Micro-optimizations for lightmaps, sky & frame pacing',
+    category: 'FPS',
+    required: false,
+    inPerformancePack: true,
+    filePrefix: 'BadOptimizations-',
+  },
+  dynamicFps: {
+    slug: 'dynamic-fps',
+    name: 'Dynamic FPS',
+    summary: 'Reduces GPU/CPU usage automatically when unfocused',
+    category: 'Power',
+    required: false,
+    inPerformancePack: true,
+    filePrefix: 'dynamic-fps-',
   },
   modmenu: {
     slug: 'modmenu',
     name: 'Mod Menu',
+    summary: 'Clean in-game mod list & configuration browser',
+    category: 'UI',
     required: false,
+    inPerformancePack: true,
     filePrefix: 'modmenu-',
   },
 };
+
+function getPerformancePackDefaults() {
+  const map = {};
+  for (const [key, spec] of Object.entries(COMPANION_MODS)) {
+    map[key] = Boolean(spec.inPerformancePack || spec.required);
+  }
+  return map;
+}
 
 /**
  * Filters raw GitHub releases to only Neon-Client mod releases (excluding launcher-v* releases)
@@ -89,8 +184,10 @@ function readInstalledState(mcDir) {
   } catch {
     // ignore corrupt state file
   }
+  if (!state.companions || typeof state.companions !== 'object') {
+    state.companions = {};
+  }
 
-  // Verify the recorded jar still exists on disk; also detect manually placed neon-client jars
   if (fs.existsSync(modsDir)) {
     const files = fs.readdirSync(modsDir);
     const existingNeonJar = files.find((f) => {
@@ -105,9 +202,17 @@ function readInstalledState(mcDir) {
       const m = existingNeonJar.match(/neon-client-(v?\d+\.\d+\.\d+)/i);
       state.installedTag = m ? (m[1].startsWith('v') ? m[1] : `v${m[1]}`) : 'unknown';
     }
+
+    // Verify tracked companion jars still exist on disk
+    for (const [key, info] of Object.entries(state.companions)) {
+      if (info?.filename && !files.includes(info.filename)) {
+        delete state.companions[key];
+      }
+    }
   } else {
     state.installedTag = null;
     state.installedJar = null;
+    state.companions = {};
   }
 
   return state;
@@ -141,7 +246,6 @@ async function installModRelease(mcDir, release, onProgress, log) {
     }
   });
 
-  // Remove older neon-client-*.jar copies to prevent duplicate mod crashes
   const files = await fs.promises.readdir(modsDir);
   for (const file of files) {
     const low = file.toLowerCase();
@@ -172,31 +276,41 @@ async function syncCompanionMod(mcDir, key, enabled, onProgress, log) {
   const modsDir = path.join(mcDir, 'mods');
   await fs.promises.mkdir(modsDir, { recursive: true });
 
+  const state = readInstalledState(mcDir);
+  const trackedFile = state.companions[key]?.filename || null;
   const files = await fs.promises.readdir(modsDir);
-  const existing = files.filter((f) => f.toLowerCase().startsWith(spec.filePrefix) && f.endsWith('.jar'));
+  const matchingFiles = files.filter(
+    (f) =>
+      f.endsWith('.jar') &&
+      (f === trackedFile || f.toLowerCase().startsWith(spec.filePrefix.toLowerCase()))
+  );
 
   if (!enabled && !spec.required) {
-    for (const file of existing) {
+    for (const file of matchingFiles) {
       await fs.promises.unlink(path.join(modsDir, file)).catch(() => {});
-      if (log) log(`Disabled companion mod: removed ${file}`);
+      if (log) log(`Removed disabled pack mod: ${file}`);
     }
+    delete state.companions[key];
+    writeInstalledState(mcDir, state);
     return { key, installed: false };
   }
 
-  // Fetch latest MC 1.21.11 Fabric version from Modrinth
   const apiUrl = `https://api.modrinth.com/v2/project/${spec.slug}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${MC_VERSION}%22%5D`;
   const versions = await fetchJson(apiUrl);
   if (!Array.isArray(versions) || versions.length === 0) {
     if (log) log(`No Modrinth ${MC_VERSION} Fabric build found for ${spec.name}, skipping.`);
-    return { key, installed: existing.length > 0 };
+    return { key, installed: matchingFiles.length > 0 };
   }
 
-  const latest = versions[0];
+  // Prefer release builds, fall back to beta/alpha if needed
+  const latest = versions.find((v) => v.version_type === 'release') || versions[0];
   const primaryFile = latest.files.find((f) => f.primary) || latest.files[0];
   if (!primaryFile) return null;
 
   const targetPath = path.join(modsDir, primaryFile.filename);
   if (fs.existsSync(targetPath)) {
+    state.companions[key] = { filename: primaryFile.filename, version: latest.version_number };
+    writeInstalledState(mcDir, state);
     if (log) log(`${spec.name} is up to date (${primaryFile.filename})`);
     return { key, installed: true, filename: primaryFile.filename, version: latest.version_number };
   }
@@ -206,30 +320,61 @@ async function syncCompanionMod(mcDir, key, enabled, onProgress, log) {
     if (onProgress) {
       onProgress({
         stage: 'companion',
-        label: `Installing ${spec.name} ${latest.version_number}`,
+        label: `Performance Pack: ${spec.name} ${latest.version_number}`,
         ...prog,
       });
     }
   });
 
-  // Remove older versions of the same companion mod
-  for (const oldFile of existing) {
+  for (const oldFile of matchingFiles) {
     if (oldFile !== primaryFile.filename) {
       await fs.promises.unlink(path.join(modsDir, oldFile)).catch(() => {});
     }
   }
 
+  state.companions[key] = { filename: primaryFile.filename, version: latest.version_number };
+  writeInstalledState(mcDir, state);
   if (log) log(`Installed ${spec.name} -> ${primaryFile.filename}`);
   return { key, installed: true, filename: primaryFile.filename, version: latest.version_number };
+}
+
+async function syncAllCompanions(mcDir, companionsConfig, onProgress, log) {
+  const keys = Object.keys(COMPANION_MODS);
+  const results = [];
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const spec = COMPANION_MODS[key];
+    const enabled = spec.required || Boolean(companionsConfig?.[key]);
+    try {
+      const res = await syncCompanionMod(
+        mcDir,
+        key,
+        enabled,
+        (prog) => {
+          if (onProgress) {
+            const overall = Math.round(((i + (prog.percent || 0) / 100) / keys.length) * 100);
+            onProgress({ ...prog, percent: overall });
+          }
+        },
+        log
+      );
+      if (res) results.push(res);
+    } catch (err) {
+      if (log) log(`Performance Pack warning (${spec.name}): ${err.message}`, 'warn');
+    }
+  }
+  return results;
 }
 
 module.exports = {
   MC_VERSION,
   COMPANION_MODS,
+  getPerformancePackDefaults,
   parseModReleases,
   fetchModReleases,
   readInstalledState,
   writeInstalledState,
   installModRelease,
   syncCompanionMod,
+  syncAllCompanions,
 };

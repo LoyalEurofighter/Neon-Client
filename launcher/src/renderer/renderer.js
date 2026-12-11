@@ -1,5 +1,6 @@
 /* ============================================================================
    Neon Client Launcher — Renderer Logic
+   Includes Neon Performance Pack, Microsoft/Token Auth & Skin Studio Canvas
    ============================================================================ */
 
 const api = window.neonLauncher;
@@ -9,6 +10,11 @@ const state = {
   releases: [],
   latestRelease: null,
   installed: null,
+  auth: { activeAccountId: null, accounts: [] },
+  activeSkinDataUri: null,
+  stagedSkinFilePath: null,
+  stagedSkinDataUri: null,
+  stagedSkinVariant: 'classic',
   launcherUpdate: null,
   launcherUpdateReady: false,
   busy: false,
@@ -58,7 +64,7 @@ function showToast(message, type = 'info') {
     el.style.transform = 'translate3d(0, 8px, 0)';
     el.style.transition = 'opacity 200ms ease, transform 200ms ease';
     setTimeout(() => el.remove(), 220);
-  }, 3200);
+  }, 3400);
 }
 
 // ---- Console Logging ----
@@ -87,7 +93,127 @@ function appendLog({ ts, level, message }) {
   }
 }
 
-// ---- Safe Markdown-Lite Release Notes Renderer ----
+// ---- Pixel-Crisp Minecraft Skin Renderer (Supports 64x64 + Overlay Layers & Legacy 64x32, Classic/Slim) ----
+function drawHeadAvatar(canvas, img) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (!img) {
+    // Stylish default Neon Steve silhouette
+    ctx.fillStyle = '#252936';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ff3344';
+    ctx.fillRect(4, 7, 4, 3);
+    ctx.fillRect(12, 7, 4, 3);
+    return;
+  }
+
+  // Head base (8,8,8,8) + Hat overlay (40,8,8,8)
+  ctx.drawImage(img, 8, 8, 8, 8, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 40, 8, 8, 8, 0, 0, canvas.width, canvas.height);
+}
+
+function renderSkinCanvases(dataUri, variant) {
+  const frontCanvas = $('skin-canvas-front');
+  const backCanvas = $('skin-canvas-back');
+  const playAvatar = $('play-avatar-canvas');
+
+  if (!dataUri) {
+    drawPlaceholderBody(frontCanvas, 'FRONT');
+    drawPlaceholderBody(backCanvas, 'BACK');
+    drawHeadAvatar(playAvatar, null);
+    return;
+  }
+
+  const img = new Image();
+  img.onload = () => {
+    const isModern = img.height >= 64;
+    const armW = variant === 'slim' ? 3 : 4;
+    const scale = 8; // 16x32 logical pixels -> 128x256 crisp canvas
+
+    drawBodyView(frontCanvas, img, scale, armW, isModern, false);
+    drawBodyView(backCanvas, img, scale, armW, isModern, true);
+    drawHeadAvatar(playAvatar, img);
+  };
+  img.src = dataUri;
+}
+
+function drawPlaceholderBody(canvas) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const s = 8;
+  // Clean silhouette matching Minecraft proportions
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fillRect(4 * s, 0, 8 * s, 8 * s); // head
+  ctx.fillStyle = 'rgba(255, 51, 68, 0.45)';
+  ctx.fillRect(5 * s, 3 * s, 2 * s, 1 * s);
+  ctx.fillRect(9 * s, 3 * s, 2 * s, 1 * s);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+  ctx.fillRect(4 * s, 8 * s, 8 * s, 12 * s); // torso
+  ctx.fillRect(0, 8 * s, 4 * s, 12 * s); // left arm
+  ctx.fillRect(12 * s, 8 * s, 4 * s, 12 * s); // right arm
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fillRect(4 * s, 20 * s, 4 * s, 12 * s); // left leg
+  ctx.fillRect(8 * s, 20 * s, 4 * s, 12 * s); // right leg
+}
+
+function drawBodyView(canvas, img, s, armW, isModern, isBack) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const armOffsetX = 4 - armW;
+  const drawPart = (sx, sy, sw, sh, dx, dy) => {
+    ctx.drawImage(img, sx, sy, sw, sh, dx * s, dy * s, sw * s, sh * s);
+  };
+
+  if (!isBack) {
+    // FRONT VIEW (base layer)
+    drawPart(8, 8, 8, 8, 4, 0); // Head
+    drawPart(20, 20, 8, 12, 4, 8); // Body
+    drawPart(44, 20, armW, 12, armOffsetX, 8); // Right Arm
+    drawPart(isModern ? 36 : 44, isModern ? 52 : 20, armW, 12, 12, 8); // Left Arm
+    drawPart(4, 20, 4, 12, 4, 20); // Right Leg
+    drawPart(isModern ? 20 : 4, isModern ? 52 : 20, 4, 12, 8, 20); // Left Leg
+
+    // FRONT VIEW (overlay layer)
+    drawPart(40, 8, 8, 8, 4, 0); // Hat
+    if (isModern) {
+      drawPart(20, 36, 8, 12, 4, 8); // Jacket
+      drawPart(44, 36, armW, 12, armOffsetX, 8); // Right Sleeve
+      drawPart(52, 52, armW, 12, 12, 8); // Left Sleeve
+      drawPart(4, 36, 4, 12, 4, 20); // Right Pants
+      drawPart(4, 52, 4, 12, 8, 20); // Left Pants
+    }
+  } else {
+    // BACK VIEW (base layer)
+    drawPart(24, 8, 8, 8, 4, 0); // Head back
+    drawPart(32, 20, 8, 12, 4, 8); // Body back
+    const armBackSrcX = 44 + armW + 4;
+    const leftArmBackSrcX = 36 + armW + 4;
+    drawPart(isModern ? leftArmBackSrcX : armBackSrcX, isModern ? 52 : 20, armW, 12, armOffsetX, 8);
+    drawPart(armBackSrcX, 20, armW, 12, 12, 8);
+    drawPart(isModern ? 28 : 12, isModern ? 52 : 20, 4, 12, 4, 20);
+    drawPart(12, 20, 4, 12, 8, 20);
+
+    // BACK VIEW (overlay layer)
+    drawPart(56, 8, 8, 8, 4, 0); // Hat back
+    if (isModern) {
+      drawPart(32, 36, 8, 12, 4, 8); // Jacket back
+      drawPart(52 + armW + 4, 52, armW, 12, armOffsetX, 8);
+      drawPart(44 + armW + 4, 36, armW, 12, 12, 8);
+      drawPart(12, 52, 4, 12, 4, 20);
+      drawPart(12, 36, 4, 12, 8, 20);
+    }
+  }
+}
+
+// ---- Safe Release Notes Renderer ----
 function renderReleaseNotes(release) {
   const container = $('release-notes-body');
   container.textContent = '';
@@ -127,7 +253,6 @@ function renderReleaseNotes(release) {
 }
 
 function appendFormattedInline(parent, text) {
-  // Parse **bold** and `code` safely via DOM nodes (zero innerHTML XSS)
   const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
   let lastIdx = 0;
   let match;
@@ -152,21 +277,51 @@ function appendFormattedInline(parent, text) {
   }
 }
 
+function getActiveAccount() {
+  const list = state.auth?.accounts || [];
+  if (!list.length) return null;
+  return list.find((a) => a.id === state.auth.activeAccountId) || list[0];
+}
+
 // ---- Sync UI from State ----
 function renderAll() {
   if (!state.boot) return;
-  const { config, mcVersion, launcherVersion, platform, totalRamGb, javaInfo, installs } = state.boot;
+  const { config, mcVersion, launcherVersion, platform, totalRamGb, javaInfo, installs, companionsMeta } = state.boot;
+  const activeAcc = getActiveAccount();
 
   $('launcher-version-tag').textContent = `v${launcherVersion}`;
   $('platform-meta').textContent = `${platform === 'win32' ? 'Windows' : 'Linux'} · x64`;
   $('java-detected-meta').textContent = javaInfo ? `Detected Java ${javaInfo.major}` : 'Java 21 not detected';
 
-  // Mode chip
+  // Play Account Chip
+  const playName = $('play-account-name');
+  const playBadge = $('play-account-badge');
+  playBadge.classList.remove('token', 'offline');
+  if (activeAcc) {
+    playName.textContent = activeAcc.username;
+    if (activeAcc.type === 'microsoft') {
+      playBadge.textContent = 'MICROSOFT';
+    } else if (activeAcc.type === 'token') {
+      playBadge.textContent = 'TOKEN';
+      playBadge.classList.add('token');
+    } else {
+      playBadge.textContent = 'OFFLINE';
+      playBadge.classList.add('offline');
+    }
+  } else {
+    playName.textContent = 'Sign in / Set Account';
+    playBadge.textContent = 'ACCOUNT';
+    playBadge.classList.add('offline');
+  }
+
+  // Launch mode chip
   const isDirect = config.launchMode === 'direct';
-  $('mc-mode-text').textContent = isDirect ? `Direct Launch (${config.username})` : 'Sync & Open Launcher';
+  $('mc-mode-text').textContent = isDirect
+    ? `Direct Launch (${activeAcc ? activeAcc.username : config.username})`
+    : 'Sync & Open Launcher';
   $('username-setting-block').style.display = isDirect ? 'flex' : 'none';
 
-  // Installed state
+  // Installed version
   const installedTag = state.installed?.installedTag || null;
   $('installed-version-label').textContent = installedTag ? `Installed: ${installedTag}` : 'Not installed yet';
 
@@ -190,7 +345,7 @@ function renderAll() {
     statusText.textContent = installedTag ? `Installed · ${installedTag}` : 'Offline / checking releases...';
   }
 
-  // Play version select
+  // Play version dropdown
   const sel = $('play-version-select');
   sel.textContent = '';
   const latestOpt = document.createElement('option');
@@ -199,7 +354,6 @@ function renderAll() {
     ? `Latest Release (${state.latestRelease.tag} · Auto-Update)`
     : 'Latest Release (Auto-Update)';
   sel.appendChild(latestOpt);
-
   for (const rel of state.releases) {
     const opt = document.createElement('option');
     opt.value = rel.tag;
@@ -208,11 +362,12 @@ function renderAll() {
   }
   sel.value = config.selectedVersion || 'latest';
 
-  // Companion toggles
-  document.querySelectorAll('[data-companion]').forEach((chk) => {
-    const key = chk.dataset.companion;
-    chk.checked = Boolean(config.companions?.[key]);
-  });
+  // Neon Performance Pack card summary
+  const enabledCount = Object.keys(companionsMeta || {}).filter(
+    (k) => companionsMeta[k].required || Boolean(config.companions?.[k])
+  ).length;
+  $('perf-pack-count-pill').textContent = `${enabledCount} MODS`;
+  $('toggle-perf-pack').checked = enabledCount > 1;
 
   // Launch button state
   const launchBtn = $('btn-launch');
@@ -225,16 +380,16 @@ function renderAll() {
   } else if (state.busy) {
     launchBtn.disabled = true;
     $('btn-launch-label').textContent = 'SYNCING...';
-    $('btn-launch-sub').textContent = 'Updating mods & Fabric profile';
+    $('btn-launch-sub').textContent = 'Updating Neon Client & Performance Pack';
     killBtn.hidden = true;
   } else {
     launchBtn.disabled = false;
     $('btn-launch-label').textContent = installedTag ? 'LAUNCH NEON' : 'INSTALL & LAUNCH';
-    $('btn-launch-sub').textContent = `MC ${mcVersion} · Fabric · ${config.ramGb} GB RAM`;
+    $('btn-launch-sub').textContent = `MC ${mcVersion} · ${enabledCount} Pack Mods · ${config.ramGb} GB RAM`;
     killBtn.hidden = true;
   }
 
-  // Settings form values
+  // Settings form
   $('setting-launch-mode').value = config.launchMode;
   $('setting-username').value = config.username || 'NeonPlayer';
   $('setting-mc-dir').value = config.minecraftDir || '';
@@ -244,7 +399,7 @@ function renderAll() {
   for (const inst of installs || []) {
     const opt = document.createElement('option');
     opt.value = inst.path;
-    opt.textContent = `${inst.label}`;
+    opt.textContent = inst.label;
     installsSel.appendChild(opt);
   }
   if ([...installsSel.options].some((o) => o.value === config.minecraftDir)) {
@@ -262,9 +417,77 @@ function renderAll() {
   $('toggle-auto-check-launcher').checked = Boolean(config.autoCheckLauncherUpdates);
   $('toggle-close-on-launch').checked = Boolean(config.closeOnLaunch);
 
-  // Versions tab
+  renderPerformancePackList();
   renderVersionsList();
+  renderAccountsAndSkinPanel();
   renderReleaseNotes(state.latestRelease);
+}
+
+function renderPerformancePackList() {
+  const container = $('pack-mods-list');
+  container.textContent = '';
+  const meta = state.boot?.companionsMeta || {};
+  const config = state.boot?.config || {};
+  const installedCompanions = state.installed?.companions || {};
+
+  for (const [key, spec] of Object.entries(meta)) {
+    const row = document.createElement('div');
+    row.className = 'pack-mod-row';
+
+    const info = document.createElement('div');
+    info.className = 'pack-mod-info';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'pack-mod-name-row';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'pack-mod-name';
+    nameEl.textContent = spec.name;
+    nameRow.appendChild(nameEl);
+
+    const catTag = document.createElement('span');
+    catTag.className = 'pill-tag';
+    catTag.textContent = spec.category || 'Mod';
+    nameRow.appendChild(catTag);
+
+    if (spec.required) {
+      const reqTag = document.createElement('span');
+      reqTag.className = 'pill-tag crimson';
+      reqTag.textContent = 'REQUIRED';
+      nameRow.appendChild(reqTag);
+    } else if (installedCompanions[key]?.filename) {
+      const instTag = document.createElement('span');
+      instTag.className = 'pill-tag emerald';
+      instTag.textContent = 'SYNCED';
+      nameRow.appendChild(instTag);
+    }
+
+    const desc = document.createElement('div');
+    desc.className = 'pack-mod-desc';
+    desc.textContent = spec.summary || '';
+
+    info.append(nameRow, desc);
+
+    const sw = document.createElement('label');
+    sw.className = 'neon-switch';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = spec.required || Boolean(config.companions?.[key]);
+    input.disabled = Boolean(spec.required);
+    input.addEventListener('change', (e) => {
+      patchConfig({ companions: { [key]: e.target.checked } });
+    });
+
+    const track = document.createElement('span');
+    track.className = 'neon-switch-track';
+    const knob = document.createElement('span');
+    knob.className = 'neon-switch-knob';
+    track.appendChild(knob);
+    sw.append(input, track);
+
+    row.append(info, sw);
+    container.appendChild(row);
+  }
 }
 
 function renderVersionsList() {
@@ -275,7 +498,7 @@ function renderVersionsList() {
   if (state.releases.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = 'No releases loaded yet. Click Refresh List.';
+    empty.textContent = 'No releases loaded yet. Click Refresh Releases.';
     list.appendChild(empty);
     return;
   }
@@ -296,7 +519,7 @@ function renderVersionsList() {
 
     const tagEl = document.createElement('span');
     tagEl.className = 'version-tag';
-    tagEl.textContent = rel.name || rel.tag;
+    tagEl.textContent = rel.tag;
     tagRow.appendChild(tagEl);
 
     if (rel.tag === latestTag) {
@@ -314,9 +537,8 @@ function renderVersionsList() {
 
     const sub = document.createElement('div');
     sub.className = 'version-sub';
-    const dateStr = rel.publishedAt ? new Date(rel.publishedAt).toLocaleDateString() : '';
-    const sizeMb = rel.jarAsset ? `${(rel.jarAsset.size / (1024 * 1024)).toFixed(2)} MB` : 'JAR pending CI';
-    sub.textContent = `${rel.tag} · ${sizeMb}${dateStr ? ` · ${dateStr}` : ''}`;
+    const sizeMb = rel.jarAsset ? `${(rel.jarAsset.size / (1024 * 1024)).toFixed(2)} MB` : 'JAR pending';
+    sub.textContent = `${sizeMb} · MC 1.21.11`;
 
     info.append(tagRow, sub);
 
@@ -328,6 +550,136 @@ function renderVersionsList() {
 
     card.append(info, btn);
     list.appendChild(card);
+  }
+}
+
+function renderAccountsAndSkinPanel() {
+  const accounts = state.auth?.accounts || [];
+  const active = getActiveAccount();
+
+  $('auth-active-meta').textContent = active
+    ? `${active.username} (${active.type.toUpperCase()})`
+    : 'No active account';
+
+  const list = $('accounts-list');
+  list.textContent = '';
+  if (accounts.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = 'Sign in with Microsoft, paste a User Token, or add an offline test account.';
+    list.appendChild(empty);
+  } else {
+    for (const acc of accounts) {
+      const isActive = active && active.id === acc.id;
+      const row = document.createElement('div');
+      row.className = `account-row${isActive ? ' active' : ''}`;
+
+      const left = document.createElement('div');
+      left.className = 'account-row-left';
+
+      const nameCol = document.createElement('div');
+      nameCol.className = 'account-name-col';
+
+      const uname = document.createElement('span');
+      uname.className = 'account-username';
+      uname.textContent = acc.username;
+
+      const meta = document.createElement('span');
+      meta.className = 'account-meta-sub';
+      meta.textContent =
+        acc.type === 'microsoft'
+          ? 'Microsoft Account · Auto-Refresh'
+          : acc.type === 'token'
+          ? `User Token (${acc.tokenPreview || 'saved'})${acc.verifiedMojang ? ' · Verified' : ''}`
+          : 'Offline / Local Test Account';
+
+      nameCol.append(uname, meta);
+      left.appendChild(nameCol);
+
+      const actions = document.createElement('div');
+      actions.className = 'account-row-actions';
+
+      const useBtn = document.createElement('button');
+      useBtn.className = `glass-pill-btn glass-pill-sm${isActive ? ' glass-pill-emerald' : ''}`;
+      useBtn.textContent = isActive ? 'Active' : 'Use';
+      useBtn.disabled = isActive;
+      useBtn.addEventListener('click', async () => {
+        const res = await api.setActiveAccount(acc.id);
+        state.auth = res.state;
+        state.boot.config = res.config;
+        state.stagedSkinFilePath = null;
+        state.stagedSkinDataUri = null;
+        await loadActiveAccountSkin();
+        renderAll();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'glass-pill-btn glass-pill-sm';
+      delBtn.textContent = '×';
+      delBtn.title = 'Remove account';
+      delBtn.addEventListener('click', async () => {
+        const res = await api.removeAccount(acc.id);
+        state.auth = res.state;
+        await loadActiveAccountSkin();
+        renderAll();
+      });
+
+      actions.append(useBtn, delBtn);
+      row.append(left, actions);
+      list.appendChild(row);
+    }
+  }
+
+  // Skin Studio variant buttons & Mojang upload status
+  const variant = state.stagedSkinVariant || active?.skinVariant || 'classic';
+  $('btn-variant-classic').classList.toggle('active-variant', variant === 'classic');
+  $('btn-variant-slim').classList.toggle('active-variant', variant === 'slim');
+  $('skin-status-meta').textContent = variant === 'slim' ? 'Slim (Alex) Model' : 'Classic (Steve) Model';
+
+  const canUpload = Boolean(active && active.canEditMojangSkin);
+  $('btn-apply-skin').textContent = canUpload ? 'Upload Skin to Mojang' : 'Save Local Skin Preview';
+  $('skin-upload-hint').textContent = canUpload
+    ? `Signed in as ${active.username} — clicking Apply uploads your PNG & model variant directly to Mojang.`
+    : 'Sign in with Microsoft or a verified Mojang User Token to sync skin changes directly to Mojang.';
+
+  // Capes strip
+  const capesSection = $('capes-section');
+  const capesList = $('capes-list');
+  const capes = active?.capes || [];
+  if (canUpload && capes.length > 0) {
+    capesSection.hidden = false;
+    capesList.textContent = '';
+
+    const noneBtn = document.createElement('button');
+    noneBtn.className = `glass-pill-btn glass-pill-sm${!active.activeCapeId ? ' glass-pill-emerald' : ''}`;
+    noneBtn.textContent = 'No Cape';
+    noneBtn.addEventListener('click', () => handleSetCape(null));
+    capesList.appendChild(noneBtn);
+
+    for (const cape of capes) {
+      const btn = document.createElement('button');
+      btn.className = `glass-pill-btn glass-pill-sm${cape.active ? ' glass-pill-emerald' : ''}`;
+      btn.textContent = cape.alias || 'Cape';
+      btn.addEventListener('click', () => handleSetCape(cape.id));
+      capesList.appendChild(btn);
+    }
+  } else {
+    capesSection.hidden = true;
+  }
+
+  // Render skin preview canvas
+  renderSkinCanvases(state.stagedSkinDataUri || state.activeSkinDataUri, variant);
+}
+
+async function loadActiveAccountSkin() {
+  try {
+    const tex = await api.getActiveSkinTexture();
+    state.activeSkinDataUri = tex?.dataUri || null;
+    if (!state.stagedSkinDataUri) {
+      state.stagedSkinVariant = tex?.variant || 'classic';
+    }
+  } catch {
+    state.activeSkinDataUri = null;
   }
 }
 
@@ -382,11 +734,42 @@ async function handleInstallVersion(tag) {
   }
 }
 
+async function handleSyncPerformancePack() {
+  if (state.busy) return;
+  state.busy = true;
+  $('launch-progress').hidden = false;
+  renderAll();
+  try {
+    const res = await api.syncPerformancePack();
+    state.installed = res.installed;
+    showToast('Neon Performance Pack synced!', 'success');
+  } catch (err) {
+    showToast(err.message || 'Failed to sync Performance Pack', 'error');
+  } finally {
+    state.busy = false;
+    setTimeout(() => {
+      if (!state.busy) $('launch-progress').hidden = true;
+    }, 1200);
+    renderAll();
+  }
+}
+
+async function handleSetCape(capeId) {
+  try {
+    const res = await api.setCape(capeId);
+    state.auth = res.auth;
+    showToast(capeId ? 'Mojang cape equipped!' : 'Mojang cape hidden.', 'success');
+    renderAll();
+  } catch (err) {
+    showToast(err.message || 'Cape change failed', 'error');
+  }
+}
+
 async function handleLaunch() {
   if (state.busy || state.gameRunning) return;
   state.busy = true;
   $('launch-progress').hidden = false;
-  $('progress-label').textContent = 'Preparing Neon Client...';
+  $('progress-label').textContent = 'Preparing Neon Client & Performance Pack...';
   $('progress-percent').textContent = '0%';
   $('progress-fill').style.width = '5%';
   renderAll();
@@ -394,11 +777,12 @@ async function handleLaunch() {
   try {
     const res = await api.launchGame();
     if (res.installed) state.installed = res.installed;
+    if (res.auth) state.auth = res.auth;
     if (res.mode === 'official') {
-      showToast(`Neon Client synced! Opened ${res.launcher || 'Minecraft Launcher'}.`, 'success');
+      showToast(`Synced Neon Client + Performance Pack! Opened ${res.launcher || 'Minecraft Launcher'}.`, 'success');
     } else {
       state.gameRunning = true;
-      showToast('Minecraft 1.21.11 launched with Neon Client!', 'success');
+      showToast('Minecraft 1.21.11 launched with Neon Client & Performance Pack!', 'success');
     }
   } catch (err) {
     showToast(err.message || 'Launch failed', 'error');
@@ -434,6 +818,18 @@ function bindEvents() {
   });
 
   // Play view
+  $('play-account-chip').addEventListener('click', () => switchTab('account'));
+  $('btn-customize-pack').addEventListener('click', () => switchTab('versions'));
+  $('toggle-perf-pack').addEventListener('change', (e) => {
+    const enable = e.target.checked;
+    const allDefaults = state.boot.performancePackDefaults || {};
+    const nextCompanions = {};
+    for (const key of Object.keys(allDefaults)) {
+      nextCompanions[key] = state.boot.companionsMeta[key]?.required ? true : enable;
+    }
+    patchConfig({ performancePackEnabled: enable, companions: nextCompanions });
+  });
+
   $('btn-launch').addEventListener('click', handleLaunch);
   $('btn-kill-game').addEventListener('click', () => api.killGame());
   $('btn-check-updates-quick').addEventListener('click', async () => {
@@ -445,12 +841,6 @@ function bindEvents() {
     patchConfig({ selectedVersion: e.target.value });
   });
 
-  document.querySelectorAll('[data-companion]').forEach((chk) => {
-    chk.addEventListener('change', (e) => {
-      patchConfig({ companions: { [e.target.dataset.companion]: e.target.checked } });
-    });
-  });
-
   $('btn-open-release-url').addEventListener('click', () => {
     const url = state.latestRelease?.htmlUrl || 'https://github.com/LoyalEurofighter/Neon-Client/releases';
     api.openExternal(url);
@@ -458,9 +848,157 @@ function bindEvents() {
   $('btn-open-mods-folder').addEventListener('click', () => api.openFolder('mods'));
   $('btn-open-profiles-folder').addEventListener('click', () => api.openFolder('profiles'));
 
-  // Versions view
+  // Modpack & Versions tab
+  $('btn-sync-pack-now').addEventListener('click', handleSyncPerformancePack);
   $('btn-refresh-releases').addEventListener('click', () => refreshModReleases(false));
   $('btn-versions-open-mods').addEventListener('click', () => api.openFolder('mods'));
+  $('btn-pack-enable-all').addEventListener('click', () => {
+    patchConfig({ performancePackEnabled: true, companions: { ...state.boot.performancePackDefaults } });
+    showToast('Enabled full 12-mod Neon Performance Pack.', 'success');
+  });
+  $('btn-pack-minimal').addEventListener('click', () => {
+    const minimal = {};
+    for (const [key, spec] of Object.entries(state.boot.companionsMeta || {})) {
+      minimal[key] = Boolean(spec.required);
+    }
+    patchConfig({ performancePackEnabled: false, companions: minimal });
+    showToast('Switched to Fabric API core only.', 'info');
+  });
+
+  // Account & Auth tab
+  $('btn-login-microsoft').addEventListener('click', async () => {
+    const btn = $('btn-login-microsoft');
+    btn.disabled = true;
+    try {
+      const res = await api.loginMicrosoft();
+      state.auth = res.state;
+      state.boot.config = res.config;
+      state.stagedSkinFilePath = null;
+      state.stagedSkinDataUri = null;
+      await loadActiveAccountSkin();
+      showToast(`Signed in with Microsoft as ${res.account.username}!`, 'success');
+      renderAll();
+    } catch (err) {
+      showToast(err.message || 'Microsoft sign-in failed', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('btn-login-token').addEventListener('click', async () => {
+    const token = $('input-user-token').value.trim();
+    const fallbackUsername = $('input-token-username').value.trim();
+    if (!token) {
+      showToast('Paste a Minecraft user access token first.', 'error');
+      return;
+    }
+    const btn = $('btn-login-token');
+    btn.disabled = true;
+    try {
+      const res = await api.loginToken({ token, fallbackUsername });
+      state.auth = res.state;
+      state.boot.config = res.config;
+      $('input-user-token').value = '';
+      $('input-token-username').value = '';
+      state.stagedSkinFilePath = null;
+      state.stagedSkinDataUri = null;
+      await loadActiveAccountSkin();
+      showToast(`Signed in with token as ${res.account.username}!`, 'success');
+      renderAll();
+    } catch (err) {
+      showToast(err.message || 'Token login failed', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('btn-add-offline').addEventListener('click', async () => {
+    const username = $('input-offline-username').value.trim();
+    if (!username) return;
+    try {
+      const res = await api.addOfflineAccount(username);
+      state.auth = res.state;
+      state.boot.config = res.config;
+      $('input-offline-username').value = '';
+      await loadActiveAccountSkin();
+      showToast(`Added offline account ${res.account.username}`, 'success');
+      renderAll();
+    } catch (err) {
+      showToast(err.message || 'Invalid username', 'error');
+    }
+  });
+
+  // Skin Studio
+  $('btn-variant-classic').addEventListener('click', () => {
+    state.stagedSkinVariant = 'classic';
+    renderAccountsAndSkinPanel();
+  });
+  $('btn-variant-slim').addEventListener('click', () => {
+    state.stagedSkinVariant = 'slim';
+    renderAccountsAndSkinPanel();
+  });
+
+  $('btn-pick-skin').addEventListener('click', async () => {
+    try {
+      const picked = await api.pickSkinFile();
+      if (!picked) return;
+      state.stagedSkinFilePath = picked.filePath;
+      state.stagedSkinDataUri = picked.dataUri;
+      const parts = picked.filePath.split(/[/\\]/);
+      $('skin-file-label').value = `${parts[parts.length - 1]} (${picked.width}x${picked.height})`;
+      renderAccountsAndSkinPanel();
+      showToast('Loaded skin PNG — click Apply to save/upload!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Invalid PNG skin file', 'error');
+    }
+  });
+
+  $('btn-import-skin').addEventListener('click', async () => {
+    const uname = $('input-skin-username').value.trim();
+    if (!uname) return;
+    const btn = $('btn-import-skin');
+    btn.disabled = true;
+    try {
+      const imported = await api.importSkinByUsername(uname);
+      state.stagedSkinFilePath = imported.filePath;
+      state.stagedSkinDataUri = imported.dataUri;
+      state.stagedSkinVariant = imported.variant || 'classic';
+      $('skin-file-label').value = `Imported: ${imported.username}`;
+      renderAccountsAndSkinPanel();
+      showToast(`Imported ${imported.username}'s skin (${imported.variant})!`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not import player skin', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('btn-apply-skin').addEventListener('click', async () => {
+    if (!state.stagedSkinFilePath) {
+      showToast('Browse a PNG file or import a username skin first.', 'error');
+      return;
+    }
+    const btn = $('btn-apply-skin');
+    btn.disabled = true;
+    try {
+      const res = await api.applySkin({
+        filePath: state.stagedSkinFilePath,
+        variant: state.stagedSkinVariant || 'classic',
+      });
+      state.auth = res.auth;
+      state.activeSkinDataUri = res.dataUri;
+      state.stagedSkinDataUri = null;
+      showToast(
+        res.uploadedToMojang ? 'Skin uploaded to Mojang successfully!' : 'Saved local skin preview.',
+        'success'
+      );
+      renderAll();
+    } catch (err) {
+      showToast(err.message || 'Skin upload failed', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // Launcher self-update banner
   $('btn-launcher-update-dismiss').addEventListener('click', () => {
@@ -500,7 +1038,7 @@ function bindEvents() {
     }
   });
 
-  // Settings view
+  // Settings tab
   $('btn-check-all-updates').addEventListener('click', async () => {
     await refreshModReleases(false);
     await checkLauncherUpdates(false);
@@ -538,7 +1076,7 @@ function bindEvents() {
   );
   $('toggle-close-on-launch').addEventListener('change', (e) => patchConfig({ closeOnLaunch: e.target.checked }));
 
-  // Console view
+  // Console tab
   $('btn-copy-console').addEventListener('click', async () => {
     await navigator.clipboard.writeText(state.logs.join('\n'));
     showToast('Console log copied to clipboard.', 'success');
@@ -573,7 +1111,9 @@ async function init() {
 
   state.boot = await api.bootstrap();
   state.installed = state.boot.installedState;
+  state.auth = state.boot.auth || { activeAccountId: null, accounts: [] };
   state.gameRunning = state.boot.isGameRunning;
+  await loadActiveAccountSkin();
   renderAll();
 
   appendLog({

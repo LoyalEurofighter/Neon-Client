@@ -89,6 +89,102 @@ async function fetchJson(urlStr, headers = {}) {
   return JSON.parse(body);
 }
 
+function requestRaw(urlStr, options = {}) {
+  return new Promise((resolve, reject) => {
+    const urlObj = new URL(urlStr);
+    const client = urlObj.protocol === 'http:' ? http : https;
+    const req = client.request(
+      urlObj,
+      {
+        method: options.method || 'GET',
+        headers: {
+          'User-Agent': USER_AGENT,
+          ...(options.headers || {}),
+        },
+        timeout: options.timeoutMs || 25000,
+      },
+      async (res) => {
+        try {
+          const chunks = [];
+          for await (const chunk of res) {
+            chunks.push(chunk);
+          }
+          resolve({
+            statusCode: res.statusCode || 0,
+            headers: res.headers,
+            buffer: Buffer.concat(chunks),
+          });
+        } catch (err) {
+          reject(err);
+        }
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error(`Request timed out: ${urlStr}`)));
+    req.on('error', reject);
+    if (options.body) {
+      req.write(options.body);
+    }
+    req.end();
+  });
+}
+
+async function postJson(urlStr, payload, headers = {}) {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8');
+  const res = await requestRaw(urlStr, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'Content-Length': String(body.length),
+      ...headers,
+    },
+    body,
+  });
+  const text = res.buffer.toString('utf8');
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    // non-json error body
+  }
+  return { statusCode: res.statusCode, json, text };
+}
+
+async function postForm(urlStr, params, headers = {}) {
+  const body = Buffer.from(new URLSearchParams(params).toString(), 'utf8');
+  const res = await requestRaw(urlStr, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+      'Content-Length': String(body.length),
+      ...headers,
+    },
+    body,
+  });
+  const text = res.buffer.toString('utf8');
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    // non-json error body
+  }
+  return { statusCode: res.statusCode, json, text };
+}
+
+async function fetchBuffer(urlStr, headers = {}) {
+  const res = await requestWithRedirects(urlStr, { headers });
+  const chunks = [];
+  for await (const chunk of res) {
+    chunks.push(chunk);
+  }
+  const buffer = Buffer.concat(chunks);
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    throw new Error(`HTTP ${res.statusCode} fetching ${urlStr}`);
+  }
+  return buffer;
+}
+
 async function downloadFile(urlStr, destPath, onProgress) {
   await fs.promises.mkdir(path.dirname(destPath), { recursive: true });
   const tmpPath = `${destPath}.tmp-${Date.now()}`;
@@ -323,6 +419,10 @@ module.exports = {
   parseVersion,
   compareVersions,
   fetchJson,
+  requestRaw,
+  postJson,
+  postForm,
+  fetchBuffer,
   downloadFile,
   getDefaultMinecraftDir,
   detectMinecraftInstalls,

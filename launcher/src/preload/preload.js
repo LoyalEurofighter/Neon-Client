@@ -13,11 +13,27 @@ contextBridge.exposeInMainWorld('neonLauncher', {
   pickJavaPath: () => ipcRenderer.invoke('dialog:pickJavaPath'),
   openFolder: (kind) => ipcRenderer.invoke('shell:openFolder', kind),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+  // Auth
+  loginMicrosoft: () => ipcRenderer.invoke('auth:loginMicrosoft'),
+  loginToken: (payload) => ipcRenderer.invoke('auth:loginToken', payload),
+  addOfflineAccount: (username) => ipcRenderer.invoke('auth:addOffline', username),
+  setActiveAccount: (accountId) => ipcRenderer.invoke('auth:setActive', accountId),
+  removeAccount: (accountId) => ipcRenderer.invoke('auth:remove', accountId),
+  // Skins & Capes
+  getActiveSkinTexture: () => ipcRenderer.invoke('skin:getActiveTexture'),
+  pickSkinFile: () => ipcRenderer.invoke('skin:pickFile'),
+  importSkinByUsername: (username) => ipcRenderer.invoke('skin:importUsername', username),
+  applySkin: (payload) => ipcRenderer.invoke('skin:apply', payload),
+  setCape: (capeId) => ipcRenderer.invoke('skin:setCape', capeId),
+  // Mods & Modpack
   checkModReleases: () => ipcRenderer.invoke('mod:checkReleases'),
   installMod: (tag) => ipcRenderer.invoke('mod:install', tag),
+  syncPerformancePack: () => ipcRenderer.invoke('mod:syncPerformancePack'),
+  // Launcher Self-Updater
   checkLauncherUpdate: () => ipcRenderer.invoke('launcher:checkUpdate'),
   downloadLauncherUpdate: () => ipcRenderer.invoke('launcher:downloadUpdate'),
   applyLauncherUpdate: () => ipcRenderer.invoke('launcher:applyUpdate'),
+  // Launch
   launchGame: () => ipcRenderer.invoke('game:launch'),
   killGame: () => ipcRenderer.invoke('game:kill'),
   onLog: (cb) => ipcRenderer.on('launcher:log', (_e, payload) => cb(payload)),
