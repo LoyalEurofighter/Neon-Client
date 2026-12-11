@@ -1,6 +1,6 @@
 # Neon Client — Feature Roadmap (MC 1.21.11 Fabric)
 
-Phased roadmap for **Neon Client** (currently 67 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
+Phased roadmap for **Neon Client** (currently 72 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
 
 > **Risk Tiers**
 > - `Client-Only / Legit` — Purely visual, HUD, or local UX; safe on any server.
@@ -13,34 +13,34 @@ Phased roadmap for **Neon Client** (currently 67 registered modules) and **Neon 
 
 These unblock multiple features across Phases 1–3 and should land first:
 
-- [ ] **Generic Draggable `HudElement` Registry** (`Client-Only / Legit`)
+- [x] **Generic Draggable `HudElement` Registry** (`Client-Only / Legit`)
   Refactor `HudEditorScreen` (currently hardcoded to 3 `DragTarget`s: `WATERMARK`, `COORDS`, `STATS`) and `HudModule` into a unified registry so `TargetHud` and all new HUD widgets are draggable, snap-aligned, and respect F1/F3/Panic hiding.
-- [ ] **Per-Server / Per-World Persistence Store** (`Client-Only / Legit`)
+- [x] **Per-Server / Per-World Persistence Store** (`Client-Only / Legit`)
   Add a store keyed by server address / singleplayer world name + dimension (atomic `.tmp`/`.bak` writes matching `ConfigManager`), separate from global profiles. Required by Waypoints, Death Markers, and Stash Logs.
-- [ ] **Shared Mixin Hooks** (`Client-Only / Legit`)
+- [x] **Shared Mixin Hooks** (`Client-Only / Legit`)
   Add the missing client hooks in `neon-client.client.mixins.json`: `HeldItemRenderer` (ViewModel), render-only weather/time hook, `InGameHud.renderCrosshair` cancel, `HandledScreen` tooltip render (Shulker Peek), `ChatHud` history (`[x3]` dedup + copy), and `ChatInputSuggestor` (`.` autocomplete).
 
 ---
 
 ## Phase 1 — Quick Wins & Low-Risk Polish
 
-- [ ] **Shulker Box Tooltip Peek** (`Client-Only / Legit`)
+- [x] **Shulker Box Tooltip Peek** (`Client-Only / Legit`)
   Render a grid preview of Shulker Box contents (`DataComponentTypes.CONTAINER`) when hovering in inventory. *(Bundles already have native previews in vanilla MC 1.21.2+.)*
-- [ ] **Render-Scoped Time & Weather Changer** (`Client-Only / Legit`)
+- [x] **Render-Scoped Time & Weather Changer** (`Client-Only / Legit`)
   Client-side time-of-day lock (e.g., sunset/night) and clear-weather override hooked strictly at render time so `WeatherNotifier` continues reading real world state.
 - [ ] **Armor, Potion, Totem & CPS/Combo HUD Widgets** (`Client-Only / Legit`)
   Draggable `HudElement` widgets for armor durability bars, active potion timers, remaining totems/pearls/wind charges, CPS, sprint-reset timing, and combo count.
-- [ ] **Custom Crosshair & Hitmarkers** (`Client-Only / Legit`)
+- [x] **Custom Crosshair & Hitmarkers** (`Client-Only / Legit`)
   Dynamic crosshair with vanilla suppression (hidden on F1/F3/open screens) and optional hitmarker flash/sound. *(Note: floating damage popups are unreliable on servers that mask entity health.)*
-- [ ] **ViewModel / Hand Tweaks** (`Client-Only / Legit`)
+- [x] **ViewModel / Hand Tweaks** (`Client-Only / Legit`)
   Customize first-person hand X/Y/Z offset, scale, and swing/eat angles (pairs with `SlowSwing`).
 - [ ] **Chat Utilities** (`Client-Only / Legit`)
   Timestamps, click-to-copy messages, spam deduplication (`[x3]`), and keyword highlight pings.
-- [ ] **Standalone `KeyFirework`** (`SMP Utility`)
+- [x] **Standalone `KeyFirework`** (`SMP Utility`)
   Dedicated hotkey to fire a firework rocket without scrolling the hotbar (split out from higher-risk Elytra automation).
 - [ ] **Client UX Deltas** *(building on existing `ConfigManager`, `CommandManager`, `MacroManager`, and ClickGUI `SEARCH`)* (`Client-Only / Legit`)
   - Bundled starter profiles (*Legit*, *SMP*, *Mace PvP*, *Anticheat Lab*) + profile delete button in the ClickGUI `CONFIGS` modal.
-  - `.` command tab-autocomplete via `ChatInputSuggestor` + `.waypoint` command.
+  - [x] `.` command tab-autocomplete via `ChatInputSuggestor` *(+ `.waypoint` command pending Phase 2)*.
   - Fuzzy matching + pinned **Favorites** in the existing ClickGUI `SEARCH` panel.
 
 ---

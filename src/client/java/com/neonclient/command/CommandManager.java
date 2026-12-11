@@ -1,6 +1,8 @@
 package com.neonclient.command;
 
 import com.neonclient.config.ConfigManager;
+import com.neonclient.event.EventHandler;
+import com.neonclient.event.events.ChatSuggestEvent;
 import com.neonclient.friend.FriendManager;
 import com.neonclient.macro.MacroManager;
 import com.neonclient.module.Module;
@@ -401,5 +403,97 @@ public class CommandManager {
             case "ENTER" -> GLFW.GLFW_KEY_ENTER;
             default -> GLFW.GLFW_KEY_UNKNOWN;
         };
+    }
+
+    private static final List<String> COMMAND_NAMES = List.of(
+            "help", "toggle", "bind", "set", "config", "profile",
+            "friend", "macro", "hud", "gui", "storage", "seed", "say", "panic"
+    );
+
+    @EventHandler
+    public void onChatSuggest(ChatSuggestEvent event) {
+        String text = event.getInput();
+        int cursor = Math.min(event.getCursor(), text.length());
+        String beforeCursor = text.substring(0, cursor);
+        if (!beforeCursor.startsWith(PREFIX)) {
+            return;
+        }
+        String body = beforeCursor.substring(PREFIX.length());
+        boolean trailingSpace = !body.isEmpty() && Character.isWhitespace(body.charAt(body.length() - 1));
+        String trimmed = body.trim();
+        String[] tokens = trimmed.isEmpty() ? new String[0] : trimmed.split("\\s+");
+
+        // Completing the command name itself
+        if (tokens.length == 0 || (tokens.length == 1 && !trailingSpace)) {
+            String prefix = tokens.length == 0 ? "" : tokens[0].toLowerCase(Locale.ROOT);
+            event.setReplaceStart(PREFIX.length());
+            for (String cmd : COMMAND_NAMES) {
+                if (cmd.startsWith(prefix)) {
+                    event.addSuggestion(cmd);
+                }
+            }
+            return;
+        }
+
+        String cmd = tokens[0].toLowerCase(Locale.ROOT);
+        int argIndex = trailingSpace ? tokens.length : tokens.length - 1;
+        String currentToken = trailingSpace ? "" : tokens[tokens.length - 1];
+        String lowerToken = currentToken.toLowerCase(Locale.ROOT);
+        int replaceStart = trailingSpace ? cursor : cursor - currentToken.length();
+        event.setReplaceStart(replaceStart);
+
+        if (argIndex == 1) {
+            switch (cmd) {
+                case "toggle", "t", "bind", "set" -> suggestModules(event, lowerToken);
+                case "config", "profile" -> suggestLiterals(event, lowerToken, List.of("save", "load", "list", "delete"));
+                case "friend" -> suggestLiterals(event, lowerToken, List.of("add", "remove", "list"));
+                case "macro" -> suggestLiterals(event, lowerToken, List.of("add", "remove", "list", "clear"));
+                case "seed" -> suggestLiterals(event, lowerToken, List.of("rescan", "clear"));
+                case "storage" -> suggestLiterals(event, lowerToken, List.of("add", "remove", "list"));
+                default -> {}
+            }
+        } else if (argIndex == 2) {
+            if ("set".equals(cmd)) {
+                Module mod = moduleManager.getByName(tokens[1]);
+                if (mod != null) {
+                    for (Setting<?> s : mod.getSettings()) {
+                        if (s.getName().toLowerCase(Locale.ROOT).startsWith(lowerToken)) {
+                            event.addSuggestion(s.getName());
+                        }
+                    }
+                }
+            } else if ("config".equals(cmd) || "profile".equals(cmd)) {
+                String sub = tokens[1].toLowerCase(Locale.ROOT);
+                if ("load".equals(sub) || "delete".equals(sub) || "save".equals(sub)) {
+                    for (String profile : configManager.listProfiles()) {
+                        if (profile.toLowerCase(Locale.ROOT).startsWith(lowerToken)) {
+                            event.addSuggestion(profile);
+                        }
+                    }
+                }
+            } else if ("friend".equals(cmd) && "remove".equalsIgnoreCase(tokens[1])) {
+                for (String friend : friendManager.getFriends()) {
+                    if (friend.toLowerCase(Locale.ROOT).startsWith(lowerToken)) {
+                        event.addSuggestion(friend);
+                    }
+                }
+            }
+        }
+    }
+
+    private void suggestModules(ChatSuggestEvent event, String lowerPrefix) {
+        for (Module mod : moduleManager.getAll()) {
+            if (mod.getName().toLowerCase(Locale.ROOT).startsWith(lowerPrefix)) {
+                event.addSuggestion(mod.getName());
+            }
+        }
+    }
+
+    private static void suggestLiterals(ChatSuggestEvent event, String lowerPrefix, List<String> candidates) {
+        for (String c : candidates) {
+            if (c.startsWith(lowerPrefix)) {
+                event.addSuggestion(c);
+            }
+        }
     }
 }

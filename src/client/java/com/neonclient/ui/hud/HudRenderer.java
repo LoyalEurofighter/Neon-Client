@@ -6,6 +6,7 @@ import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.module.Module;
 import com.neonclient.module.impl.render.HudModule;
+import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.util.RenderUtils;
 import com.neonclient.util.TpsTracker;
 import net.minecraft.client.MinecraftClient;
@@ -20,15 +21,29 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Renders the F1/F3-aware Liquid Glass in-game HUD (Logo Watermark, sorted ArrayList,
- * Coordinates with Overworld/Nether conversion, FPS, Server TPS estimate, Ping, and active profile).
+ * Renders all registered {@link HudElement} widgets and the right-aligned ArrayList on
+ * {@link Render2DEvent} (automatically respecting F1, F3, and Panic module disable).
  */
 public class HudRenderer {
     private static final int TEXT_COLOR = 0xFFF5F8FC;
     private static final int SUB_TEXT_COLOR = 0xFFBAC4D2;
 
+    private final HudRegistry registry = new HudRegistry();
+
     public HudRenderer(EventBus eventBus) {
         eventBus.subscribe(this);
+        registerBuiltInElements();
+    }
+
+    public HudRegistry getRegistry() {
+        return registry;
+    }
+
+    private void registerBuiltInElements() {
+        registry.register(new WatermarkElement());
+        registry.register(new CoordsElement());
+        registry.register(new StatsElement());
+        registry.register(new TargetHudElement());
     }
 
     @EventHandler
@@ -38,61 +53,32 @@ public class HudRenderer {
         if (client == null || mc == null || mc.player == null || mc.world == null) {
             return;
         }
-        HudModule hud = client.getModuleManager().get(HudModule.class);
-        if (hud == null || !hud.isEnabled()) {
-            return;
-        }
-        renderAll(event.getContext(), mc, client, hud);
+        renderLive(event.getContext(), mc, client);
     }
 
-    public void renderAll(DrawContext ctx, MinecraftClient mc, NeonClient client, HudModule hud) {
-        TextRenderer tr = mc.textRenderer;
-        int accent = hud.accentColor.get();
-        int screenWidth = mc.getWindow().getScaledWidth();
-
-        if (hud.watermark.get()) {
-            String text = getWatermarkText(client);
-            int x = hud.watermarkX.getInt();
-            int y = hud.watermarkY.getInt();
-            int logoSize = 14;
-            int w = logoSize + tr.getWidth(text) + 14;
-            int h = 19;
-            RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, accent, false);
-            RenderUtils.drawLogo(ctx, x + 5, y + 2, logoSize);
-            ctx.drawTextWithShadow(tr, text, x + logoSize + 9, y + 6, TEXT_COLOR);
-        }
-
-        if (hud.coordinates.get()) {
-            List<String> lines = getCoordLines(mc, hud.netherCoords.get());
-            int x = hud.coordsX.getInt();
-            int y = hud.coordsY.getInt();
-            int maxW = 0;
-            for (String line : lines) {
-                maxW = Math.max(maxW, tr.getWidth(line));
-            }
-            int w = maxW + 12;
-            int h = lines.size() * 11 + 6;
-            RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, accent, false);
-            for (int i = 0; i < lines.size(); i++) {
-                int color = i == 0 ? TEXT_COLOR : SUB_TEXT_COLOR;
-                ctx.drawTextWithShadow(tr, lines.get(i), x + 6, y + 4 + i * 11, color);
+    /** Renders all currently visible HUD elements + ArrayList during live gameplay. */
+    public void renderLive(DrawContext ctx, MinecraftClient mc, NeonClient client) {
+        for (HudElement element : registry.getElements()) {
+            if (element.isVisible(mc, client)) {
+                element.render(ctx, mc, client, false);
             }
         }
+        HudModule hud = client.getModuleManager().get(HudModule.class);
+        if (hud != null && hud.isEnabled() && hud.arrayList.get()) {
+            renderArrayList(ctx, mc.textRenderer, client, mc.getWindow().getScaledWidth(), hud.accentColor.get());
+        }
+    }
 
-        if (hud.fps.get() || hud.tpsAndPing.get()) {
-            String stats = getStatsText(mc, client.getTpsTracker(), hud.fps.get(), hud.tpsAndPing.get());
-            if (!stats.isEmpty()) {
-                int x = hud.statsX.getInt();
-                int y = hud.statsY.getInt();
-                int w = tr.getWidth(stats) + 12;
-                int h = 16;
-                RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, h, accent, false);
-                ctx.drawTextWithShadow(tr, stats, x + 6, y + 4, TEXT_COLOR);
+    /** Renders all editable HUD elements (with previews where needed) inside {@link HudEditorScreen}. */
+    public void renderEditorPreview(DrawContext ctx, MinecraftClient mc, NeonClient client) {
+        for (HudElement element : registry.getElements()) {
+            if (element.isEditable(mc, client)) {
+                element.render(ctx, mc, client, true);
             }
         }
-
-        if (hud.arrayList.get()) {
-            renderArrayList(ctx, tr, client, screenWidth, accent);
+        HudModule hud = client.getModuleManager().get(HudModule.class);
+        if (hud != null && hud.isEnabled() && hud.arrayList.get()) {
+            renderArrayList(ctx, mc.textRenderer, client, mc.getWindow().getScaledWidth(), hud.accentColor.get());
         }
     }
 
@@ -172,5 +158,301 @@ public class HudRenderer {
         }
         PlayerListEntry entry = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
         return entry != null ? entry.getLatency() : 0;
+    }
+
+    // ── Built-in HudElement implementations ──────────────────────────────────
+
+    private static HudModule hud(NeonClient client) {
+        return client != null ? client.getModuleManager().get(HudModule.class) : null;
+    }
+
+    private static final class WatermarkElement implements HudElement {
+        @Override
+        public String getId() {
+            return "watermark";
+        }
+
+        @Override
+        public String getDisplayName() {
+            return "Watermark";
+        }
+
+        @Override
+        public int getX(MinecraftClient mc) {
+            HudModule h = hud(NeonClient.getInstance());
+            return h != null ? h.watermarkX.getInt() : 6;
+        }
+
+        @Override
+        public int getY(MinecraftClient mc) {
+            HudModule h = hud(NeonClient.getInstance());
+            return h != null ? h.watermarkY.getInt() : 6;
+        }
+
+        @Override
+        public void setPosition(int x, int y) {
+            HudModule h = hud(NeonClient.getInstance());
+            if (h != null) {
+                h.watermarkX.set((double) x);
+                h.watermarkY.set((double) y);
+            }
+        }
+
+        @Override
+        public int getWidth(MinecraftClient mc, NeonClient client) {
+            return 14 + mc.textRenderer.getWidth(getWatermarkText(client)) + 14;
+        }
+
+        @Override
+        public int getHeight(MinecraftClient mc, NeonClient client) {
+            return 19;
+        }
+
+        @Override
+        public boolean isVisible(MinecraftClient mc, NeonClient client) {
+            HudModule h = hud(client);
+            return h != null && h.isEnabled() && h.watermark.get();
+        }
+
+        @Override
+        public boolean isEditable(MinecraftClient mc, NeonClient client) {
+            HudModule h = hud(client);
+            return h != null && h.watermark.get();
+        }
+
+        @Override
+        public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) {
+            HudModule h = hud(client);
+            if (h == null) return;
+            String text = getWatermarkText(client);
+            int x = h.watermarkX.getInt();
+            int y = h.watermarkY.getInt();
+            int logoSize = 14;
+            int w = logoSize + mc.textRenderer.getWidth(text) + 14;
+            RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, 19, h.accentColor.get(), false);
+            RenderUtils.drawLogo(ctx, x + 5, y + 2, logoSize);
+            ctx.drawTextWithShadow(mc.textRenderer, text, x + logoSize + 9, y + 6, TEXT_COLOR);
+        }
+    }
+
+    private static final class CoordsElement implements HudElement {
+        @Override
+        public String getId() {
+            return "coords";
+        }
+
+        @Override
+        public String getDisplayName() {
+            return "Coordinates";
+        }
+
+        @Override
+        public int getX(MinecraftClient mc) {
+            HudModule h = hud(NeonClient.getInstance());
+            return h != null ? h.coordsX.getInt() : 6;
+        }
+
+        @Override
+        public int getY(MinecraftClient mc) {
+            HudModule h = hud(NeonClient.getInstance());
+            return h != null ? h.coordsY.getInt() : 30;
+        }
+
+        @Override
+        public void setPosition(int x, int y) {
+            HudModule h = hud(NeonClient.getInstance());
+            if (h != null) {
+                h.coordsX.set((double) x);
+                h.coordsY.set((double) y);
+            }
+        }
+
+        @Override
+        public int getWidth(MinecraftClient mc, NeonClient client) {
+            HudModule h = hud(client);
+            List<String> lines = getCoordLines(mc, h != null && h.netherCoords.get());
+            int maxW = 0;
+            for (String line : lines) {
+                maxW = Math.max(maxW, mc.textRenderer.getWidth(line));
+            }
+            return maxW + 12;
+        }
+
+        @Override
+        public int getHeight(MinecraftClient mc, NeonClient client) {
+            HudModule h = hud(client);
+            List<String> lines = getCoordLines(mc, h != null && h.netherCoords.get());
+            return lines.size() * 11 + 6;
+        }
+
+        @Override
+        public boolean isVisible(MinecraftClient mc, NeonClient client) {
+            HudModule h = hud(client);
+            return h != null && h.isEnabled() && h.coordinates.get();
+        }
+
+        @Override
+        public boolean isEditable(MinecraftClient mc, NeonClient client) {
+            HudModule h = hud(client);
+            return h != null && h.coordinates.get();
+        }
+
+        @Override
+        public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) {
+            HudModule h = hud(client);
+            if (h == null) return;
+            List<String> lines = getCoordLines(mc, h.netherCoords.get());
+            int x = h.coordsX.getInt();
+            int y = h.coordsY.getInt();
+            int maxW = 0;
+            for (String line : lines) {
+                maxW = Math.max(maxW, mc.textRenderer.getWidth(line));
+            }
+            int w = maxW + 12;
+            int height = lines.size() * 11 + 6;
+            RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, height, h.accentColor.get(), false);
+            for (int i = 0; i < lines.size(); i++) {
+                int color = i == 0 ? TEXT_COLOR : SUB_TEXT_COLOR;
+                ctx.drawTextWithShadow(mc.textRenderer, lines.get(i), x + 6, y + 4 + i * 11, color);
+            }
+        }
+    }
+
+    private static final class StatsElement implements HudElement {
+        @Override
+        public String getId() {
+            return "stats";
+        }
+
+        @Override
+        public String getDisplayName() {
+            return "FPS / TPS / Ping";
+        }
+
+        @Override
+        public int getX(MinecraftClient mc) {
+            HudModule h = hud(NeonClient.getInstance());
+            return h != null ? h.statsX.getInt() : 6;
+        }
+
+        @Override
+        public int getY(MinecraftClient mc) {
+            HudModule h = hud(NeonClient.getInstance());
+            return h != null ? h.statsY.getInt() : 60;
+        }
+
+        @Override
+        public void setPosition(int x, int y) {
+            HudModule h = hud(NeonClient.getInstance());
+            if (h != null) {
+                h.statsX.set((double) x);
+                h.statsY.set((double) y);
+            }
+        }
+
+        @Override
+        public int getWidth(MinecraftClient mc, NeonClient client) {
+            HudModule h = hud(client);
+            if (h == null) return 60;
+            String text = getStatsText(mc, client.getTpsTracker(), h.fps.get(), h.tpsAndPing.get());
+            return Math.max(40, mc.textRenderer.getWidth(text) + 12);
+        }
+
+        @Override
+        public int getHeight(MinecraftClient mc, NeonClient client) {
+            return 16;
+        }
+
+        @Override
+        public boolean isVisible(MinecraftClient mc, NeonClient client) {
+            HudModule h = hud(client);
+            return h != null && h.isEnabled() && (h.fps.get() || h.tpsAndPing.get());
+        }
+
+        @Override
+        public boolean isEditable(MinecraftClient mc, NeonClient client) {
+            HudModule h = hud(client);
+            return h != null && (h.fps.get() || h.tpsAndPing.get());
+        }
+
+        @Override
+        public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) {
+            HudModule h = hud(client);
+            if (h == null) return;
+            String stats = getStatsText(mc, client.getTpsTracker(), h.fps.get(), h.tpsAndPing.get());
+            if (stats.isEmpty()) return;
+            int x = h.statsX.getInt();
+            int y = h.statsY.getInt();
+            int w = mc.textRenderer.getWidth(stats) + 12;
+            RenderUtils.drawLiquidGlassAccent(ctx, x, y, w, 16, h.accentColor.get(), false);
+            ctx.drawTextWithShadow(mc.textRenderer, stats, x + 6, y + 4, TEXT_COLOR);
+        }
+    }
+
+    private static final class TargetHudElement implements HudElement {
+        private static TargetHudModule mod(NeonClient client) {
+            return client != null ? client.getModuleManager().get(TargetHudModule.class) : null;
+        }
+
+        @Override
+        public String getId() {
+            return "target_hud";
+        }
+
+        @Override
+        public String getDisplayName() {
+            return "TargetHUD";
+        }
+
+        @Override
+        public int getX(MinecraftClient mc) {
+            TargetHudModule m = mod(NeonClient.getInstance());
+            return m != null ? m.resolveX(mc) : mc.getWindow().getScaledWidth() / 2 + 16;
+        }
+
+        @Override
+        public int getY(MinecraftClient mc) {
+            TargetHudModule m = mod(NeonClient.getInstance());
+            return m != null ? m.resolveY(mc) : mc.getWindow().getScaledHeight() / 2 + 16;
+        }
+
+        @Override
+        public void setPosition(int x, int y) {
+            TargetHudModule m = mod(NeonClient.getInstance());
+            if (m != null) {
+                m.hudX.set((double) x);
+                m.hudY.set((double) y);
+            }
+        }
+
+        @Override
+        public int getWidth(MinecraftClient mc, NeonClient client) {
+            return TargetHudModule.CARD_WIDTH;
+        }
+
+        @Override
+        public int getHeight(MinecraftClient mc, NeonClient client) {
+            return TargetHudModule.CARD_HEIGHT;
+        }
+
+        @Override
+        public boolean isVisible(MinecraftClient mc, NeonClient client) {
+            TargetHudModule m = mod(client);
+            return m != null && m.isEnabled() && m.hasActiveTarget(mc);
+        }
+
+        @Override
+        public boolean isEditable(MinecraftClient mc, NeonClient client) {
+            TargetHudModule m = mod(client);
+            return m != null && m.isEnabled();
+        }
+
+        @Override
+        public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) {
+            TargetHudModule m = mod(client);
+            if (m != null) {
+                m.renderCard(ctx, mc, client, preview);
+            }
+        }
     }
 }

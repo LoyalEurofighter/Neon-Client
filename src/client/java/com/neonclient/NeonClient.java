@@ -2,6 +2,7 @@ package com.neonclient;
 
 import com.neonclient.command.CommandManager;
 import com.neonclient.config.ConfigManager;
+import com.neonclient.config.WorldDataStore;
 import com.neonclient.event.EventBus;
 import com.neonclient.friend.FriendManager;
 import com.neonclient.input.KeybindManager;
@@ -30,6 +31,7 @@ import com.neonclient.module.impl.misc.AutoLogModule;
 import com.neonclient.module.impl.client.ClientSettingsModule;
 import com.neonclient.module.impl.misc.ClickGuiModule;
 import com.neonclient.module.impl.misc.FakePlayerModule;
+import com.neonclient.module.impl.misc.KeyFireworkModule;
 import com.neonclient.module.impl.misc.KeyPearlModule;
 import com.neonclient.module.impl.misc.KeyWindChargeModule;
 import com.neonclient.module.impl.misc.PacketLoggerModule;
@@ -70,7 +72,11 @@ import com.neonclient.module.impl.misc.LegitAutoToolModule;
 import com.neonclient.module.impl.misc.PlayerDetectorModule;
 import com.neonclient.module.impl.render.NameProtectModule;
 import com.neonclient.module.impl.render.WindSpawnerBypassModule;
+import com.neonclient.module.impl.render.CustomCrosshairModule;
+import com.neonclient.module.impl.render.ShulkerPeekModule;
 import com.neonclient.module.impl.render.TargetHudModule;
+import com.neonclient.module.impl.render.TimeWeatherModule;
+import com.neonclient.module.impl.render.ViewModelModule;
 import com.neonclient.module.impl.render.ZoomModule;
 import com.neonclient.module.impl.world.AutoDebrisMinerModule;
 import com.neonclient.module.impl.world.AutoMineModule;
@@ -104,6 +110,7 @@ public class NeonClient implements ClientModInitializer {
     private MacroManager macroManager;
     private ModuleManager moduleManager;
     private ConfigManager configManager;
+    private WorldDataStore worldDataStore;
     private KeybindManager keybindManager;
     private CommandManager commandManager;
     private TpsTracker tpsTracker;
@@ -151,11 +158,13 @@ public class NeonClient implements ClientModInitializer {
 
         Path configDir = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
         this.configManager = new ConfigManager(configDir, moduleManager, friendManager, macroManager);
+        this.worldDataStore = new WorldDataStore(configDir.resolve("worlds"));
         this.configManager.load();
         this.configManager.registerShutdownHook();
 
         this.keybindManager = new KeybindManager(eventBus, moduleManager);
         this.commandManager = new CommandManager(moduleManager, configManager, friendManager, macroManager);
+        this.eventBus.subscribe(this.commandManager);
 
         LOGGER.info("{} initialized with {} modules.", NAME, moduleManager.getAll().size());
     }
@@ -171,6 +180,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new AutoLogModule());
         moduleManager.register(new KeyPearlModule());
         moduleManager.register(new KeyWindChargeModule());
+        moduleManager.register(new KeyFireworkModule());
         moduleManager.register(new WeatherNotifierModule());
 
         // Render
@@ -201,6 +211,10 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new NoRenderModule());
         moduleManager.register(new TargetHudModule());
         moduleManager.register(new HoleEspModule());
+        moduleManager.register(new ShulkerPeekModule());
+        moduleManager.register(new TimeWeatherModule());
+        moduleManager.register(new ViewModelModule());
+        moduleManager.register(new CustomCrosshairModule());
 
         // Player
         moduleManager.register(new AutoSprintModule());
@@ -262,6 +276,10 @@ public class NeonClient implements ClientModInitializer {
 
     public ConfigManager getConfigManager() {
         return configManager;
+    }
+
+    public WorldDataStore getWorldDataStore() {
+        return worldDataStore;
     }
 
     public KeybindManager getKeybindManager() {
