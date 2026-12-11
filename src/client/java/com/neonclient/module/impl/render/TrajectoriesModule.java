@@ -1,5 +1,6 @@
 package com.neonclient.module.impl.render;
 
+import com.neonclient.event.events.Render3DEvent;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.module.Category;
@@ -101,25 +102,18 @@ public class TrajectoriesModule extends Module {
         return path;
     }
 
-    static void drawPath(DrawContext ctx, MinecraftClient mc, List<Vec3d> path, int color, int landing, boolean box, boolean hit) {
-        int w = WorldDraw.width(mc);
-        int h = WorldDraw.height(mc);
+    static void drawPath(List<Vec3d> path, int color, int landing, boolean box, boolean hit) {
         for (int i = 0; i + 1 < path.size(); i++) {
-            Vec3d a = path.get(i);
-            Vec3d b = path.get(i + 1);
-            float[] seg = ProjectionUtils.projectSegment(a.x, a.y, a.z, b.x, b.y, b.z, w, h);
-            if (seg != null) {
-                RenderUtils.drawLine(ctx, seg[0], seg[1], seg[2], seg[3], color);
-            }
+            WorldDraw.line(path.get(i), path.get(i + 1), color, 2.0f);
         }
         if (box && hit && !path.isEmpty()) {
             Vec3d e = path.get(path.size() - 1);
-            WorldDraw.box(ctx, mc, new Box(e.x - 0.25, e.y - 0.25, e.z - 0.25, e.x + 0.25, e.y + 0.25, e.z + 0.25), landing);
+            WorldDraw.box(new Box(e.x - 0.25, e.y - 0.25, e.z - 0.25, e.x + 0.25, e.y + 0.25, e.z + 0.25), landing);
         }
     }
 
     @EventHandler
-    private void onRender2D(Render2DEvent event) {
+    private void onRender3D(Render3DEvent event) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || mc.world == null) {
             return;
@@ -139,7 +133,7 @@ public class TrajectoriesModule extends Module {
         if (launch == null) {
             return;
         }
-        float delta = event.getTickCounter().getTickProgress(true);
+        float delta = event.getTickDelta();
         float yaw = player.getYaw(delta);
         float pitch = player.getPitch(delta);
         Vec3d look = Vec3d.fromPolar(pitch, yaw);
@@ -152,6 +146,6 @@ public class TrajectoriesModule extends Module {
         vel = vel.add(motion.x, player.isOnGround() ? 0.0 : motion.y, motion.z);
         HitResult[] hit = new HitResult[1];
         List<Vec3d> path = simulate(mc, start, vel, launch[1], launch[2], maxSteps.getInt(), hit);
-        drawPath(event.getContext(), mc, path, color.get(), landingColor.get(), showLanding.get(), hit[0] != null);
+        drawPath(path, color.get(), landingColor.get(), showLanding.get(), hit[0] != null);
     }
 }

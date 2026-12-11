@@ -1,5 +1,6 @@
 package com.neonclient.module.impl.render;
 
+import com.neonclient.event.events.Render3DEvent;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.InGameTickEvent;
 import com.neonclient.event.events.PacketEvent;
@@ -23,6 +24,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.ChunkDataS2CPacket;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
@@ -232,6 +234,30 @@ public class WindSpawnerBypassModule extends Module {
     // ---- drawing -----------------------------------------------------------------------------
 
     @EventHandler
+    private void onRender3D(Render3DEvent event) {
+        MinecraftClient mc = getMc();
+        if (mc == null || mc.player == null || renderList.isEmpty()) {
+            return;
+        }
+        int base = color.get();
+        int tracerColor = (base & 0x00FFFFFF) | 0xA0000000;
+        int limit = Math.min(maxRendered.getInt(), renderList.size());
+        for (int i = 0; i < limit; i++) {
+            BlockPos pos = renderList.get(i).pos;
+            if (boxes.get()) {
+                WorldDraw.box(new net.minecraft.util.math.Box(pos), base);
+            }
+            if (tracers.get() && i < 6) { // only the nearest few
+                WorldDraw.tracer(mc, false, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, tracerColor);
+            }
+            if (waypoint.get() && waypointLine.get()) {
+                WorldDraw.line(new Vec3d(pos.getX() + 0.5, waypointY.get(), pos.getZ() + 0.5),
+                        new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5), tracerColor, 1.6f);
+            }
+        }
+    }
+
+    @EventHandler
     private void onRender2D(Render2DEvent event) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || renderList.isEmpty()) {
@@ -245,29 +271,6 @@ public class WindSpawnerBypassModule extends Module {
         int base = color.get();
         int tracerColor = (base & 0x00FFFFFF) | 0xA0000000;
         int limit = Math.min(maxRendered.getInt(), renderList.size());
-
-        for (int i = 0; i < limit; i++) {
-            BlockPos pos = renderList.get(i).pos;
-            if (boxes.get()) {
-                com.neonclient.util.WorldDraw.box(ctx, mc,
-                        new net.minecraft.util.math.Box(pos), base);
-            }
-            if (tracers.get() && i < 6) { // only the nearest few
-                ProjectionUtils.ScreenPoint pt = ProjectionUtils.projectClamped(
-                        pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, w, h, 4, 4, 4);
-                if (pt != null) {
-                    com.neonclient.util.WorldDraw.line(ctx, cx, cy, pt.x(), pt.y(), tracerColor);
-                }
-            }
-            if (waypoint.get() && waypointLine.get()) {
-                float[] seg = ProjectionUtils.projectSegment(
-                        pos.getX() + 0.5, waypointY.get(), pos.getZ() + 0.5,
-                        pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, w, h);
-                if (seg != null) {
-                    RenderUtils.drawLine(ctx, seg[0], seg[1], seg[2], seg[3], tracerColor);
-                }
-            }
-        }
 
         // Labels last, farthest first, so near ones stay readable
         for (int i = 0; i < limit; i++) {

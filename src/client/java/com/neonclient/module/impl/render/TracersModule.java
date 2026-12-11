@@ -1,5 +1,6 @@
 package com.neonclient.module.impl.render;
 
+import com.neonclient.event.events.Render3DEvent;
 import com.neonclient.NeonClient;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.Render2DEvent;
@@ -47,14 +48,14 @@ public class TracersModule extends Module {
     }
 
     @EventHandler
-    private void onRender2D(Render2DEvent event) {
+    private void onRender3D(Render3DEvent event) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || mc.world == null) {
             return;
         }
         NeonClient neon = NeonClient.getInstance();
         FriendManager friends = neon != null ? neon.getFriendManager() : null;
-        float delta = event.getTickCounter().getTickProgress(true);
+        float delta = event.getTickDelta();
         double max = maxDistance.get();
         for (Entity e : mc.world.getEntities()) {
             if (e == mc.player || !e.isAlive()) {
@@ -83,7 +84,7 @@ public class TracersModule extends Module {
             int alpha = distanceFade.get() ? (int) Math.max(70.0, 255.0 - dist * 1.2) : 230;
             Vec3d p = e.getLerpedPos(delta);
             double y = toFeet.get() ? p.y : p.y + e.getHeight() * 0.5;
-            WorldDraw.tracer(event.getContext(), mc, fromBottom.get(), p.x, y, p.z, WorldDraw.alpha(color, alpha));
+            WorldDraw.tracer(mc, fromBottom.get(), p.x, y, p.z, WorldDraw.alpha(color, alpha));
         }
     }
 }

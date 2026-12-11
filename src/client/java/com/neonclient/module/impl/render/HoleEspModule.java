@@ -1,5 +1,6 @@
 package com.neonclient.module.impl.render;
 
+import com.neonclient.event.events.Render3DEvent;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.InGameTickEvent;
 import com.neonclient.event.events.Render2DEvent;
@@ -268,21 +269,29 @@ public class HoleEspModule extends Module {
     }
 
     @EventHandler
+    private void onRender3D(Render3DEvent event) {
+        MinecraftClient mc = getMc();
+        if (mc == null || mc.player == null || spots.isEmpty()) {
+            return;
+        }
+        int tracerShown = 0;
+        for (Spot s : spots) {
+            int c = colorOf(s.kind);
+            BlockPos p = s.pos;
+            WorldDraw.box(new Box(p.getX(), p.getY(), p.getZ(), p.getX() + 1, p.getY() + 2, p.getZ() + 1), c);
+            if (tracers.get() && tracerShown++ < 8) {
+                WorldDraw.tracer(mc, false, p.getX() + 0.5, p.getY() + 1.0, p.getZ() + 0.5, WorldDraw.alpha(c, 190));
+            }
+        }
+    }
+
+    @EventHandler
     private void onRender2D(Render2DEvent event) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || spots.isEmpty()) {
             return;
         }
         DrawContext ctx = event.getContext();
-        int tracerShown = 0;
-        for (Spot s : spots) {
-            int c = colorOf(s.kind);
-            BlockPos p = s.pos;
-            WorldDraw.box(ctx, mc, new Box(p.getX(), p.getY(), p.getZ(), p.getX() + 1, p.getY() + 2, p.getZ() + 1), c);
-            if (tracers.get() && tracerShown++ < 8) {
-                WorldDraw.tracer(ctx, mc, false, p.getX() + 0.5, p.getY() + 1.0, p.getZ() + 0.5, WorldDraw.alpha(c, 190));
-            }
-        }
         if (!hudList.get()) {
             return;
         }
