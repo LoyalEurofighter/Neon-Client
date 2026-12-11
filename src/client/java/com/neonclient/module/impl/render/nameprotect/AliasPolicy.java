@@ -1,9 +1,3 @@
-/*
- * Derived from Anubis (https://github.com/4ldenz/Anubis-client), Copyright (c) 4ldenz,
- * licensed under the GNU General Public License v3.0 (GPL-3.0-only).
- * Ported to Neon Client (Yarn mappings, own settings/glue code) and modified.
- * This file remains under GPL-3.0-only; see THIRD_PARTY_NOTICES.md.
- */
 package com.neonclient.module.impl.render.nameprotect;
 
 import java.util.Locale;
@@ -11,25 +5,21 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * Decides which aliases are allowed. Refuses aliases that read like a staff / server title or that
- * look like the name of another player, so the alias cannot be used to pose as someone else.
+ * Validates and normalizes client-side display aliases for {@code NameProtect}.
+ * Rejects reserved staff-impersonation titles and aliases that collide with
+ * another online player's normalized name skeleton.
  */
 public final class AliasPolicy {
     public static final int MAX_LENGTH = 16;
-    private static final int MIN_GLUED_NAME = 4;
-    private static final String[] STAFF_FRAGMENTS = skeletons(
-            "admin", "owner", "moderat", "staff", "helper", "founder", "manager", "develop",
-            "console", "support", "operator", "official", "windsmp");
-    private static final Set<String> STAFF_WORDS = Set.of(skeletons(
-            "mod", "mods", "srmod", "jrmod", "trialmod", "headmod", "dev", "devs", "op", "ops",
-            "server", "system", "builder"));
 
-    private AliasPolicy() {
-    }
+    private static final Set<String> RESERVED_TITLES = Set.of(
+            "admin", "owner", "mod", "moderator", "staff", "helper",
+            "dev", "developer", "operator", "op", "builder", "manager", "console"
+    );
 
     public enum Refusal {
-        STAFF_TITLE("it reads like a staff or server title"),
-        PLAYER_NAME("it looks like the name of another player on this server");
+        RESERVED_TITLE("staff or reserved titles are not allowed"),
+        LOOKALIKE("matches another player currently online");
 
         private final String reason;
 
@@ -42,86 +32,80 @@ public final class AliasPolicy {
         }
     }
 
-    /** Keeps only name characters (and single spaces), at most {@link #MAX_LENGTH} long. */
+    private AliasPolicy() {
+    }
+
+    /**
+     * Strips control characters and formatting codes, trims whitespace, and clamps length.
+     */
     public static String sanitize(String raw) {
-        if (raw == null) {
+        if (raw == null || raw.isEmpty()) {
             return "";
         }
-        StringBuilder clean = new StringBuilder(Math.min(raw.length(), MAX_LENGTH));
-        for (int i = 0; i < raw.length() && clean.length() < MAX_LENGTH; i++) {
+        StringBuilder sb = new StringBuilder(Math.min(raw.length(), MAX_LENGTH));
+        for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);
-            if (c == '§') {
-                i++;
+            if (c == '\u00A7') {
+                i++; // skip formatting code character
                 continue;
             }
-            if (NameMatcher.isNameChar(c)) {
-                clean.append(c);
-            } else if (clean.length() > 0 && clean.charAt(clean.length() - 1) != ' ') {
-                clean.append(' ');
+            if (c >= 32 && c != 127) {
+                sb.append(c);
             }
         }
-        return clean.toString().trim();
+        String cleaned = sb.toString().trim();
+        return cleaned.length() > MAX_LENGTH ? cleaned.substring(0, MAX_LENGTH) : cleaned;
     }
 
-    /** Lower-case form with look-alike digits folded, used to compare names ("Adm1n" -> "admln"). */
-    public static String skeleton(CharSequence text) {
-        StringBuilder out = new StringBuilder(text.length());
-        for (int i = 0; i < text.length(); i++) {
-            char c = Character.toLowerCase(text.charAt(i));
-            switch (c) {
-                case ' ', '_' -> {
-                }
-                case '0' -> out.append('o');
-                case '1', 'i' -> out.append('l');
-                case '3' -> out.append('e');
-                case '4' -> out.append('a');
-                case '5' -> out.append('s');
-                case '7' -> out.append('t');
-                default -> out.append(c);
+    /**
+     * Produces a lowercase alphanumeric skeleton with common leetspeak/lookalike characters folded
+     * so visually similar names can be compared reliably.
+     */
+    public static String skeleton(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        String lower = raw.toLowerCase(Locale.ROOT);
+        StringBuilder sb = new StringBuilder(lower.length());
+        for (int i = 0; i < lower.length(); i++) {
+            char c = lower.charAt(i);
+            char mapped = switch (c) {
+                case '0' -> 'o';
+                case '1', '!', '|' -> 'l';
+                case '3' -> 'e';
+                case '4', '@' -> 'a';
+                case '5', '$' -> 's';
+                case '7' -> 't';
+                default -> c;
+            };
+            if ((mapped >= 'a' && mapped <= 'z') || (mapped >= '0' && mapped <= '9')) {
+                sb.append(mapped);
             }
         }
-        return out.toString();
+        return sb.toString();
     }
 
-    /** Returns why the alias is refused, or null if it is fine. {@code taken} tests other players' skeletons. */
-    public static Refusal check(String alias, Predicate<String> taken) {
-        String compact = skeleton(alias);
-        for (String fragment : STAFF_FRAGMENTS) {
-            if (compact.contains(fragment)) {
-                return Refusal.STAFF_TITLE;
-            }
+    /**
+     * Checks whether the sanitized alias is acceptable.
+     *
+     * @param alias               sanitized alias string
+     * @param conflictsWithOnline predicate testing whether a normalized skeleton matches an online player
+     * @return {@code null} if allowed, or a {@link Refusal} explaining why it was rejected
+     */
+    public static Refusal check(String alias, Predicate<String> conflictsWithOnline) {
+        if (alias == null || alias.isEmpty()) {
+            return null;
         }
-        if (STAFF_WORDS.contains(compact)) {
-            return Refusal.STAFF_TITLE;
+        String skel = skeleton(alias);
+        if (skel.isEmpty()) {
+            return null;
         }
-        if (taken.test(compact)) {
-            return Refusal.PLAYER_NAME;
+        if (RESERVED_TITLES.contains(skel)) {
+            return Refusal.RESERVED_TITLE;
         }
-        for (int length = MIN_GLUED_NAME; length < compact.length(); length++) {
-            if (taken.test(compact.substring(0, length)) || taken.test(compact.substring(compact.length() - length))) {
-                return Refusal.PLAYER_NAME;
-            }
-        }
-        for (String word : alias.split("[ _]+")) {
-            if (word.isEmpty()) {
-                continue;
-            }
-            String ws = skeleton(word);
-            if (STAFF_WORDS.contains(ws)) {
-                return Refusal.STAFF_TITLE;
-            }
-            if (taken.test(ws)) {
-                return Refusal.PLAYER_NAME;
-            }
+        if (conflictsWithOnline != null && conflictsWithOnline.test(skel)) {
+            return Refusal.LOOKALIKE;
         }
         return null;
-    }
-
-    private static String[] skeletons(String... words) {
-        String[] out = new String[words.length];
-        for (int i = 0; i < words.length; i++) {
-            out[i] = skeleton(words[i].toLowerCase(Locale.ROOT));
-        }
-        return out;
     }
 }

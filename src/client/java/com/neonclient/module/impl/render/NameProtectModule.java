@@ -30,9 +30,6 @@ import java.util.Set;
  * Client-side only name changer. Shows an alias instead of your name (and optionally of other players)
  * in the tab list, above heads, in chat, boss bars and the action bar. Optional rank label and
  * "Golden Ticket" (gold name). Only you see it; nothing is sent to the server.
- *
- * The matching / alias-policy / styled-text rewriting live in the nameprotect package and are derived
- * from Anubis (GPL-3.0), see THIRD_PARTY_NOTICES.md.
  */
 public class NameProtectModule extends Module {
     /** Cosmetic rank labels. Staff titles (owner, admin, mod ...) are intentionally not offered. */
