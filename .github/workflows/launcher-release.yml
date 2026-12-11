@@ -50,6 +50,12 @@ jobs:
           npm ci || npm install
           npm test
 
+      - name: Install packaging tools (bsdtar is needed by the pacman target)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools
+          command -v bsdtar
+
       - name: Build Linux packages (AppImage, deb, pacman, tar.gz)
         working-directory: launcher
         run: npm run build:linux
