@@ -81,5 +81,5 @@ These unblock multiple features across Phases 1–3 and should land first:
   Pair Launcher quick-join servers (`launcher/src/main/extras.js`) with a Neon Client profile selector, plus optional in-mod auto-switching (e.g., auto-load *Legit* on public servers and *Anticheat Lab* on localhost).
 - [ ] **In-Launcher Log & Export Viewer** (`Client-Only / Legit`)
   Surface `PacketLogger`, `CoordSnapper`, and stash-finder exports inside the Launcher UI alongside the Screenshot Library.
-- [ ] **Quality Gates for All New Features** (`Client-Only / Legit`)
+- [x] **Quality Gates for All New Features** (`Client-Only / Legit`)
   Verify `Panic` hides all new visual/HUD overrides, verify Sodium + Iris rendering compatibility, and add unit tests for pure logic modules.

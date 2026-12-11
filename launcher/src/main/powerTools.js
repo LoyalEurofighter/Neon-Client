@@ -574,10 +574,60 @@ function createDesktopShortcut({
   return { filePath, label };
 }
 
+function listNeonExports(gameDir) {
+  const exports = [];
+  if (!gameDir || !fs.existsSync(gameDir)) return exports;
+
+  const worldsDir = path.join(gameDir, NEON_CLIENT_CONFIG_REL, 'worlds');
+  if (fs.existsSync(worldsDir)) {
+    for (const worldEntry of fs.readdirSync(worldsDir, { withFileTypes: true })) {
+      if (!worldEntry.isDirectory()) continue;
+      for (const file of ['stashes.json', 'waypoints.json']) {
+        const full = path.join(worldsDir, worldEntry.name, file);
+        if (fs.existsSync(full)) {
+          const stat = fs.statSync(full);
+          exports.push({
+            kind: file === 'stashes.json' ? 'stashes' : 'waypoints',
+            world: worldEntry.name,
+            name: `${worldEntry.name}/${file}`,
+            path: full,
+            size: stat.size,
+            mtimeMs: stat.mtimeMs,
+          });
+        }
+      }
+    }
+  }
+
+  const logsDir = path.join(gameDir, 'logs');
+  if (fs.existsSync(logsDir)) {
+    for (const entry of fs.readdirSync(logsDir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const lower = entry.name.toLowerCase();
+      if (lower.includes('packet') || lower.includes('coord') || lower.includes('neon')) {
+        const full = path.join(logsDir, entry.name);
+        const stat = fs.statSync(full);
+        exports.push({
+          kind: 'log',
+          world: null,
+          name: entry.name,
+          path: full,
+          size: stat.size,
+          mtimeMs: stat.mtimeMs,
+        });
+      }
+    }
+  }
+
+  exports.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return exports;
+}
+
 module.exports = {
   INSTANCE_PRESETS,
   syncSettingsToInstance,
   captureSettingsFromInstance,
+  listNeonExports,
   analyzeModConflicts,
   createSnapshot,
   listSnapshots,
