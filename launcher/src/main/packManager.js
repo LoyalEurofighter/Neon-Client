@@ -146,6 +146,7 @@ class PackManager {
       mods: scan('mods', ['.jar']),
       shaderpacks: scan('shaderpacks', ['.zip']),
       resourcepacks: scan('resourcepacks', ['.zip']),
+      datapacks: scan('datapacks', ['.zip']),
     };
   }
 
@@ -158,25 +159,30 @@ class PackManager {
     return this.listWithCounts(defaultMcDir);
   }
 
-  createCustomPack({ name, description, includeNeonClient = true, usePerformanceBase = true }, defaultMcDir) {
+  createCustomPack(
+    { name, description, mcVersion = MC_VERSION, includeNeonClient = true, usePerformanceBase = true, javaRuntimeId = '', bannerColor = '' },
+    defaultMcDir
+  ) {
     const trimmed = String(name || '').trim();
     if (!trimmed) throw new Error('Enter a modpack name.');
 
     const id = `${slugify(trimmed)}-${crypto.randomBytes(3).toString('hex')}`;
     const gameDir = path.join(this.instancesDir, id);
-    fs.mkdirSync(path.join(gameDir, 'mods'), { recursive: true });
-    fs.mkdirSync(path.join(gameDir, 'shaderpacks'), { recursive: true });
-    fs.mkdirSync(path.join(gameDir, 'resourcepacks'), { recursive: true });
+    for (const sub of ['mods', 'config', 'saves', 'shaderpacks', 'resourcepacks', 'datapacks']) {
+      fs.mkdirSync(path.join(gameDir, sub), { recursive: true });
+    }
 
     const pack = {
       id,
       name: trimmed,
       description: (description || '').trim() || 'Custom Neon Client Fabric modpack',
-      mcVersion: MC_VERSION,
+      mcVersion: String(mcVersion || MC_VERSION),
       loader: 'fabric',
       source: 'custom',
       includeNeonClient: Boolean(includeNeonClient),
       usePerformanceBase: Boolean(usePerformanceBase),
+      javaRuntimeId: String(javaRuntimeId || ''),
+      bannerColor: String(bannerColor || ''),
       gameDir,
       createdAt: new Date().toISOString(),
     };
@@ -187,11 +193,17 @@ class PackManager {
     return { pack, state: this.listWithCounts(defaultMcDir) };
   }
 
+  createPack(opts, defaultMcDir = this.instancesDir) {
+    return this.createCustomPack(opts, defaultMcDir).pack;
+  }
+
   updatePack(packId, patch, defaultMcDir) {
     const pack = this.state.packs.find((p) => p.id === packId);
     if (!pack) throw new Error('Modpack not found.');
     if (typeof patch.includeNeonClient === 'boolean') pack.includeNeonClient = patch.includeNeonClient;
     if (typeof patch.usePerformanceBase === 'boolean') pack.usePerformanceBase = patch.usePerformanceBase;
+    if (typeof patch.javaRuntimeId === 'string') pack.javaRuntimeId = patch.javaRuntimeId;
+    if (typeof patch.bannerColor === 'string') pack.bannerColor = patch.bannerColor;
     if (typeof patch.name === 'string' && patch.name.trim() && pack.id !== BUILTIN_PACK_ID) {
       pack.name = patch.name.trim();
     }

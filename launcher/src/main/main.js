@@ -5,11 +5,14 @@ const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, nativeImage, cl
 
 const { ConfigStore } = require('./configStore');
 const extras = require('./extras');
+const importers = require('./importers');
+const powerTools = require('./powerTools');
 const { AuthManager } = require('./authManager');
 const { PackManager } = require('./packManager');
-const { JavaManager, JVM_PRESETS } = require('./javaManager');
+const { JavaManager, JVM_PRESETS, recommendedJavaMajorForMc } = require('./javaManager');
 const {
   searchModrinth,
+  searchUnified,
   searchCurseForge,
   installContentItem,
 } = require('./contentStore');
@@ -50,6 +53,17 @@ let cachedModReleases = [];
 let cachedLauncherUpdate = null;
 let downloadedLauncherUpdatePath = null;
 let activeGameProcess = null;
+let recentGameLogs = [];
+function parseCliLaunchArgs(argv = process.argv) {
+  let packId = '';
+  let quickPlay = '';
+  for (const arg of argv) {
+    if (arg.startsWith('--launch-pack=')) packId = arg.slice('--launch-pack='.length);
+    if (arg.startsWith('--quick-play=')) quickPlay = arg.slice('--quick-play='.length);
+  }
+  return packId ? { packId, quickPlay } : null;
+}
+let pendingCliLaunch = parseCliLaunchArgs();
 
 function sendEvent(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -146,6 +160,8 @@ function registerIpc() {
       activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
       javaRuntimes: javaManager.getCatalogWithState(config.javaPath),
       jvmPresets: JVM_PRESETS,
+      instancePresets: powerTools.INSTANCE_PRESETS,
+      pendingCliLaunch,
       isGameRunning: Boolean(activeGameProcess),
     };
   });
@@ -381,6 +397,15 @@ function registerIpc() {
   ipcMain.handle('content:search', async (_event, { source = 'modrinth', query = '', type = 'mod' }) => {
     const { config, activePack } = getActivePackContext();
     const mcVer = activePack.mcVersion || MC_VERSION;
+    if (source === 'all') {
+      const items = await searchUnified({
+        apiKey: config.curseforgeApiKey,
+        query,
+        type,
+        mcVersion: mcVer,
+      });
+      return { source, type, items };
+    }
     if (source === 'curseforge') {
       const items = await searchCurseForge({
         apiKey: config.curseforgeApiKey,
@@ -655,7 +680,14 @@ function registerIpc() {
   });
 
   ipcMain.handle('mod:syncPerformancePack', async () => {
-    const { config, gameDir } = getActivePackContext();
+    const { config, activePack, gameDir } = getActivePackContext();
+    try {
+      const snapRoot = path.join(app.getPath('userData'), 'snapshots');
+      powerTools.createSnapshot(snapRoot, activePack.id, gameDir, 'pre-sync');
+      emitLog(`Created automatic pre-sync snapshot for "${activePack.name}".`);
+    } catch (err) {
+      emitLog(`Pre-sync snapshot skipped: ${err.message}`, 'warn');
+    }
     emitLog(`Syncing Neon Performance Pack into ${gameDir}...`);
     const results = await syncAllCompanions(gameDir, config.companions, emitProgress, emitLog);
     const installed = readInstalledState(gameDir);
@@ -703,6 +735,144 @@ function registerIpc() {
       throw new Error('No downloaded launcher update ready to apply.');
     }
     return applyLauncherUpdate(downloadedLauncherUpdatePath, app, shell, emitLog);
+  });
+
+  // ---- Phase 2: External Launcher Importers (Prism, Modrinth App, ATLauncher, CurseForge) ----
+  ipcMain.handle('importers:discover', () => importers.discoverExternalInstances());
+  ipcMain.handle('importers:import', async (_e, payload = {}) => {
+    let sourceDir = payload.sourceDir;
+    if (!sourceDir || sourceDir === '__pick__') {
+      const res = await dialog.showOpenDialog(mainWindow, {
+        title: 'Select External Instance Folder (Prism / Modrinth / ATLauncher / CurseForge)',
+        properties: ['openDirectory'],
+      });
+      if (res.canceled || !res.filePaths[0]) return { canceled: true };
+      sourceDir = res.filePaths[0];
+    }
+    const config = configStore.get();
+    const result = importers.importExternalInstance(sourceDir, packManager, {
+      name: payload.name,
+      launcher: payload.launcher || 'External Launcher',
+      mcVersion: payload.mcVersion,
+      includeNeonClient: payload.includeNeonClient !== false,
+      usePerformanceBase: Boolean(payload.usePerformanceBase),
+    });
+    emitLog(`Imported "${result.pack.name}" (${result.copiedDirs} folders, ${result.copiedFiles} files copied read-only).`, 'success');
+    const activePack = packManager.getActivePack(config.minecraftDir);
+    return {
+      ...result,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
+    };
+  });
+
+  // ---- Phase 3: Power Tools (Presets, Conflicts, Snapshots, Crash Analyzer, Sync, Dedupe, Shortcuts) ----
+  const getSnapshotsDir = () => path.join(app.getPath('userData'), 'snapshots');
+  const getSharedSettingsDir = () => path.join(app.getPath('userData'), 'shared-settings');
+  const getSharedCacheDir = () => path.join(app.getPath('userData'), 'shared-cache');
+
+  ipcMain.handle('tools:applyPreset', (_e, { presetId, createNewPack = false, packName = '' }) => {
+    const preset = powerTools.INSTANCE_PRESETS.find((p) => p.id === presetId);
+    if (!preset) throw new Error('Unknown starter preset.');
+    let config = configStore.get();
+    if (preset.companions) {
+      config = configStore.update({ companions: preset.companions });
+    }
+    if (createNewPack) {
+      packManager.createCustomPack(
+        {
+          name: packName || preset.name,
+          description: preset.summary,
+          includeNeonClient: preset.includeNeonClient,
+          usePerformanceBase: preset.usePerformanceBase,
+        },
+        config.minecraftDir
+      );
+    }
+    const activePack = packManager.getActivePack(config.minecraftDir);
+    emitLog(`Applied starter preset "${preset.name}".`, 'success');
+    return {
+      config,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(activePack.resolvedGameDir),
+    };
+  });
+
+  ipcMain.handle('tools:conflicts', () => {
+    const { gameDir } = getActivePackContext();
+    return powerTools.analyzeModConflicts(gameDir);
+  });
+
+  ipcMain.handle('tools:snapshots:list', () => {
+    const { activePack } = getActivePackContext();
+    return powerTools.listSnapshots(getSnapshotsDir(), activePack.id);
+  });
+
+  ipcMain.handle('tools:snapshots:create', (_e, label = 'manual') => {
+    const { activePack, gameDir } = getActivePackContext();
+    const snap = powerTools.createSnapshot(getSnapshotsDir(), activePack.id, gameDir, label);
+    emitLog(`Created snapshot "${snap.id}" (${snap.modsCount} mods, ${snap.configCount} configs).`, 'success');
+    return {
+      snapshot: snap,
+      snapshots: powerTools.listSnapshots(getSnapshotsDir(), activePack.id),
+    };
+  });
+
+  ipcMain.handle('tools:snapshots:restore', (_e, snapshotId) => {
+    const { config, activePack, gameDir } = getActivePackContext();
+    powerTools.restoreSnapshot(getSnapshotsDir(), activePack.id, snapshotId, gameDir);
+    emitLog(`Rolled back "${activePack.name}" to snapshot ${snapshotId}.`, 'success');
+    return {
+      restored: snapshotId,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(gameDir),
+    };
+  });
+
+  ipcMain.handle('tools:crash:analyze', () => {
+    const { gameDir } = getActivePackContext();
+    return powerTools.getLatestCrashAnalysis(gameDir, recentGameLogs.join('\n'));
+  });
+
+  ipcMain.handle('tools:sync:now', (_e, direction = 'capture') => {
+    const { config, activePack, gameDir } = getActivePackContext();
+    const opts = { ...config.syncSettings, enabled: true };
+    if (direction === 'push') {
+      const packs = packManager.listWithCounts(config.minecraftDir).packs;
+      let total = 0;
+      for (const pk of packs) {
+        total += powerTools.syncSettingsToInstance(getSharedSettingsDir(), pk.resolvedGameDir, opts).synced.length;
+      }
+      emitLog(`Pushed shared settings to ${packs.length} instance(s) (${total} file updates).`, 'success');
+      return { direction, count: total };
+    }
+    const res = powerTools.captureSettingsFromInstance(getSharedSettingsDir(), gameDir, opts);
+    emitLog(`Captured ${res.captured.length} settings file(s) from "${activePack.name}" to shared sync store.`, 'success');
+    return { direction, captured: res.captured };
+  });
+
+  ipcMain.handle('tools:dedupe', () => {
+    const config = configStore.get();
+    const dirs = packManager.listWithCounts(config.minecraftDir).packs.map((p) => p.resolvedGameDir);
+    const res = powerTools.deduplicateInstances(getSharedCacheDir(), dirs);
+    emitLog(`Storage deduplication scanned ${res.filesScanned} JARs, deduplicated ${res.filesDeduplicated} (${(res.bytesSaved / (1024 * 1024)).toFixed(2)} MB saved).`, 'success');
+    return res;
+  });
+
+  ipcMain.handle('tools:shortcut', (_e, { serverAddress = '' } = {}) => {
+    const { activePack } = getActivePackContext();
+    const res = powerTools.createDesktopShortcut({
+      packId: activePack.id,
+      packName: activePack.name,
+      serverAddress,
+    });
+    emitLog(`Created desktop shortcut: ${res.filePath}`, 'success');
+    return res;
+  });
+
+  ipcMain.handle('tools:clearCliLaunch', () => {
+    pendingCliLaunch = null;
+    return true;
   });
 
   // ---- Quick-join servers ----
@@ -816,26 +986,69 @@ function registerIpc() {
       }
     );
 
+    // Step 3.5: Cross-instance settings sync (push shared options.txt / servers.dat / hotbar.nbt)
+    if (config.syncSettings?.enabled) {
+      const syncRes = powerTools.syncSettingsToInstance(getSharedSettingsDir(), gameDir, config.syncSettings);
+      if (syncRes.synced.length) {
+        emitLog(`Synced shared settings (${syncRes.synced.join(', ')}) into "${activePack.name}".`);
+      }
+    }
+
+    // Step 3.6: Per-instance & Auto-Java resolution
+    let effectiveJavaPath = config.javaPath;
+    if (activePack.javaRuntimeId) {
+      const matched = javaManager.getCatalogWithState(config.javaPath).find((r) => r.id === activePack.javaRuntimeId && r.installed);
+      if (matched?.javaPath) {
+        effectiveJavaPath = matched.javaPath;
+        emitLog(`Using pack-assigned Java runtime: ${matched.name}`);
+      }
+    } else if (config.autoJava) {
+      const autoRt = javaManager.findInstalledForMcVersion(targetMcVersion);
+      if (autoRt?.javaPath) {
+        effectiveJavaPath = autoRt.javaPath;
+        emitLog(`Auto-Java selected ${autoRt.name} (Java ${autoRt.major}) for MC ${targetMcVersion} (needs Java ${recommendedJavaMajorForMc(targetMcVersion)}).`);
+      }
+    }
+
     // Step 4: Launch!
     if (config.launchMode === 'direct') {
+      recentGameLogs = [];
       const credentials = await authManager.resolveLaunchCredentials(emitLog);
+      const quickPlayAddr = launchOpts && launchOpts.quickPlayAddress
+        ? String(launchOpts.quickPlayAddress)
+        : (launchOpts && launchOpts.serverId
+            ? (config.servers || []).find((x) => x.id === launchOpts.serverId)?.address || ''
+            : '');
       activeGameProcess = await directLaunchMinecraft({
         mcDir,
         gameDir,
         fabricInfo,
         ramGb: config.ramGb,
         jvmArgs: config.jvmArgs,
-        javaPath: config.javaPath,
+        javaPath: effectiveJavaPath,
         username: config.username,
         credentials,
-        quickPlayServer: launchOpts && launchOpts.serverId
-          ? (config.servers || []).find((x) => x.id === launchOpts.serverId)?.address || ''
-          : '',
+        quickPlayServer: quickPlayAddr,
         onProgress: emitProgress,
-        onLog: (line) => emitLog(line, line.startsWith('[STDERR]') ? 'warn' : 'game'),
+        onLog: (line) => {
+          recentGameLogs.push(line);
+          if (recentGameLogs.length > 400) recentGameLogs.shift();
+          emitLog(line, line.startsWith('[STDERR]') ? 'warn' : 'game');
+        },
         onExit: (code) => {
           activeGameProcess = null;
-          sendEvent('game:state', { running: false, exitCode: code });
+          if (config.syncSettings?.enabled) {
+            powerTools.captureSettingsFromInstance(getSharedSettingsDir(), gameDir, config.syncSettings);
+          }
+          let crashAnalysis = null;
+          if (code && code !== 0) {
+            crashAnalysis = powerTools.getLatestCrashAnalysis(gameDir, recentGameLogs.join('\n'));
+            if (crashAnalysis) {
+              emitLog(`Crash Analyzer: ${crashAnalysis.title}${crashAnalysis.culprits.length ? ' — Culprit(s): ' + crashAnalysis.culprits.join(', ') : ''}`, 'error');
+              sendEvent('game:crash', crashAnalysis);
+            }
+          }
+          sendEvent('game:state', { running: false, exitCode: code, crashAnalysis });
         },
       });
       sendEvent('game:state', { running: true });

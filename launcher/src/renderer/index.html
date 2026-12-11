@@ -43,6 +43,10 @@
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
         </button>
 
+        <button class="rail-btn" data-tab="tools" role="tab" aria-selected="false" data-tooltip="Power Tools & Importers">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        </button>
+
         <button class="rail-btn" data-tab="java" role="tab" aria-selected="false" data-tooltip="Java Runtimes (GraalVM)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
         </button>
@@ -219,6 +223,7 @@
           <div class="glass-panel discover-panel">
             <div class="discover-toolbar">
               <div class="source-switch">
+                <button class="glass-pill-btn glass-pill-sm source-btn" data-source="all">All</button>
                 <button class="glass-pill-btn glass-pill-sm source-btn active" data-source="modrinth">Modrinth</button>
                 <button class="glass-pill-btn glass-pill-sm source-btn" data-source="curseforge">CurseForge</button>
               </div>
@@ -227,6 +232,7 @@
                 <button class="pill-filter-btn active" data-ctype="mod">Mods</button>
                 <button class="pill-filter-btn" data-ctype="shader">Shaders</button>
                 <button class="pill-filter-btn" data-ctype="resourcepack">Resource Packs</button>
+                <button class="pill-filter-btn" data-ctype="datapack">Data Packs</button>
                 <button class="pill-filter-btn" data-ctype="modpack">Modpacks</button>
               </div>
 
@@ -603,7 +609,152 @@
                     <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
                   </label>
                 </div>
+                <div class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Auto-select Java runtime per Minecraft version</div>
+                    <div class="toggle-sub">Automatically match Java 8 / 17 / 21 for each instance</div>
+                  </div>
+                  <label class="neon-switch">
+                    <input type="checkbox" id="toggle-auto-java" />
+                    <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
+                  </label>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Controller &amp; Handheld Mode (Steam Deck)</div>
+                    <div class="toggle-sub">Enable Gamepad API (D-pad, A/B, LB/RB) + larger focus targets</div>
+                  </div>
+                  <label class="neon-switch">
+                    <input type="checkbox" id="toggle-handheld-mode" />
+                    <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
+                  </label>
+                </div>
               </div>
+
+              <div class="setting-row-block" style="margin-top:14px">
+                <div class="slider-header">
+                  <label class="field-label" for="setting-ui-scale">UI SCALING (HIGH-DPI)</label>
+                  <span class="slider-value" id="setting-ui-scale-value">100%</span>
+                </div>
+                <input type="range" id="setting-ui-scale" class="glass-slider" min="85" max="135" step="5" value="100" />
+              </div>
+
+              <div class="setting-row-block">
+                <label class="field-label">COLOR THEME</label>
+                <div class="theme-swatches" id="theme-swatches">
+                  <button class="theme-swatch" data-theme-id="neon-crimson"><span style="background:#ff3344"></span>Neon Crimson</button>
+                  <button class="theme-swatch" data-theme-id="modrinth-emerald"><span style="background:#1bd96a"></span>Emerald</button>
+                  <button class="theme-swatch" data-theme-id="cyber-violet"><span style="background:#a855f7"></span>Cyber Violet</button>
+                  <button class="theme-swatch" data-theme-id="arctic-cyan"><span style="background:#06b6d4"></span>Arctic Cyan</button>
+                  <button class="theme-swatch" data-theme-id="midnight-amber"><span style="background:#f59e0b"></span>Amber</button>
+                  <button class="theme-swatch" data-theme-id="oled-black"><span style="background:#ffffff"></span>OLED Black</button>
+                </div>
+              </div>
+
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             POWER TOOLS, IMPORTERS, SNAPSHOTS, CRASH ANALYZER & SYNC
+             ================================================================ -->
+        <section class="view" id="view-tools" role="tabpanel">
+          <div class="section-header-row">
+            <div>
+              <h2 class="section-title">Power Tools &amp; Importers</h2>
+              <p class="section-desc">Migrate instances read-only, apply starter presets, roll back snapshots, analyze crashes, sync settings, and save disk space.</p>
+            </div>
+            <div class="section-actions">
+              <button class="glass-pill-btn glass-pill-sm" id="btn-tools-refresh">Refresh All</button>
+            </div>
+          </div>
+
+          <div class="tools-grid">
+            <!-- 1. External Launcher Importers -->
+            <div class="glass-panel tool-card">
+              <div class="panel-header">
+                <span class="panel-title">MIGRATION IMPORTERS (READ-ONLY)</span>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-import-browse">Browse Folder...</button>
+              </div>
+              <p class="section-desc">Pull instances from Prism Launcher, Modrinth App, ATLauncher &amp; CurseForge without modifying original folders.</p>
+              <div class="tool-list" id="importers-list"></div>
+            </div>
+
+            <!-- 2. Starter Presets -->
+            <div class="glass-panel tool-card">
+              <div class="panel-header">
+                <span class="panel-title">STARTER INSTANCE PRESETS</span>
+                <span class="panel-meta">One-Click Templates</span>
+              </div>
+              <p class="section-desc">Apply curated optimization presets to your active pack or spin up a fresh isolated instance.</p>
+              <div class="tool-list" id="presets-list"></div>
+            </div>
+
+            <!-- 3. Pre-Change Snapshots & Rollback -->
+            <div class="glass-panel tool-card">
+              <div class="panel-header">
+                <span class="panel-title">SNAPSHOTS &amp; ROLLBACK</span>
+                <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-snapshot-create">+ Create Snapshot</button>
+              </div>
+              <p class="section-desc">Automatic pre-sync snapshots let you roll back broken mod updates in one click.</p>
+              <div class="tool-list" id="snapshots-list"></div>
+            </div>
+
+            <!-- 4. Mod Conflict & Duplicate Library Checker -->
+            <div class="glass-panel tool-card">
+              <div class="panel-header">
+                <span class="panel-title">MOD CONFLICT CHECKER</span>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-check-conflicts">Scan Mods</button>
+              </div>
+              <p class="section-desc">Inspects <code>fabric.mod.json</code> &amp; JAR filenames to flag duplicate libraries or declared conflicts.</p>
+              <div class="tool-list" id="conflicts-list"></div>
+            </div>
+
+            <!-- 5. Crash Log Analyzer -->
+            <div class="glass-panel tool-card">
+              <div class="panel-header">
+                <span class="panel-title">CRASH LOG ANALYZER</span>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-analyze-crash">Analyze Latest</button>
+              </div>
+              <div id="crash-analysis-box" class="crash-box">
+                <p class="section-desc">No crash detected. If Minecraft exits with an error, the culprit mod and fix will appear here automatically.</p>
+              </div>
+            </div>
+
+            <!-- 6. Cross-Instance Settings Sync -->
+            <div class="glass-panel tool-card">
+              <div class="panel-header">
+                <span class="panel-title">CROSS-INSTANCE SETTINGS SYNC</span>
+                <label class="neon-switch">
+                  <input type="checkbox" id="toggle-sync-enabled" />
+                  <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
+                </label>
+              </div>
+              <p class="section-desc">Share keybinds (<code>options.txt</code>), multiplayer servers (<code>servers.dat</code>) &amp; hotbars across all instances.</p>
+              <div class="sync-checks">
+                <label class="mini-toggle-pill"><input type="checkbox" id="chk-sync-options" checked /><span>options.txt</span></label>
+                <label class="mini-toggle-pill"><input type="checkbox" id="chk-sync-servers" checked /><span>servers.dat</span></label>
+                <label class="mini-toggle-pill"><input type="checkbox" id="chk-sync-hotbar" checked /><span>hotbar.nbt</span></label>
+              </div>
+              <div class="inline-btn-group" style="margin-top:10px">
+                <button class="glass-pill-btn glass-pill-sm" id="btn-sync-capture">Capture from Active</button>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-sync-push">Push to All Packs</button>
+              </div>
+            </div>
+
+            <!-- 7. Storage Deduplication & Desktop Shortcuts -->
+            <div class="glass-panel tool-card">
+              <div class="panel-header">
+                <span class="panel-title">STORAGE DEDUPLICATION &amp; SHORTCUTS</span>
+              </div>
+              <p class="section-desc">Hardlink identical JARs across instances to reclaim disk space, or drop a one-click desktop shortcut.</p>
+              <div class="inline-btn-group" style="margin-bottom:10px;flex-wrap:wrap">
+                <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-dedupe-run">Deduplicate Mod JARs</button>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-shortcut-pack">Desktop Shortcut (Active Pack)</button>
+              </div>
+              <div class="section-desc" id="dedupe-result-text">Ready to scan shared JARs.</div>
             </div>
           </div>
         </section>

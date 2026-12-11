@@ -282,8 +282,8 @@ const {
   JavaManager,
 } = require('../src/main/javaManager');
 
-test('JavaManager exposes 6 custom runtimes (including GraalVM 21 & 25), resolves OS URLs, and tracks state', async () => {
-  assert.equal(JAVA_CATALOG.length, 6);
+test('JavaManager exposes 9 custom runtimes (including GraalVM 21 & 25), resolves OS URLs, and tracks state', async () => {
+  assert.equal(JAVA_CATALOG.length, 9);
   assert.ok(JAVA_CATALOG.some((r) => r.id === 'graalvm-21'));
   assert.ok(JAVA_CATALOG.some((r) => r.id === 'graalvm-25'));
   assert.ok(JAVA_CATALOG.some((r) => r.id === 'zulu-21'));
@@ -371,4 +371,111 @@ test('screenshot listing sorted and path guarded', () => {
   assert.equal(res.length, 1);
   assert.ok(isAllowedScreenshotPath(res[0].path, src));
   assert.ok(!isAllowedScreenshotPath(path.join(dir, '..', 'evil.png'), src));
+});
+
+test('Phase 1: Auto-Java maps MC versions to Java 8 / 17 / 21 and catalog includes Java 8 & 17', () => {
+  const { JAVA_CATALOG, recommendedJavaMajorForMc, pickRuntimeIdForMajor } = require('../src/main/javaManager');
+  assert.equal(recommendedJavaMajorForMc('1.8.9'), 8);
+  assert.equal(recommendedJavaMajorForMc('1.16.5'), 8);
+  assert.equal(recommendedJavaMajorForMc('1.18.2'), 17);
+  assert.equal(recommendedJavaMajorForMc('1.20.4'), 17);
+  assert.equal(recommendedJavaMajorForMc('1.20.5'), 21);
+  assert.equal(recommendedJavaMajorForMc('1.21.11'), 21);
+  assert.equal(pickRuntimeIdForMajor(8), 'temurin-8');
+  assert.equal(pickRuntimeIdForMajor(17), 'temurin-17');
+  assert.equal(pickRuntimeIdForMajor(21), 'temurin-21');
+  assert.ok(JAVA_CATALOG.some((r) => r.id === 'temurin-8'));
+  assert.ok(JAVA_CATALOG.some((r) => r.id === 'temurin-17'));
+  assert.ok(JAVA_CATALOG.some((r) => r.id === 'zulu-17'));
+});
+
+test('Phase 2: Datapack subdir & read-only external launcher importer', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const { getTargetSubdir } = require('../src/main/contentStore');
+  const { discoverExternalInstances, importExternalInstance } = require('../src/main/importers');
+  const { PackManager } = require('../src/main/packManager');
+
+  assert.equal(getTargetSubdir('datapack'), 'datapacks');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-imp-'));
+  const prismRoot = path.join(tmp, 'PrismLauncher', 'instances');
+  const fakeInst = path.join(prismRoot, 'MyPrismPack');
+  fs.mkdirSync(path.join(fakeInst, '.minecraft', 'mods'), { recursive: true });
+  fs.writeFileSync(path.join(fakeInst, '.minecraft', 'mods', 'sodium-fabric-0.8.jar'), 'jarbytes');
+  fs.writeFileSync(path.join(fakeInst, '.minecraft', 'options.txt'), 'fov:0.5\n');
+  fs.writeFileSync(path.join(fakeInst, 'mmc-pack.json'), JSON.stringify({ components: [{ uid: 'net.minecraft', version: '1.21.11' }] }));
+
+  const found = discoverExternalInstances([{ launcher: 'Prism Launcher', dir: prismRoot, nestedMinecraft: true }]);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].name, 'MyPrismPack');
+  assert.equal(found[0].mcVersion, '1.21.11');
+  assert.equal(found[0].modCount, 1);
+
+  const pm = new PackManager(path.join(tmp, 'neon-data'));
+  const res = importExternalInstance(fakeInst, pm, { launcher: 'Prism Launcher' });
+  assert.equal(res.pack.mcVersion, '1.21.11');
+  assert.ok(fs.existsSync(path.join(res.pack.gameDir, 'mods', 'sodium-fabric-0.8.jar')));
+  assert.ok(fs.existsSync(path.join(res.pack.gameDir, 'options.txt')));
+  // Original folder untouched
+  assert.ok(fs.existsSync(path.join(fakeInst, '.minecraft', 'mods', 'sodium-fabric-0.8.jar')));
+});
+
+test('Phase 3: Settings sync, conflict checker, snapshots/rollback, crash analyzer, deduplication & shortcuts', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const pt = require('../src/main/powerTools');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-pt-'));
+  const shared = path.join(tmp, 'shared');
+  const instA = path.join(tmp, 'instA');
+  const instB = path.join(tmp, 'instB');
+  fs.mkdirSync(path.join(instA, 'mods'), { recursive: true });
+  fs.mkdirSync(path.join(instB, 'mods'), { recursive: true });
+  fs.writeFileSync(path.join(instA, 'options.txt'), 'key_key.jump:key.keyboard.space\n');
+
+  // 1. Settings sync
+  const cap = pt.captureSettingsFromInstance(shared, instA, { enabled: true, optionsTxt: true });
+  assert.deepEqual(cap.captured, ['options.txt']);
+  const syn = pt.syncSettingsToInstance(shared, instB, { enabled: true, optionsTxt: true });
+  assert.deepEqual(syn.synced, ['options.txt']);
+  assert.equal(fs.readFileSync(path.join(instB, 'options.txt'), 'utf8'), 'key_key.jump:key.keyboard.space\n');
+
+  // 2. Duplicate library conflict checker
+  fs.writeFileSync(path.join(instA, 'mods', 'sodium-fabric-0.8.1.jar'), 'same-content-12345');
+  fs.writeFileSync(path.join(instA, 'mods', 'sodium-fabric-0.8.2.jar'), 'other-content-67890');
+  const conf = pt.analyzeModConflicts(instA);
+  assert.equal(conf.scanned, 2);
+  assert.ok(conf.issues.length >= 1);
+
+  // 3. Snapshots & rollback
+  const snapRoot = path.join(tmp, 'snaps');
+  const snap = pt.createSnapshot(snapRoot, 'pack1', instA, 'pre-update');
+  assert.equal(snap.modsCount, 2);
+  fs.unlinkSync(path.join(instA, 'mods', 'sodium-fabric-0.8.1.jar'));
+  assert.equal(fs.readdirSync(path.join(instA, 'mods')).length, 1);
+  pt.restoreSnapshot(snapRoot, 'pack1', snap.id, instA);
+  assert.equal(fs.readdirSync(path.join(instA, 'mods')).length, 2);
+
+  // 4. Crash log analyzer
+  const oom = pt.analyzeCrashLog('java.lang.OutOfMemoryError: Java heap space');
+  assert.equal(oom.category, 'OutOfMemoryError');
+  const mixin = pt.analyzeCrashLog('MixinApplyError: Mixin apply for mod badmod failed');
+  assert.equal(mixin.category, 'MixinConflict');
+  assert.ok(mixin.culprits.includes('badmod'));
+
+  // 5. Storage deduplication
+  fs.writeFileSync(path.join(instB, 'mods', 'sodium-copy.jar'), 'same-content-12345');
+  const dedup = pt.deduplicateInstances(path.join(tmp, 'cache'), [instA, instB]);
+  assert.equal(dedup.filesScanned, 3);
+  assert.equal(dedup.filesDeduplicated, 1);
+  assert.ok(dedup.bytesSaved > 0);
+
+  // 6. Desktop shortcuts (Linux & Windows)
+  const desk = path.join(tmp, 'Desktop');
+  const lin = pt.createDesktopShortcut({ packId: 'p1', packName: 'Neon Pack', serverAddress: 'mc.test', desktopDir: desk, platform: 'linux' });
+  assert.ok(lin.filePath.endsWith('.desktop'));
+  assert.ok(fs.readFileSync(lin.filePath, 'utf8').includes('--quick-play=mc.test'));
+  const win = pt.createDesktopShortcut({ packId: 'p1', packName: 'Neon Pack', desktopDir: desk, platform: 'win32' });
+  assert.ok(win.filePath.endsWith('.cmd'));
 });

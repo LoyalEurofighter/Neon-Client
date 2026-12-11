@@ -11,12 +11,14 @@ const CF_CLASS_IDS = {
   mod: 6,
   resourcepack: 12,
   shader: 6552,
+  datapack: 6945,
   modpack: 4471,
 };
 
 function getTargetSubdir(contentType) {
   if (contentType === 'shader') return 'shaderpacks';
   if (contentType === 'resourcepack') return 'resourcepacks';
+  if (contentType === 'datapack') return 'datapacks';
   return 'mods';
 }
 
@@ -106,13 +108,19 @@ async function resolveModrinthFile(projectId, { type = 'mod', mcVersion = '1.21.
     throw new Error(`Modrinth version ${preferred.version_number} has no downloadable file.`);
   }
 
+  const requiredDependencies = (preferred.dependencies || [])
+    .filter((d) => d.dependency_type === 'required' && d.project_id)
+    .map((d) => d.project_id);
+
   return {
     versionId: preferred.id,
     versionNumber: preferred.version_number,
     filename: primary.filename,
     url: primary.url,
     size: primary.size || 0,
+    sha512: primary.hashes?.sha512 || null,
     gameVersions: preferred.game_versions || [],
+    requiredDependencies,
   };
 }
 
@@ -240,9 +248,44 @@ async function ensureIrisForShaders(gameDir, mcVersion, onProgress, log) {
 }
 
 /**
- * Installs a single mod, shader pack, or resource pack from Modrinth or CurseForge into a modpack directory.
+ * Unified search across Modrinth and CurseForge (if API key configured), merged and sorted by downloads.
  */
-async function installContentItem({ source, apiKey, gameDir, item, type, mcVersion, onProgress, log }) {
+async function searchUnified({ apiKey, query = '', type = 'mod', mcVersion = '1.21.11', limit = 20 }) {
+  const tasks = [
+    searchModrinth({ query, type, mcVersion, limit }).catch(() => []),
+  ];
+  if (apiKey && apiKey.trim()) {
+    tasks.push(searchCurseForge({ apiKey, query, type, mcVersion, limit }).catch(() => []));
+  }
+  const [mr, cf = []] = await Promise.all(tasks);
+  const seen = new Set();
+  const merged = [];
+  for (const item of [...mr, ...cf]) {
+    const key = `${item.source}:${item.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
+  merged.sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+  return merged.slice(0, limit * 2);
+}
+
+/**
+ * Installs a single mod, shader pack, resource pack, or data pack from Modrinth or CurseForge into a modpack directory,
+ * with incremental file skip and automatic required dependency resolution for Modrinth mods.
+ */
+async function installContentItem({
+  source,
+  apiKey,
+  gameDir,
+  item,
+  type,
+  mcVersion,
+  onProgress,
+  log,
+  _visited = new Set(),
+  _depth = 0,
+}) {
   const subDir = getTargetSubdir(type);
   const destDir = path.join(gameDir, subDir);
   await fs.promises.mkdir(destDir, { recursive: true });
@@ -253,17 +296,50 @@ async function installContentItem({ source, apiKey, gameDir, item, type, mcVersi
       : await resolveModrinthFile(item.id || item.slug, { type, mcVersion });
 
   const destPath = path.join(destDir, resolved.filename);
-  if (log) log(`Downloading ${item.title} (${source}) -> ${subDir}/${resolved.filename}`);
+  const alreadyExists = fs.existsSync(destPath) && (!resolved.size || fs.statSync(destPath).size === resolved.size);
 
-  await downloadFile(resolved.url, destPath, (p) => {
-    if (onProgress) {
-      onProgress({
-        stage: 'content',
-        label: `Installing ${item.title}`,
-        ...p,
-      });
+  if (alreadyExists) {
+    if (log) log(`Skipped ${item.title} (${resolved.filename} already up-to-date).`);
+  } else {
+    if (log) log(`Downloading ${item.title} (${source}) -> ${subDir}/${resolved.filename}`);
+    await downloadFile(resolved.url, destPath, (p) => {
+      if (onProgress) {
+        onProgress({
+          stage: 'content',
+          label: `Installing ${item.title}`,
+          ...p,
+        });
+      }
+    });
+  }
+
+  // Automatic required dependency resolution for Modrinth mods (depth <= 2)
+  const installedDeps = [];
+  if (source === 'modrinth' && type === 'mod' && _depth < 2 && Array.isArray(resolved.requiredDependencies)) {
+    _visited.add(item.id || item.slug);
+    for (const depId of resolved.requiredDependencies) {
+      if (_visited.has(depId)) continue;
+      _visited.add(depId);
+      try {
+        if (log) log(`Resolving required dependency ${depId} for ${item.title}...`);
+        const depRes = await installContentItem({
+          source: 'modrinth',
+          apiKey,
+          gameDir,
+          item: { id: depId, slug: depId, title: `Dependency (${depId})` },
+          type: 'mod',
+          mcVersion,
+          onProgress,
+          log,
+          _visited,
+          _depth: _depth + 1,
+        });
+        installedDeps.push(depRes.filename);
+      } catch (err) {
+        if (log) log(`Optional/unresolved dependency ${depId}: ${err.message}`, 'warn');
+      }
     }
-  });
+  }
 
   if (type === 'shader') {
     await ensureIrisForShaders(gameDir, mcVersion, onProgress, log);
@@ -277,6 +353,8 @@ async function installContentItem({ source, apiKey, gameDir, item, type, mcVersi
     subDir,
     filename: resolved.filename,
     version: resolved.versionNumber,
+    skipped: alreadyExists,
+    installedDeps,
   };
 }
 
@@ -288,6 +366,7 @@ module.exports = {
   buildModrinthFacets,
   buildCurseForgeFallbackCdnUrl,
   searchModrinth,
+  searchUnified,
   resolveModrinthFile,
   searchCurseForge,
   resolveCurseForgeFile,

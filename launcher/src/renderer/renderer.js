@@ -16,6 +16,7 @@ const TAB_TITLES = {
   settings: 'Settings',
   console: 'Live Console',
   screenshots: 'Screenshots',
+  tools: 'Power Tools & Importers',
 };
 
 const state = {
@@ -95,6 +96,7 @@ function switchTab(tabName) {
   }
 
   if (tabName === 'screenshots') loadScreenshots();
+  if (tabName === 'tools') loadToolsView();
   if (tabName === 'console') {
     $('console-dot').hidden = true;
   }
@@ -376,6 +378,7 @@ function getActiveJavaSummary() {
 function renderAll() {
   if (!state.boot) return;
   renderServers();
+  applyAppearanceFromConfig();
   const { config, mcVersion, launcherVersion, platform, totalRamGb, javaInfo, installs, companionsMeta } = state.boot;
   const activeAcc = getActiveAccount();
   const activePack = getActivePack();
@@ -1451,14 +1454,14 @@ async function handleSetCape(capeId) {
   }
 }
 
-async function handleLaunch(serverId) {
+async function handleLaunch(serverId, quickPlayAddress) {
   if (state.busy || state.gameRunning) return;
   state.busy = true;
   showGlobalProgress('Preparing Neon Client & Modpack...', 5);
   renderAll();
 
   try {
-    const res = await api.launchGame(serverId ? { serverId } : {});
+    const res = await api.launchGame(quickPlayAddress ? { quickPlayAddress } : (serverId ? { serverId } : {}));
     if (res.installed) state.installed = res.installed;
     if (res.packs) state.packsState = res.packs;
     if (res.activePackContents) state.activePackContents = res.activePackContents;
@@ -1979,9 +1982,397 @@ function bindExtras() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('shots-lightbox').hidden = true; });
 }
 
+
+// ============================================================================
+// Phase 2, 3 & 4: Appearance, Themes, Scaling, Power Tools, Importers & Gamepad
+// ============================================================================
+function applyAppearanceFromConfig() {
+  const cfg = state.boot?.config;
+  if (!cfg) return;
+  const theme = cfg.theme || 'neon-crimson';
+  document.documentElement.dataset.theme = theme;
+  const scale = Number(cfg.uiScale || 100);
+  document.documentElement.style.zoom = `${scale}%`;
+  document.body.classList.toggle('handheld-mode', Boolean(cfg.handheldMode));
+
+  const scaleSlider = $('setting-ui-scale');
+  if (scaleSlider) scaleSlider.value = String(scale);
+  const scaleVal = $('setting-ui-scale-value');
+  if (scaleVal) scaleVal.textContent = `${scale}%`;
+  const autoJava = $('toggle-auto-java');
+  if (autoJava) autoJava.checked = cfg.autoJava !== false;
+  const handheld = $('toggle-handheld-mode');
+  if (handheld) handheld.checked = Boolean(cfg.handheldMode);
+
+  const syncEn = $('toggle-sync-enabled');
+  if (syncEn) syncEn.checked = Boolean(cfg.syncSettings?.enabled);
+  const syncOpt = $('chk-sync-options');
+  if (syncOpt) syncOpt.checked = cfg.syncSettings?.optionsTxt !== false;
+  const syncSrv = $('chk-sync-servers');
+  if (syncSrv) syncSrv.checked = cfg.syncSettings?.serversDat !== false;
+  const syncHot = $('chk-sync-hotbar');
+  if (syncHot) syncHot.checked = cfg.syncSettings?.hotbarNbt !== false;
+
+  document.querySelectorAll('.theme-swatch').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.themeId === theme);
+  });
+}
+
+async function loadToolsView() {
+  renderStarterPresets();
+  await Promise.all([loadExternalImporters(), loadSnapshotsList(), runConflictCheck(), runCrashAnalysis(true)]);
+}
+
+function renderStarterPresets() {
+  const list = $('presets-list');
+  if (!list) return;
+  const presets = state.boot?.instancePresets || [];
+  list.textContent = '';
+  for (const pr of presets) {
+    const row = document.createElement('div');
+    row.className = 'tool-item';
+    const info = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'tool-item-title';
+    title.textContent = pr.name;
+    const sub = document.createElement('div');
+    sub.className = 'tool-item-sub';
+    sub.textContent = pr.summary;
+    info.append(title, sub);
+    const actions = document.createElement('div');
+    actions.className = 'inline-btn-group';
+    const applyBtn = document.createElement('button');
+    applyBtn.className = 'glass-pill-btn glass-pill-sm';
+    applyBtn.textContent = 'Apply';
+    applyBtn.addEventListener('click', async () => {
+      const res = await api.applyStarterPreset({ presetId: pr.id, createNewPack: false });
+      state.boot.config = res.config;
+      state.packsState = res.packs;
+      state.activePackContents = res.activePackContents;
+      showToast(`Applied "${pr.name}" preset!`, 'success');
+      renderAll();
+    });
+    const newBtn = document.createElement('button');
+    newBtn.className = 'glass-pill-btn glass-pill-sm glass-pill-emerald';
+    newBtn.textContent = '+ New Pack';
+    newBtn.addEventListener('click', async () => {
+      const res = await api.applyStarterPreset({ presetId: pr.id, createNewPack: true, packName: pr.name });
+      state.boot.config = res.config;
+      state.packsState = res.packs;
+      state.activePackContents = res.activePackContents;
+      showToast(`Created isolated pack "${pr.name}"!`, 'success');
+      renderAll();
+    });
+    actions.append(applyBtn, newBtn);
+    row.append(info, actions);
+    list.appendChild(row);
+  }
+}
+
+async function loadExternalImporters() {
+  const list = $('importers-list');
+  if (!list) return;
+  const items = await api.discoverExternalInstances();
+  list.textContent = '';
+  if (!items.length) {
+    const p = document.createElement('p');
+    p.className = 'section-desc';
+    p.textContent = 'No Prism, Modrinth App, ATLauncher, or CurseForge instances detected automatically. Use "Browse Folder..." to import any instance directory.';
+    list.appendChild(p);
+    return;
+  }
+  for (const inst of items) {
+    const row = document.createElement('div');
+    row.className = 'tool-item';
+    const info = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'tool-item-title';
+    title.textContent = `${inst.name} (${inst.launcher})`;
+    const sub = document.createElement('div');
+    sub.className = 'tool-item-sub';
+    sub.textContent = `MC ${inst.mcVersion} · ${inst.modCount} mods`;
+    info.append(title, sub);
+    const btn = document.createElement('button');
+    btn.className = 'glass-pill-btn glass-pill-sm glass-pill-emerald';
+    btn.textContent = 'Import';
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await api.importExternalInstance({
+          sourceDir: inst.instanceDir,
+          name: inst.name,
+          launcher: inst.launcher,
+          mcVersion: inst.mcVersion,
+        });
+        if (!res.canceled) {
+          state.packsState = res.packs;
+          state.activePackContents = res.activePackContents;
+          showToast(`Imported "${res.pack.name}" read-only!`, 'success');
+          renderAll();
+        }
+      } catch (err) {
+        showToast(err.message || 'Import failed', 'error');
+      }
+    });
+    row.append(info, btn);
+    list.appendChild(row);
+  }
+}
+
+async function loadSnapshotsList() {
+  const list = $('snapshots-list');
+  if (!list) return;
+  const snaps = await api.listSnapshots();
+  list.textContent = '';
+  if (!snaps.length) {
+    const p = document.createElement('p');
+    p.className = 'section-desc';
+    p.textContent = 'No snapshots yet. Click "+ Create Snapshot" or sync the performance pack to auto-snapshot.';
+    list.appendChild(p);
+    return;
+  }
+  for (const snap of snaps) {
+    const row = document.createElement('div');
+    row.className = 'tool-item';
+    const info = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'tool-item-title';
+    title.textContent = `${snap.label} · ${new Date(snap.createdAt).toLocaleString()}`;
+    const sub = document.createElement('div');
+    sub.className = 'tool-item-sub';
+    sub.textContent = `${snap.modsCount} mods · ${snap.configCount} config files`;
+    info.append(title, sub);
+    const btn = document.createElement('button');
+    btn.className = 'glass-pill-btn glass-pill-sm';
+    btn.textContent = 'Rollback';
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await api.restoreSnapshot(snap.id);
+        state.packsState = res.packs;
+        state.activePackContents = res.activePackContents;
+        showToast(`Rolled back to snapshot "${snap.label}"!`, 'success');
+        renderAll();
+      } catch (err) {
+        showToast(err.message || 'Rollback failed', 'error');
+      }
+    });
+    row.append(info, btn);
+    list.appendChild(row);
+  }
+}
+
+async function runConflictCheck() {
+  const list = $('conflicts-list');
+  if (!list) return;
+  const res = await api.analyzeModConflicts();
+  list.textContent = '';
+  if (!res.issues.length) {
+    const p = document.createElement('p');
+    p.className = 'section-desc';
+    p.textContent = `Scanned ${res.scanned} mod JAR(s) — zero duplicates or declared conflicts found.`;
+    list.appendChild(p);
+    return;
+  }
+  for (const iss of res.issues) {
+    const div = document.createElement('div');
+    div.className = `issue-pill ${iss.severity === 'error' ? 'error' : ''}`;
+    div.textContent = iss.message;
+    list.appendChild(div);
+  }
+}
+
+function renderCrashAnalysis(data) {
+  const box = $('crash-analysis-box');
+  if (!box) return;
+  box.textContent = '';
+  if (!data) {
+    const p = document.createElement('p');
+    p.className = 'section-desc';
+    p.textContent = 'No crash reports found for this instance.';
+    box.appendChild(p);
+    return;
+  }
+  const h = document.createElement('strong');
+  h.textContent = `${data.title} (${data.source})`;
+  const rec = document.createElement('div');
+  rec.className = 'tool-item-sub';
+  rec.style.marginTop = '4px';
+  rec.textContent = data.recommendation;
+  box.append(h, rec);
+  if (data.culprits && data.culprits.length) {
+    const c = document.createElement('div');
+    c.style.marginTop = '6px';
+    c.textContent = `Suspected culprit mod(s): ${data.culprits.join(', ')}`;
+    box.appendChild(c);
+  }
+  if (data.excerpt) {
+    const pre = document.createElement('pre');
+    pre.textContent = data.excerpt;
+    box.appendChild(pre);
+  }
+}
+
+async function runCrashAnalysis(silent = false) {
+  const data = await api.analyzeLatestCrash();
+  renderCrashAnalysis(data);
+  if (!silent && !data) showToast('No crash reports found for active instance.', 'info');
+}
+
+// Gamepad & Handheld Controller Navigation Loop
+const GAMEPAD_TABS = ['play', 'discover', 'versions', 'screenshots', 'tools', 'java', 'account', 'console', 'settings'];
+let gamepadState = { lastMove: 0, prevButtons: [] };
+function startGamepadLoop() {
+  const step = () => {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = pads && Array.from(pads).find((p) => p && p.connected);
+    if (pad) {
+      const now = performance.now();
+      const pressed = (idx) => Boolean(pad.buttons[idx]?.pressed);
+      const justPressed = (idx) => pressed(idx) && !gamepadState.prevButtons[idx];
+
+      // LB (4) / RB (5): switch sidebar tabs
+      if (justPressed(4) || justPressed(5)) {
+        const activeBtn = document.querySelector('.rail-btn.active');
+        const curIdx = Math.max(0, GAMEPAD_TABS.indexOf(activeBtn?.dataset.tab || 'play'));
+        const nextIdx = (curIdx + (justPressed(5) ? 1 : -1) + GAMEPAD_TABS.length) % GAMEPAD_TABS.length;
+        switchTab(GAMEPAD_TABS[nextIdx]);
+      }
+
+      // D-pad / left stick navigation
+      const dy = (pressed(13) || pad.axes[1] > 0.6) ? 1 : ((pressed(12) || pad.axes[1] < -0.6) ? -1 : 0);
+      const dx = (pressed(15) || pad.axes[0] > 0.6) ? 1 : ((pressed(14) || pad.axes[0] < -0.6) ? -1 : 0);
+      if ((dy !== 0 || dx !== 0) && now - gamepadState.lastMove > 180) {
+        gamepadState.lastMove = now;
+        const focusables = Array.from(document.querySelectorAll('.view.active button:not([disabled]), .view.active input:not([disabled]), .view.active [tabindex]'))
+          .filter((el) => el.offsetParent !== null);
+        if (focusables.length) {
+          const cur = focusables.indexOf(document.activeElement);
+          const next = (cur + (dy || dx) + focusables.length) % focusables.length;
+          document.querySelectorAll('.gamepad-focus').forEach((el) => el.classList.remove('gamepad-focus'));
+          focusables[next].classList.add('gamepad-focus');
+          focusables[next].focus();
+          focusables[next].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+
+      // A (0): activate focused element
+      if (justPressed(0) && document.activeElement) {
+        document.activeElement.click();
+      }
+      // B (1): close lightbox or go home
+      if (justPressed(1)) {
+        const lb = $('shots-lightbox');
+        if (lb && !lb.hidden) lb.hidden = true;
+        else switchTab('play');
+      }
+
+      gamepadState.prevButtons = pad.buttons.map((b) => Boolean(b?.pressed));
+    }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function bindPowerToolsAndAppearance() {
+  $('btn-tools-refresh')?.addEventListener('click', loadToolsView);
+  $('btn-import-browse')?.addEventListener('click', async () => {
+    try {
+      const res = await api.importExternalInstance({ sourceDir: '__pick__' });
+      if (!res.canceled) {
+        state.packsState = res.packs;
+        state.activePackContents = res.activePackContents;
+        showToast(`Imported "${res.pack.name}" read-only!`, 'success');
+        renderAll();
+      }
+    } catch (err) {
+      showToast(err.message || 'Import failed', 'error');
+    }
+  });
+  $('btn-snapshot-create')?.addEventListener('click', async () => {
+    const res = await api.createSnapshot('manual');
+    showToast(`Snapshot created (${res.snapshot.modsCount} mods).`, 'success');
+    loadSnapshotsList();
+  });
+  $('btn-check-conflicts')?.addEventListener('click', async () => {
+    await runConflictCheck();
+    showToast('Mod conflict scan complete.', 'info');
+  });
+  $('btn-analyze-crash')?.addEventListener('click', () => runCrashAnalysis(false));
+
+  // Cross-Instance Sync toggles & actions
+  const updateSyncCfg = async () => {
+    const res = await api.updateConfig({
+      syncSettings: {
+        enabled: $('toggle-sync-enabled').checked,
+        optionsTxt: $('chk-sync-options').checked,
+        serversDat: $('chk-sync-servers').checked,
+        hotbarNbt: $('chk-sync-hotbar').checked,
+      },
+    });
+    state.boot.config = res.config;
+  };
+  ['toggle-sync-enabled', 'chk-sync-options', 'chk-sync-servers', 'chk-sync-hotbar'].forEach((id) => {
+    $(id)?.addEventListener('change', updateSyncCfg);
+  });
+  $('btn-sync-capture')?.addEventListener('click', async () => {
+    const res = await api.syncSettingsNow('capture');
+    showToast(`Captured ${res.captured.length} settings file(s).`, 'success');
+  });
+  $('btn-sync-push')?.addEventListener('click', async () => {
+    const res = await api.syncSettingsNow('push');
+    showToast(`Synced ${res.count} file(s) across all instances.`, 'success');
+  });
+
+  // Storage Deduplication & Desktop Shortcuts
+  $('btn-dedupe-run')?.addEventListener('click', async () => {
+    const res = await api.deduplicateStorage();
+    const mb = (res.bytesSaved / (1024 * 1024)).toFixed(2);
+    $('dedupe-result-text').textContent = `Scanned ${res.filesScanned} JARs · Deduplicated ${res.filesDeduplicated} · Saved ${mb} MB.`;
+    showToast(`Deduplication complete (${mb} MB saved).`, 'success');
+  });
+  $('btn-shortcut-pack')?.addEventListener('click', async () => {
+    const res = await api.createDesktopShortcut({});
+    showToast(`Desktop shortcut created: ${res.filePath}`, 'success');
+  });
+
+  // Phase 4 Settings: Theme, UI Scale, Auto-Java, Handheld Mode
+  document.querySelectorAll('.theme-swatch').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const res = await api.updateConfig({ theme: btn.dataset.themeId });
+      state.boot.config = res.config;
+      applyAppearanceFromConfig();
+    });
+  });
+  $('setting-ui-scale')?.addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    $('setting-ui-scale-value').textContent = `${v}%`;
+    document.documentElement.style.zoom = `${v}%`;
+  });
+  $('setting-ui-scale')?.addEventListener('change', async (e) => {
+    const res = await api.updateConfig({ uiScale: Number(e.target.value) });
+    state.boot.config = res.config;
+  });
+  $('toggle-auto-java')?.addEventListener('change', async (e) => {
+    const res = await api.updateConfig({ autoJava: e.target.checked });
+    state.boot.config = res.config;
+  });
+  $('toggle-handheld-mode')?.addEventListener('change', async (e) => {
+    const res = await api.updateConfig({ handheldMode: e.target.checked });
+    state.boot.config = res.config;
+    applyAppearanceFromConfig();
+  });
+
+  api.onGameCrash?.((analysis) => {
+    renderCrashAnalysis(analysis);
+    showToast(`Crash detected: ${analysis.title} — open Power Tools to view culprit.`, 'error');
+  });
+
+  startGamepadLoop();
+}
+
 async function init() {
   bindEvents();
   bindExtras();
+  bindPowerToolsAndAppearance();
 
   state.boot = await api.bootstrap();
   state.installed = state.boot.installedState;
@@ -1999,6 +2390,20 @@ async function init() {
     level: 'success',
     message: `Neon Client Launcher v${state.boot.launcherVersion} ready (${state.boot.platform}/${state.boot.arch}).`,
   });
+
+  if (state.boot.pendingCliLaunch) {
+    const cli = state.boot.pendingCliLaunch;
+    await api.clearCliLaunch();
+    if (cli.packId && cli.packId !== state.packsState.activePackId) {
+      try {
+        const res = await api.setActivePack(cli.packId);
+        state.packsState = res.packs;
+        state.activePackContents = res.activePackContents;
+        renderAll();
+      } catch { /* ignore */ }
+    }
+    handleLaunch(null, cli.quickPlay || '');
+  }
 
   await refreshModReleases(true);
   if (state.boot.config.autoCheckLauncherUpdates) {

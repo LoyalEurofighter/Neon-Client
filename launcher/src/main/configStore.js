@@ -20,6 +20,16 @@ function getDefaultConfig() {
     closeOnLaunch: false,
     curseforgeApiKey: '',
     servers: [],
+    theme: 'neon-crimson',
+    uiScale: 100,
+    handheldMode: false,
+    autoJava: true,
+    syncSettings: {
+      enabled: false,
+      optionsTxt: true,
+      serversDat: true,
+      hotbarNbt: true,
+    },
     performancePackEnabled: true,
     companions: getPerformancePackDefaults(),
   };
@@ -44,6 +54,10 @@ class ConfigStore {
             ...getDefaultConfig().companions,
             ...(parsed.companions || {}),
           },
+          syncSettings: {
+            ...getDefaultConfig().syncSettings,
+            ...(parsed.syncSettings || {}),
+          },
         };
       }
     } catch {
@@ -63,6 +77,10 @@ class ConfigStore {
       companions: {
         ...this.data.companions,
         ...(patch.companions || {}),
+      },
+      syncSettings: {
+        ...this.data.syncSettings,
+        ...(patch.syncSettings || {}),
       },
     };
     this.save();

@@ -67,6 +67,36 @@ const JAVA_CATALOG = [
     description: 'Lightweight OpenJDK 21 build with fast JVM startup and low baseline overhead.',
     recommendedArgs: '-XX:+UseG1GC -XX:+AlwaysPreTouch',
   },
+  {
+    id: 'temurin-17',
+    name: 'Eclipse Temurin 17',
+    vendor: 'Adoptium',
+    major: 17,
+    badge: 'MC 1.17–1.20.4',
+    badgeTone: 'neutral',
+    description: 'Adoptium OpenJDK 17 LTS for Minecraft 1.17 through 1.20.4 instances.',
+    recommendedArgs: '-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=40',
+  },
+  {
+    id: 'zulu-17',
+    name: 'Azul Zulu 17',
+    vendor: 'Azul',
+    major: 17,
+    badge: 'LEGACY 17',
+    badgeTone: 'neutral',
+    description: 'Low-latency Azul OpenJDK 17 build for older Fabric/Forge modpacks.',
+    recommendedArgs: '-XX:+UseG1GC -XX:+AlwaysPreTouch',
+  },
+  {
+    id: 'temurin-8',
+    name: 'Eclipse Temurin 8',
+    vendor: 'Adoptium',
+    major: 8,
+    badge: 'MC ≤ 1.16.5',
+    badgeTone: 'neutral',
+    description: 'Adoptium OpenJDK 8 LTS for classic Minecraft 1.8.9 – 1.16.5 packs.',
+    recommendedArgs: '-XX:+UseG1GC',
+  },
 ];
 
 const JVM_PRESETS = [
@@ -127,33 +157,38 @@ async function resolveRuntimeDownload(runtimeId, platform = process.platform) {
         version: '21 (latest)',
       };
 
-    case 'temurin-21': {
+    case 'temurin-21':
+    case 'temurin-17':
+    case 'temurin-8': {
+      const major = runtimeId.split('-')[1];
       const osKey = isWin ? 'windows' : 'linux';
       const data = await fetchJson(
-        `https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jdk&os=${osKey}`
+        `https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=x64&image_type=jdk&os=${osKey}`
       );
       const first = Array.isArray(data) ? data[0] : null;
       const link = first?.binary?.package?.link;
-      if (!link) throw new Error('Adoptium API did not return a Temurin 21 package.');
+      if (!link) throw new Error(`Adoptium API did not return a Temurin ${major} package.`);
       return {
         url: link,
         ext: link.endsWith('.zip') ? 'zip' : 'tar.gz',
-        version: first.version?.semver || '21',
+        version: first.version?.semver || major,
       };
     }
 
-    case 'zulu-21': {
+    case 'zulu-21':
+    case 'zulu-17': {
+      const major = runtimeId.split('-')[1];
       const osKey = isWin ? 'windows' : 'linux';
       const data = await fetchJson(
-        `https://api.azul.com/metadata/v1/zulu/packages/?java_version=21&os=${osKey}&arch=x64&archive_type=${ext}&java_package_type=jdk&javafx_bundled=false&crac_supported=false&latest=true`
+        `https://api.azul.com/metadata/v1/zulu/packages/?java_version=${major}&os=${osKey}&arch=x64&archive_type=${ext}&java_package_type=jdk&javafx_bundled=false&crac_supported=false&latest=true`
       );
       const list = Array.isArray(data) ? data : [];
       const chosen = list.find((p) => !String(p.name || '').includes('musl')) || list[0];
-      if (!chosen?.download_url) throw new Error('Azul API did not return a Zulu 21 package.');
+      if (!chosen?.download_url) throw new Error(`Azul API did not return a Zulu ${major} package.`);
       return {
         url: chosen.download_url,
         ext,
-        version: Array.isArray(chosen.java_version) ? chosen.java_version.join('.') : '21',
+        version: Array.isArray(chosen.java_version) ? chosen.java_version.join('.') : major,
       };
     }
 
@@ -356,6 +391,42 @@ class JavaManager {
     }
     return true;
   }
+
+  /**
+   * Finds an already-installed managed runtime matching the required Java major for a Minecraft version.
+   */
+  findInstalledForMcVersion(mcVersion) {
+    const targetMajor = recommendedJavaMajorForMc(mcVersion);
+    const installedList = Object.values(this.installed).filter((r) => r?.javaPath && fs.existsSync(r.javaPath));
+    const exact = installedList.find((r) => Number(r.major) === targetMajor);
+    if (exact) return exact;
+    if (targetMajor === 21) {
+      return installedList.find((r) => Number(r.major) >= 21) || null;
+    }
+    return null;
+  }
+}
+
+/**
+ * Determines the required Java major version for a given Minecraft version string.
+ * - <= 1.16.x -> Java 8
+ * - 1.17.x – 1.20.4 -> Java 17
+ * - 1.20.5+ -> Java 21
+ */
+function recommendedJavaMajorForMc(mcVersion = '1.21.11') {
+  const m = String(mcVersion || '').match(/^(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!m) return 21;
+  const minor = Number(m[2]);
+  const patch = Number(m[3] || 0);
+  if (minor <= 16) return 8;
+  if (minor <= 19 || (minor === 20 && patch <= 4)) return 17;
+  return 21;
+}
+
+function pickRuntimeIdForMajor(major) {
+  if (major <= 8) return 'temurin-8';
+  if (major <= 17) return 'temurin-17';
+  return 'temurin-21';
 }
 
 module.exports = {
@@ -363,5 +434,7 @@ module.exports = {
   JVM_PRESETS,
   resolveRuntimeDownload,
   findJavaBinaryInDir,
+  recommendedJavaMajorForMc,
+  pickRuntimeIdForMajor,
   JavaManager,
 };
