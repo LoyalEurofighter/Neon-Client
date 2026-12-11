@@ -29,6 +29,7 @@ import com.neonclient.module.impl.combat.ShieldBreakerModule;
 import com.neonclient.module.impl.combat.TriggerBotModule;
 import com.neonclient.module.impl.misc.AutoLogModule;
 import com.neonclient.module.impl.client.ClientSettingsModule;
+import com.neonclient.module.impl.misc.ChatUtilsModule;
 import com.neonclient.module.impl.misc.ClickGuiModule;
 import com.neonclient.module.impl.misc.FakePlayerModule;
 import com.neonclient.module.impl.misc.KeyFireworkModule;
@@ -72,7 +73,11 @@ import com.neonclient.module.impl.misc.LegitAutoToolModule;
 import com.neonclient.module.impl.misc.PlayerDetectorModule;
 import com.neonclient.module.impl.render.NameProtectModule;
 import com.neonclient.module.impl.render.WindSpawnerBypassModule;
+import com.neonclient.module.impl.render.ArmorHudModule;
+import com.neonclient.module.impl.render.CombatStatsHudModule;
 import com.neonclient.module.impl.render.CustomCrosshairModule;
+import com.neonclient.module.impl.render.ItemCounterHudModule;
+import com.neonclient.module.impl.render.PotionHudModule;
 import com.neonclient.module.impl.render.ShulkerPeekModule;
 import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.module.impl.render.TimeWeatherModule;
@@ -159,6 +164,7 @@ public class NeonClient implements ClientModInitializer {
         Path configDir = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
         this.configManager = new ConfigManager(configDir, moduleManager, friendManager, macroManager);
         this.worldDataStore = new WorldDataStore(configDir.resolve("worlds"));
+        this.configManager.seedStarterProfiles();
         this.configManager.load();
         this.configManager.registerShutdownHook();
 
@@ -182,6 +188,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new KeyWindChargeModule());
         moduleManager.register(new KeyFireworkModule());
         moduleManager.register(new WeatherNotifierModule());
+        moduleManager.register(new ChatUtilsModule());
 
         // Render
         HudModule hud = moduleManager.register(new HudModule());
@@ -215,6 +222,10 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new TimeWeatherModule());
         moduleManager.register(new ViewModelModule());
         moduleManager.register(new CustomCrosshairModule());
+        moduleManager.register(new ArmorHudModule());
+        moduleManager.register(new PotionHudModule());
+        moduleManager.register(new ItemCounterHudModule());
+        moduleManager.register(new CombatStatsHudModule());
 
         // Player
         moduleManager.register(new AutoSprintModule());

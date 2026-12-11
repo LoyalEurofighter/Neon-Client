@@ -1,6 +1,6 @@
 # Neon Client — Feature Roadmap (MC 1.21.11 Fabric)
 
-Phased roadmap for **Neon Client** (currently 72 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
+Phased roadmap for **Neon Client** (currently 77 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
 
 > **Risk Tiers**
 > - `Client-Only / Legit` — Purely visual, HUD, or local UX; safe on any server.
@@ -28,20 +28,20 @@ These unblock multiple features across Phases 1–3 and should land first:
   Render a grid preview of Shulker Box contents (`DataComponentTypes.CONTAINER`) when hovering in inventory. *(Bundles already have native previews in vanilla MC 1.21.2+.)*
 - [x] **Render-Scoped Time & Weather Changer** (`Client-Only / Legit`)
   Client-side time-of-day lock (e.g., sunset/night) and clear-weather override hooked strictly at render time so `WeatherNotifier` continues reading real world state.
-- [ ] **Armor, Potion, Totem & CPS/Combo HUD Widgets** (`Client-Only / Legit`)
+- [x] **Armor, Potion, Totem & CPS/Combo HUD Widgets** (`Client-Only / Legit`)
   Draggable `HudElement` widgets for armor durability bars, active potion timers, remaining totems/pearls/wind charges, CPS, sprint-reset timing, and combo count.
 - [x] **Custom Crosshair & Hitmarkers** (`Client-Only / Legit`)
   Dynamic crosshair with vanilla suppression (hidden on F1/F3/open screens) and optional hitmarker flash/sound. *(Note: floating damage popups are unreliable on servers that mask entity health.)*
 - [x] **ViewModel / Hand Tweaks** (`Client-Only / Legit`)
   Customize first-person hand X/Y/Z offset, scale, and swing/eat angles (pairs with `SlowSwing`).
-- [ ] **Chat Utilities** (`Client-Only / Legit`)
+- [x] **Chat Utilities** (`Client-Only / Legit`)
   Timestamps, click-to-copy messages, spam deduplication (`[x3]`), and keyword highlight pings.
 - [x] **Standalone `KeyFirework`** (`SMP Utility`)
   Dedicated hotkey to fire a firework rocket without scrolling the hotbar (split out from higher-risk Elytra automation).
-- [ ] **Client UX Deltas** *(building on existing `ConfigManager`, `CommandManager`, `MacroManager`, and ClickGUI `SEARCH`)* (`Client-Only / Legit`)
-  - Bundled starter profiles (*Legit*, *SMP*, *Mace PvP*, *Anticheat Lab*) + profile delete button in the ClickGUI `CONFIGS` modal.
+- [x] **Client UX Deltas** *(building on existing `ConfigManager`, `CommandManager`, `MacroManager`, and ClickGUI `SEARCH`)* (`Client-Only / Legit`)
+  - [x] Bundled starter profiles (*Legit*, *SMP*, *Mace PvP*, *Anticheat Lab*) + profile delete button in the ClickGUI `CONFIGS` modal.
   - [x] `.` command tab-autocomplete via `ChatInputSuggestor` *(+ `.waypoint` command pending Phase 2)*.
-  - Fuzzy matching + pinned **Favorites** in the existing ClickGUI `SEARCH` panel.
+  - [x] Fuzzy matching + pinned **Favorites** in the existing ClickGUI `SEARCH` panel.
 
 ---
 

@@ -5,7 +5,11 @@ import com.neonclient.event.EventBus;
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.module.Module;
+import com.neonclient.module.impl.render.ArmorHudModule;
+import com.neonclient.module.impl.render.CombatStatsHudModule;
 import com.neonclient.module.impl.render.HudModule;
+import com.neonclient.module.impl.render.ItemCounterHudModule;
+import com.neonclient.module.impl.render.PotionHudModule;
 import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.util.RenderUtils;
 import com.neonclient.util.TpsTracker;
@@ -44,6 +48,10 @@ public class HudRenderer {
         registry.register(new CoordsElement());
         registry.register(new StatsElement());
         registry.register(new TargetHudElement());
+        registry.register(new ArmorHudElement());
+        registry.register(new PotionHudElement());
+        registry.register(new ItemCounterHudElement());
+        registry.register(new CombatStatsHudElement());
     }
 
     @EventHandler
@@ -454,5 +462,57 @@ public class HudRenderer {
                 m.renderCard(ctx, mc, client, preview);
             }
         }
+    }
+
+    private static final class ArmorHudElement implements HudElement {
+        private static ArmorHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(ArmorHudModule.class) : null; }
+        @Override public String getId() { return "armor_hud"; }
+        @Override public String getDisplayName() { return "Armor HUD"; }
+        @Override public int getX(MinecraftClient mc) { ArmorHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 6; }
+        @Override public int getY(MinecraftClient mc) { ArmorHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 6; }
+        @Override public void setPosition(int x, int y) { ArmorHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { ArmorHudModule m = mod(client); return m != null ? m.getWidgetWidth() : 104; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { ArmorHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 34; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { ArmorHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { ArmorHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class PotionHudElement implements HudElement {
+        private static PotionHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(PotionHudModule.class) : null; }
+        @Override public String getId() { return "potion_hud"; }
+        @Override public String getDisplayName() { return "Potion HUD"; }
+        @Override public int getX(MinecraftClient mc) { PotionHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 6; }
+        @Override public int getY(MinecraftClient mc) { PotionHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 84; }
+        @Override public void setPosition(int x, int y) { PotionHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { PotionHudModule m = mod(client); return m != null ? m.getWidgetWidth(mc, true) : 94; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { PotionHudModule m = mod(client); return m != null ? m.getWidgetHeight(mc, true) : 30; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { PotionHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { PotionHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class ItemCounterHudElement implements HudElement {
+        private static ItemCounterHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(ItemCounterHudModule.class) : null; }
+        @Override public String getId() { return "item_counter_hud"; }
+        @Override public String getDisplayName() { return "Item Counter HUD"; }
+        @Override public int getX(MinecraftClient mc) { ItemCounterHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 6; }
+        @Override public int getY(MinecraftClient mc) { ItemCounterHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 110; }
+        @Override public void setPosition(int x, int y) { ItemCounterHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { ItemCounterHudModule m = mod(client); return m != null ? m.getWidgetWidth() : 110; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { ItemCounterHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 22; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { ItemCounterHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { ItemCounterHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class CombatStatsHudElement implements HudElement {
+        private static CombatStatsHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(CombatStatsHudModule.class) : null; }
+        @Override public String getId() { return "combat_stats_hud"; }
+        @Override public String getDisplayName() { return "CPS / Combo HUD"; }
+        @Override public int getX(MinecraftClient mc) { CombatStatsHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 6; }
+        @Override public int getY(MinecraftClient mc) { CombatStatsHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 132; }
+        @Override public void setPosition(int x, int y) { CombatStatsHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { CombatStatsHudModule m = mod(client); return m != null ? m.getWidgetWidth(mc, true) : 120; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { CombatStatsHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 16; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { CombatStatsHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { CombatStatsHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
     }
 }

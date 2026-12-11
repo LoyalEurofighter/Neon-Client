@@ -1,6 +1,7 @@
 package com.neonclient.ui.clickgui;
 
 import com.neonclient.NeonClient;
+import com.neonclient.config.ConfigManager;
 import com.neonclient.macro.MacroManager;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
@@ -14,6 +15,7 @@ import com.neonclient.setting.NumberSetting;
 import com.neonclient.setting.Setting;
 import com.neonclient.setting.StringSetting;
 import com.neonclient.ui.hud.HudEditorScreen;
+import com.neonclient.util.FuzzySearch;
 import com.neonclient.util.KeyNameUtils;
 import com.neonclient.util.HsvUtil;
 import com.neonclient.util.RenderUtils;
@@ -207,7 +209,7 @@ public class ClickGuiScreen extends Screen {
         for (int i = Z_ORDER.size() - 1; i >= 0; i--) {
             Object w = Z_ORDER.get(i);
             if (w == SEARCH_WINDOW) {
-                if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY, PANEL_WIDTH, HEADER_HEIGHT + 22)) {
+                if (RenderUtils.isHovered(mx, my, searchPanelX, searchPanelY, PANEL_WIDTH, searchPanelHeight(neon))) {
                     return w;
                 }
             } else if (w instanceof PanelState panel) {
@@ -595,8 +597,54 @@ public class ClickGuiScreen extends Screen {
         RenderUtils.drawRoundedRim(ctx, x, y, w, h, r, 0x8CFFFFFF, 0x42FFFFFF, 0x56FFFFFF);
     }
 
+    private List<Module> getSearchPanelModules(NeonClient neon) {
+        if (neon == null) return List.of();
+        List<Module> result = new ArrayList<>();
+        if (searchQuery.isBlank()) {
+            for (String fav : neon.getConfigManager().getFavorites()) {
+                Module mod = neon.getModuleManager().getByName(fav);
+                if (mod != null) {
+                    result.add(mod);
+                }
+            }
+            return result;
+        }
+        record Scored(Module mod, int score) {}
+        List<Scored> scored = new ArrayList<>();
+        for (Module mod : neon.getModuleManager().getAll()) {
+            int s = Math.max(
+                    FuzzySearch.score(searchQuery, mod.getName()),
+                    FuzzySearch.score(searchQuery, formatModuleName(mod.getName()))
+            );
+            if (s < 0 && mod.getDescription() != null
+                    && mod.getDescription().toLowerCase(Locale.ROOT).contains(searchQuery.trim().toLowerCase(Locale.ROOT))) {
+                s = 1;
+            }
+            if (s >= 0) {
+                scored.add(new Scored(mod, s));
+            }
+        }
+        scored.sort((a, b) -> Integer.compare(b.score(), a.score()));
+        int limit = Math.min(8, scored.size());
+        for (int i = 0; i < limit; i++) {
+            result.add(scored.get(i).mod());
+        }
+        return result;
+    }
+
+    private int searchPanelHeight(NeonClient neon) {
+        int base = HEADER_HEIGHT + 22;
+        List<Module> items = getSearchPanelModules(neon);
+        if (items.isEmpty()) {
+            return base;
+        }
+        return base + 12 + items.size() * 14 + 4;
+    }
+
     private void renderSearchPanel(DrawContext ctx, int mouseX, int mouseY) {
-        int h = HEADER_HEIGHT + 22;
+        NeonClient neon = NeonClient.getInstance();
+        List<Module> items = getSearchPanelModules(neon);
+        int h = searchPanelHeight(neon);
         drawGlassPanel(ctx, searchPanelX, searchPanelY, PANEL_WIDTH, h);
         ctx.drawTextWithShadow(this.textRenderer, "SEARCH", searchPanelX + 7, searchPanelY + (HEADER_HEIGHT - 8) / 2, TEXT_PRIMARY);
 
@@ -613,6 +661,27 @@ public class ClickGuiScreen extends Screen {
         } else {
             String txt = searchQuery + (searchFocused ? "_" : "");
             ctx.drawTextWithShadow(this.textRenderer, truncate(txt, boxW - 6), boxX + 4, boxY + 3, TEXT_PRIMARY);
+        }
+
+        if (!items.isEmpty() && neon != null) {
+            int listY = boxY + boxH + 4;
+            String section = searchQuery.isBlank() ? "FAVORITES" : "RESULTS";
+            ctx.drawTextWithShadow(this.textRenderer, section, boxX + 2, listY, TEXT_MUTED);
+            listY += 10;
+            for (Module mod : items) {
+                boolean hover = activeModal == ModalType.NONE && hoverWindow == SEARCH_WINDOW
+                        && RenderUtils.isHovered(mouseX, mouseY, boxX, listY, boxW, 13);
+                ctx.fill(boxX, listY, boxX + boxW, listY + 13, hover ? BG_ROW_HOVER : 0x4410141C);
+                if (mod.isEnabled()) {
+                    ctx.fill(boxX, listY, boxX + 2, listY + 13, ACCENT);
+                }
+                boolean fav = neon.getConfigManager().isFavorite(mod.getName());
+                ctx.drawTextWithShadow(this.textRenderer, truncate(formatModuleName(mod.getName()), boxW - 18),
+                        boxX + 5, listY + 3, mod.isEnabled() ? ACCENT_TEXT_ON : TEXT_PRIMARY);
+                ctx.drawTextWithShadow(this.textRenderer, fav ? "*" : "+", boxX + boxW - 10, listY + 3,
+                        fav ? 0xFFFBBF24 : TEXT_MUTED);
+                listY += 14;
+            }
         }
     }
 
@@ -775,11 +844,17 @@ public class ClickGuiScreen extends Screen {
         for (String name : neon.getConfigManager().listProfiles()) {
             if (curY + 17 > y + h - 6) break;
             boolean active = name.equals(neon.getConfigManager().getActiveProfile());
+            boolean canDelete = !ConfigManager.DEFAULT_PROFILE.equals(name);
             boolean hover = RenderUtils.isHovered(mouseX, mouseY, x + 8, curY, w - 16, 16);
             ctx.fill(x + 8, curY, x + w - 8, curY + 15, hover ? BG_ROW_HOVER : BG_INPUT);
             if (active) ctx.fill(x + 8, curY, x + 10, curY + 15, ACCENT);
-            ctx.drawTextWithShadow(this.textRenderer, name, x + 14, curY + 4, active ? ACCENT_TEXT_ON : TEXT_PRIMARY);
-            ctx.drawTextWithShadow(this.textRenderer, active ? "ACTIVE" : "LOAD", x + w - 44, curY + 4, ACCENT_TEXT_ON);
+            ctx.drawTextWithShadow(this.textRenderer, truncate(name, w - 98), x + 14, curY + 4, active ? ACCENT_TEXT_ON : TEXT_PRIMARY);
+            int loadX = canDelete ? (x + w - 72) : (x + w - 44);
+            ctx.drawTextWithShadow(this.textRenderer, active ? "ACTIVE" : "LOAD", loadX, curY + 4, ACCENT_TEXT_ON);
+            if (canDelete) {
+                boolean delHover = RenderUtils.isHovered(mouseX, mouseY, x + w - 32, curY, 24, 15);
+                ctx.drawTextWithShadow(this.textRenderer, "DEL", x + w - 28, curY + 4, delHover ? 0xFFFFFFFF : 0xFFFF5566);
+            }
             curY += 17;
         }
     }
@@ -1002,6 +1077,32 @@ public class ClickGuiScreen extends Screen {
                 }
                 return true;
             }
+            int boxX = searchPanelX + 4;
+            int boxY = searchPanelY + HEADER_HEIGHT + 4;
+            int boxW = PANEL_WIDTH - 8;
+            int boxH = 14;
+            if (RenderUtils.isHovered(mx, my, boxX, boxY, boxW, boxH)) {
+                searchFocused = true;
+                return true;
+            }
+            List<Module> items = getSearchPanelModules(neon);
+            int listY = boxY + boxH + 14;
+            for (Module mod : items) {
+                if (RenderUtils.isHovered(mx, my, boxX, listY, boxW, 13)) {
+                    if (button == 0 && mx >= boxX + boxW - 14) {
+                        neon.getConfigManager().toggleFavorite(mod.getName());
+                        saveSoon();
+                    } else if (button == 0) {
+                        mod.toggle();
+                        saveSoon();
+                    } else if (button == 1) {
+                        editingModule = mod;
+                        activeModal = ModalType.MODULE_SETTINGS;
+                    }
+                    return true;
+                }
+                listY += 14;
+            }
             searchFocused = true;
             return true;
         }
@@ -1153,6 +1254,12 @@ public class ClickGuiScreen extends Screen {
 
         int curY = inY + 22;
         for (String name : neon.getConfigManager().listProfiles()) {
+            if (curY + 17 > y + h - 6) break;
+            boolean canDelete = !ConfigManager.DEFAULT_PROFILE.equals(name);
+            if (canDelete && RenderUtils.isHovered(mx, my, x + w - 32, curY, 24, 15)) {
+                neon.getConfigManager().deleteProfile(name);
+                return true;
+            }
             if (RenderUtils.isHovered(mx, my, x + 8, curY, w - 16, 16)) {
                 neon.getConfigManager().loadProfile(name);
                 return true;
@@ -1517,13 +1624,25 @@ public class ClickGuiScreen extends Screen {
         List<Module> all = neon.getModuleManager().getByCategory(category);
         if (searchQuery.isBlank()) return all;
         String q = searchQuery.trim().toLowerCase(Locale.ROOT);
-        List<Module> out = new ArrayList<>();
+        record Scored(Module mod, int score) {}
+        List<Scored> scored = new ArrayList<>();
         for (Module mod : all) {
-            if (mod.getName().toLowerCase(Locale.ROOT).contains(q)
-                    || formatModuleName(mod.getName()).toLowerCase(Locale.ROOT).contains(q)
-                    || mod.getDescription().toLowerCase(Locale.ROOT).contains(q)) {
-                out.add(mod);
+            int score = Math.max(
+                    FuzzySearch.score(q, mod.getName()),
+                    FuzzySearch.score(q, formatModuleName(mod.getName()))
+            );
+            if (score < 0 && mod.getDescription() != null
+                    && mod.getDescription().toLowerCase(Locale.ROOT).contains(q)) {
+                score = 1;
             }
+            if (score >= 0) {
+                scored.add(new Scored(mod, score));
+            }
+        }
+        scored.sort((a, b) -> Integer.compare(b.score(), a.score()));
+        List<Module> out = new ArrayList<>(scored.size());
+        for (Scored s : scored) {
+            out.add(s.mod());
         }
         return out;
     }
