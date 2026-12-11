@@ -1711,3 +1711,13 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+
+/* v1.4 polish */
+.rail-btn, .mr-card, .instance-card, button { transition: transform .18s ease, box-shadow .18s ease, background .18s ease, border-color .18s ease; }
+.mr-card:hover, .instance-card:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(27,217,106,.12), 0 0 0 1px rgba(27,217,106,.25); }
+.rail-btn:hover { transform: scale(1.06); }
+.rail-btn.active { box-shadow: 0 0 18px rgba(27,217,106,.35); }
+::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 8px; }
+@keyframes neonGlow { 0%,100% { filter: drop-shadow(0 0 4px rgba(255,51,68,.4)); } 50% { filter: drop-shadow(0 0 12px rgba(255,51,68,.7)); } }
+#rail-brand-home { animation: neonGlow 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

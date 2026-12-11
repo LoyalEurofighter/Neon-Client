@@ -101,9 +101,9 @@ const { AuthManager, buildMicrosoftAuthUrl, cleanBearerToken, maskToken } = requ
 const { validateSkinPng } = require('../src/main/skinManager');
 const { COMPANION_MODS, getPerformancePackDefaults } = require('../src/main/modUpdater');
 
-test('Neon Performance Pack includes all 12 verified MC 1.21.11 optimization mods', () => {
+test('Neon Performance Pack includes all verified MC 1.21.11 optimization mods', () => {
   const defaults = getPerformancePackDefaults();
-  assert.equal(Object.keys(COMPANION_MODS).length, 12);
+  assert.equal(Object.keys(COMPANION_MODS).length, 16);
   assert.equal(defaults.fabricApi, true);
   assert.equal(defaults.sodium, true);
   assert.equal(defaults.lithium, true);
@@ -198,7 +198,7 @@ function buildTestZip(filesMap) {
   eocd.writeUInt32LE(0x06054b50, 0);
   eocd.writeUInt16LE(Object.keys(filesMap).length, 8);
   eocd.writeUInt16LE(Object.keys(filesMap).length, 10);
-  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(cdBuf.length, 16);
   eocd.writeUInt32LE(offset, 16);
 
   return Buffer.concat([...localParts, cdBuf, eocd]);
