@@ -1,63 +1,85 @@
-# Neon Client — Feature Recommendations & Roadmap
+# Neon Client — Feature Roadmap (MC 1.21.11 Fabric)
 
-Recommended additions for **Neon Client** (Minecraft 1.21.11 Fabric), curated around what is currently missing from the existing 67 modules.
+Phased roadmap for **Neon Client** (currently 67 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
 
----
-
-## Visuals & HUD
-
-- [ ] **Waypoints & Death Marker**
-  Save and manage named 3D waypoints with automatic Overworld ↔ Nether coordinate conversion (`x/8`, `z/8`), distance beams, and an automatic marker where you last died.
-- [ ] **Minimap / Radar HUD**
-  Compact circular or square HUD overlay showing nearby players, friends (highlighted in green), mobs, and saved waypoints.
-- [ ] **Breadcrumbs & Motion Trails**
-  Smooth fading neon trail behind yourself, other players, or projectiles.
-- [ ] **Armor, Potion & Totem HUD Widgets**
-  Draggable HUD widgets (via the HUD Editor) showing armor durability bars, active potion timers, and remaining totems, ender pearls, and wind charges.
-- [ ] **Custom Crosshair & Hitmarkers**
-  Dynamic crosshair (gap expands on swing/jump), hitmarker flash + optional hit sound, and floating damage indicator popups.
-- [ ] **Time & Weather Changer**
-  Client-side time-of-day lock (e.g., permanent sunset/night) and clear-weather override.
-- [ ] **ViewModel / Hand Tweaks**
-  Customize first-person hand X/Y/Z offset, scale, and eat/swing animation angles (pairs with `SlowSwing`).
-- [ ] **Shulker / Chest Peek**
-  Hover over a shulker box or bundle in your inventory to preview its contents in a tooltip.
+> **Risk Tiers**
+> - `Client-Only / Legit` — Purely visual, HUD, or local UX; safe on any server.
+> - `SMP Utility` — Gameplay/navigation helpers for survival & SMP; verify server rules.
+> - `Anticheat-Lab / High-Risk` — Movement/combat automation; for singleplayer or local GrimAC benchmarking (requires an `ANTICHEAT_TEST_MATRIX.md` entry).
 
 ---
 
-## World & SMP Utility
+## Phase 0 — Architectural Foundations (Prerequisites)
 
-- [ ] **Seed Structure & Biome Finder**
-  Extend `SeedMiner` / `SeedOreSimulator` to locate strongholds, ancient cities, bastions, nether fortresses, and trial chambers from the world seed.
-- [ ] **Auto-Fish & Auto-Farm**
-  Legit-feeling automatic fishing bobber reel/recast and crop replant helper.
-- [ ] **Auto-Stash / Base Finder**
-  Alert and log coordinates when a dense cluster of chests, barrels, or shulkers is detected (extends `StorageEsp`).
-- [ ] **Chat Utilities**
-  Chat timestamps, click-to-copy messages, spam deduplication (`[x3]`), and keyword highlight/pings.
+These unblock multiple features across Phases 1–3 and should land first:
 
----
-
-## Combat & Movement (1.21.11 Meta)
-
-- [ ] **Mace & Wind Charge Combo Assist**
-  Fall-height HUD indicator showing predicted smash damage + optional auto-switch timing (extends `MaceSwap` & `KeyWindCharge`).
-- [ ] **Elytra Boost / Bounce & Firework Key**
-  Dedicated hotkey to fire a firework rocket without scrolling the hotbar, plus pitch-lock cruise assist for long Nether travel.
-- [ ] **CPS, Combo Counter & Reach Preview**
-  Clean HUD widgets for CPS, sprint-reset timing, and active combo count.
-- [ ] **Pearl & Wind Charge Cooldown / Landing Alert**
-  Visual cooldown ring + audio ping when an incoming ender pearl is about to land nearby (extends `PearlTrajectory`).
+- [ ] **Generic Draggable `HudElement` Registry** (`Client-Only / Legit`)
+  Refactor `HudEditorScreen` (currently hardcoded to 3 `DragTarget`s: `WATERMARK`, `COORDS`, `STATS`) and `HudModule` into a unified registry so `TargetHud` and all new HUD widgets are draggable, snap-aligned, and respect F1/F3/Panic hiding.
+- [ ] **Per-Server / Per-World Persistence Store** (`Client-Only / Legit`)
+  Add a store keyed by server address / singleplayer world name + dimension (atomic `.tmp`/`.bak` writes matching `ConfigManager`), separate from global profiles. Required by Waypoints, Death Markers, and Stash Logs.
+- [ ] **Shared Mixin Hooks** (`Client-Only / Legit`)
+  Add the missing client hooks in `neon-client.client.mixins.json`: `HeldItemRenderer` (ViewModel), render-only weather/time hook, `InGameHud.renderCrosshair` cancel, `HandledScreen` tooltip render (Shulker Peek), `ChatHud` history (`[x3]` dedup + copy), and `ChatInputSuggestor` (`.` autocomplete).
 
 ---
 
-## Client Architecture & UX
+## Phase 1 — Quick Wins & Low-Risk Polish
 
-- [ ] **Config Profiles & Quick Switch**
-  Save/load multiple named presets (e.g., *SMP*, *Mace/Crystal PvP*, *Legit*, *Anarchy*) directly from the ClickGUI or via `.profile load <name>`.
-- [ ] **Command Bar (`.` Commands)**
-  In-game command system (`.bind`, `.toggle`, `.friend`, `.waypoint`, `.seed`, `.profile`, `.vclip`) with tab-autocomplete.
-- [ ] **ClickGUI Search Bar & Favorites**
-  Instant fuzzy search across all modules and pinned favorites at the top.
-- [ ] **Keybind Macro System**
-  Bind any key to execute chat commands or toggle multiple modules at once (e.g., *Combat Mode* or *Panic Hide All*).
+- [ ] **Shulker Box Tooltip Peek** (`Client-Only / Legit`)
+  Render a grid preview of Shulker Box contents (`DataComponentTypes.CONTAINER`) when hovering in inventory. *(Bundles already have native previews in vanilla MC 1.21.2+.)*
+- [ ] **Render-Scoped Time & Weather Changer** (`Client-Only / Legit`)
+  Client-side time-of-day lock (e.g., sunset/night) and clear-weather override hooked strictly at render time so `WeatherNotifier` continues reading real world state.
+- [ ] **Armor, Potion, Totem & CPS/Combo HUD Widgets** (`Client-Only / Legit`)
+  Draggable `HudElement` widgets for armor durability bars, active potion timers, remaining totems/pearls/wind charges, CPS, sprint-reset timing, and combo count.
+- [ ] **Custom Crosshair & Hitmarkers** (`Client-Only / Legit`)
+  Dynamic crosshair with vanilla suppression (hidden on F1/F3/open screens) and optional hitmarker flash/sound. *(Note: floating damage popups are unreliable on servers that mask entity health.)*
+- [ ] **ViewModel / Hand Tweaks** (`Client-Only / Legit`)
+  Customize first-person hand X/Y/Z offset, scale, and swing/eat angles (pairs with `SlowSwing`).
+- [ ] **Chat Utilities** (`Client-Only / Legit`)
+  Timestamps, click-to-copy messages, spam deduplication (`[x3]`), and keyword highlight pings.
+- [ ] **Standalone `KeyFirework`** (`SMP Utility`)
+  Dedicated hotkey to fire a firework rocket without scrolling the hotbar (split out from higher-risk Elytra automation).
+- [ ] **Client UX Deltas** *(building on existing `ConfigManager`, `CommandManager`, `MacroManager`, and ClickGUI `SEARCH`)* (`Client-Only / Legit`)
+  - Bundled starter profiles (*Legit*, *SMP*, *Mace PvP*, *Anticheat Lab*) + profile delete button in the ClickGUI `CONFIGS` modal.
+  - `.` command tab-autocomplete via `ChatInputSuggestor` + `.waypoint` command.
+  - Fuzzy matching + pinned **Favorites** in the existing ClickGUI `SEARCH` panel.
+
+---
+
+## Phase 2 — Core SMP & 1.21.11 Meta
+
+- [ ] **Waypoints & Death Marker** (`SMP Utility`)
+  Named 3D waypoints backed by the Phase 0 per-server/dimension store, automatic Overworld ↔ Nether coordinate conversion (`x/8`, `z/8`), distance culling, and an automatic last-death marker. *(Simple vertical lines via `WorldDraw` / `GizmoDrawing`; optional custom render layer for translucent beams.)*
+- [ ] **Stash / Base Coordinate Logging** *(extends `ChunkFinder` & `StorageESP`)* (`SMP Utility`)
+  Build on `ChunkFinderModule`'s existing storage/farm chunk scanning and chat alerts by adding multi-chunk clustering, reload deduplication, persistent disk logging, and one-click Waypoint creation.
+- [ ] **Mace & Wind Charge HUD / Combo Assist** *(extends `MaceSwap` & `KeyWindCharge`)* (`SMP Utility` / `Anticheat-Lab`)
+  HUD fall-height & predicted smash damage readout (MC 1.21+ piecewise 4/2/1 fall scaling, Density/Breach, fall-reset tracking). Keep optional auto-switch timing gated with rotation/slot pacing and a GrimAC test entry.
+- [ ] **Pearl & Wind Charge Landing Alert** *(extends `PearlTrajectory` & `Trajectories`)* (`SMP Utility`)
+  Visual cooldown ring + audio ping when an incoming ender pearl or wind charge is predicted to land nearby. Fix `PearlTrajectory` handling when `pearl.getOwner()` is `null` on multiplayer and improve Wind Charge drag modeling in `Trajectories`.
+
+---
+
+## Phase 3 — High-Effort / Optional & Experimental
+
+- [ ] **Lightweight Entity & Waypoint Radar HUD** (`SMP Utility`)
+  Compact circular/square radar showing nearby players, friends (green), mobs, and waypoints (respects F1/F3/Panic). Preferred over a full terrain minimap, since players can already install Xaero's Minimap via the Launcher's Modrinth browser.
+- [ ] **Breadcrumbs & Motion Trails** (`Client-Only / Legit`)
+  Smooth fading neon line trails via `WorldDraw` behind yourself, other players, or projectiles.
+- [ ] **Auto-Fish & Auto-Farm** (`Anticheat-Lab / High-Risk`)
+  Configurable randomized delay bounds, durability guards, supported crop list, and `currentScreen == null` safety guard.
+- [ ] **Elytra Pitch-Lock Cruise & Bounce** (`Anticheat-Lab / High-Risk`)
+  Pitch-lock cruise assist for long Nether travel; Elytra Bounce strictly tagged as high-risk / anticheat-lab only.
+- [ ] **Seed Structure & Biome Finder (Experimental)** *(extends `SeedMiner`)* (`SMP Utility`)
+  Unloaded structure/biome lookup (strongholds, ancient cities, bastions, fortresses, trial chambers). *Caveat:* `SeedOreSimulator` currently reads biomes from loaded chunks only; full unloaded prediction requires an MC 1.21.11 multi-noise biome + `ConcentricRings`/`RandomSpread` structure engine and does not work on servers without the raw seed or with Paper/Purpur custom `feature-seeds`.
+
+---
+
+## Mod ↔ Launcher Synergies (`launcher/`)
+
+- [ ] **Sync `config/neon-client/` Across Instances** (`Client-Only / Legit`)
+  Extend `launcher/src/main/powerTools.js` (`SYNC_FILE_MAP`, currently `options.txt`, `servers.dat`, `hotbar.nbt`) to optionally sync Neon Client profiles, friends, macros, HUD layout, and waypoints.
+- [ ] **Per-Server Profile Picker & Auto-Profile Switching** (`Client-Only / Legit`)
+  Pair Launcher quick-join servers (`launcher/src/main/extras.js`) with a Neon Client profile selector, plus optional in-mod auto-switching (e.g., auto-load *Legit* on public servers and *Anticheat Lab* on localhost).
+- [ ] **In-Launcher Log & Export Viewer** (`Client-Only / Legit`)
+  Surface `PacketLogger`, `CoordSnapper`, and stash-finder exports inside the Launcher UI alongside the Screenshot Library.
+- [ ] **Quality Gates for All New Features** (`Client-Only / Legit`)
+  Verify `Panic` hides all new visual/HUD overrides, verify Sodium + Iris rendering compatibility, and add unit tests for pure logic modules.
