@@ -9,6 +9,7 @@ All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documente
 
 ## [0.10.9] - 2026-12-10
 ### Added
+- **ChunkFinder chunk info:** every scanned chunk now gets a report (block entities, containers, spawner mobs, sign text, player-built block share, top blocks) that is kept after the chunk unloads. New `ChunkInfo` panel shows it for the chunk you look at (or stand in); `ChunkInfoPos` sets where.
 - **Pickers with every block and item:** `BlockESP` (`PickBlocks`) and `ItemESP` (`PickItems`) now use the same picker UI as StorageESP, listing every block / every item, each with its own color.
 - **WorldMap (Wind SMP tab):** minimap of the bundled world image (+-48 000 blocks) with a navigation arrow showing your position and the direction you look. `Mode` FULL (whole map) or ZOOM (follows you, `ZoomSpan`), `Corner`, `OffsetX/Y`, `Size`, `Coords`, `OverworldOnly`.
 - **ESP remembers what it found:** `WindSpawnerBypass`, `StorageESP`, `BlockESP` and `HoleESP` keep everything they found (also after you walk away / chunks unload) until a rescan can see the spot again and it is gone. New settings `AutoRescan` (on by default) and `RescanSeconds` (1.0 by default, 0.25 to 60). Memory is cleared when you change world / dimension.

@@ -19,6 +19,10 @@ import net.minecraft.block.Blocks;
 import net.minecraft.block.ShulkerBoxBlock;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.MobSpawnerBlockEntity;
+import net.minecraft.block.entity.SignBlockEntity;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
@@ -145,7 +149,16 @@ public class ChunkFinderModule extends Module {
             new BooleanSetting("ChatAlert", "Announce newly discovered Wind SUS Chunks in chat", true)
     );
 
+    private final BooleanSetting chunkInfo = addSetting(
+            new BooleanSetting("ChunkInfo", "Panel with what is inside the chunk you look at (or stand in): containers, spawners, signs, top blocks", true)
+    );
+    private final EnumSetting<PanelPos> chunkInfoPos = addSetting(
+            new EnumSetting<>("ChunkInfoPos", "Where the chunk info panel sits", PanelPos.CENTER_LEFT)
+    );
+
     private final Set<Long> scannedChunks = new HashSet<>();
+    /** What was found inside every scanned chunk. Kept when the chunk unloads, cleared on world change. */
+    private final Map<Long, ChunkReport> reports = new HashMap<>();
     private final Map<Long, SusChunk> susChunks = new HashMap<>();
     private int evictTimer;
 
@@ -220,6 +233,13 @@ public class ChunkFinderModule extends Module {
                 }
                 scannedChunks.add(key);
                 scannedThisTick++;
+                reports.put(key, buildReport(chunk, cx, cz));
+                if (reports.size() > 6000) {
+                    reports.keySet().removeIf(k -> {
+                        ChunkPos p = new ChunkPos(k);
+                        return Math.abs(p.x - center.x) > 40 || Math.abs(p.z - center.z) > 40;
+                    });
+                }
 
                 SusChunk result = analyzeChunk(chunk, cx, cz);
                 if (result != null) {
@@ -379,12 +399,18 @@ public class ChunkFinderModule extends Module {
     @EventHandler
     private void onRender2D(Render2DEvent event) {
         MinecraftClient mc = getMc();
-        if (mc == null || mc.player == null || susChunks.isEmpty()) {
+        if (mc == null || mc.player == null) {
             return;
         }
         DrawContext ctx = event.getContext();
         int scaledW = mc.getWindow().getScaledWidth();
         int scaledH = mc.getWindow().getScaledHeight();
+        if (chunkInfo.get() && !mc.options.hudHidden) {
+            drawChunkInfo(ctx, mc, scaledW, scaledH);
+        }
+        if (susChunks.isEmpty()) {
+            return;
+        }
 
         // Sort farthest-first so closer labels render cleanly on top
         List<SusChunk> sorted = new ArrayList<>(susChunks.values());
@@ -718,9 +744,185 @@ public class ChunkFinderModule extends Module {
 
     // ---- housekeeping ------------------------------------------------------------------------
 
+    // ---- what is inside a chunk -------------------------------------------------------------------------------
+
+    private record ChunkReport(
+            int cx, int cz, long scannedAt,
+            int blockEntities,
+            Map<String, Integer> containers,
+            Map<String, Integer> spawners,
+            List<String> signs,
+            List<Map.Entry<String, Integer>> topBlocks,
+            int playerBuilt,
+            int solid
+    ) { }
+
+    private static final Set<String> TERRAIN = Set.of(
+            "air", "cave_air", "void_air", "stone", "deepslate", "dirt", "grass_block", "water", "lava", "bedrock",
+            "netherrack", "gravel", "sand", "sandstone", "tuff", "andesite", "diorite", "granite", "end_stone",
+            "calcite", "dripstone_block", "red_sand", "coarse_dirt", "podzol", "mycelium", "snow", "snow_block",
+            "ice", "packed_ice", "clay", "terracotta", "mud", "moss_block", "basalt", "blackstone", "magma_block",
+            "soul_sand", "soul_soil", "short_grass", "tall_grass", "fern", "seagrass", "kelp", "kelp_plant");
+    private static final String[] BUILT_HINTS = {"planks", "glass", "concrete", "wool", "brick", "stairs", "slab", "fence",
+            "door", "torch", "lantern", "carpet", "polished", "chiseled", "smooth_", "cut_", "furnace", "crafting_table",
+            "bookshelf", "_bed", "rail", "hopper", "piston", "observer", "repeater", "comparator", "redstone_lamp", "tnt",
+            "chest", "barrel", "shulker", "sign", "ladder", "iron_block", "gold_block", "diamond_block", "netherite_block",
+            "beacon", "anvil", "campfire", "dispenser", "dropper", "lever", "button", "pressure_plate", "tripwire"};
+
+    private ChunkReport buildReport(WorldChunk chunk, int cx, int cz) {
+        Map<String, Integer> containers = new HashMap<>();
+        Map<String, Integer> spawners = new HashMap<>();
+        List<String> signs = new ArrayList<>();
+        int beCount = 0;
+        for (BlockEntity be : chunk.getBlockEntities().values()) {
+            beCount++;
+            String name = be.getCachedState().getBlock().getName().getString();
+            if (be instanceof MobSpawnerBlockEntity spawner) {
+                String mob = spawnerMobName(spawner, chunk.getWorld());
+                spawners.merge(mob != null ? mob : "Empty", 1, Integer::sum);
+            } else if (be instanceof SignBlockEntity sign) {
+                StringBuilder text = new StringBuilder();
+                for (var line : sign.getFrontText().getMessages(false)) {
+                    String t = line.getString().trim();
+                    if (!t.isEmpty()) {
+                        text.append(text.length() > 0 ? " / " : "").append(t);
+                    }
+                }
+                if (text.length() > 0 && signs.size() < 4) {
+                    signs.add(text.toString());
+                }
+            } else {
+                containers.merge(name, 1, Integer::sum);
+            }
+        }
+
+        Map<Block, Integer> blockCounts = new HashMap<>();
+        for (ChunkSection section : chunk.getSectionArray()) {
+            if (section == null || section.isEmpty()) {
+                continue;
+            }
+            section.getBlockStateContainer().count((state, n) -> blockCounts.merge(state.getBlock(), n, Integer::sum));
+        }
+        int built = 0;
+        int solid = 0;
+        Map<String, Integer> named = new HashMap<>();
+        for (Map.Entry<Block, Integer> e : blockCounts.entrySet()) {
+            String path = Registries.BLOCK.getId(e.getKey()).getPath();
+            if (path.endsWith("air")) {
+                continue;
+            }
+            solid += e.getValue();
+            if (TERRAIN.contains(path)) {
+                continue;
+            }
+            boolean isBuilt = false;
+            for (String hint : BUILT_HINTS) {
+                if (path.contains(hint)) {
+                    isBuilt = true;
+                    break;
+                }
+            }
+            if (isBuilt) {
+                built += e.getValue();
+            }
+            named.merge(e.getKey().getName().getString(), e.getValue(), Integer::sum);
+        }
+        List<Map.Entry<String, Integer>> top = new ArrayList<>(named.entrySet());
+        top.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+        if (top.size() > 5) {
+            top = new ArrayList<>(top.subList(0, 5));
+        }
+        return new ChunkReport(cx, cz, System.currentTimeMillis(), beCount, containers, spawners, signs, top, built, solid);
+    }
+
+    private static String joinCounts(Map<String, Integer> map, int max) {
+        List<Map.Entry<String, Integer>> list = new ArrayList<>(map.entrySet());
+        list.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size() && i < max; i++) {
+            sb.append(i > 0 ? ", " : "").append(list.get(i).getKey()).append(' ').append(list.get(i).getValue());
+        }
+        if (list.size() > max) {
+            sb.append(" +").append(list.size() - max);
+        }
+        return sb.toString();
+    }
+
+    private void drawChunkInfo(DrawContext ctx, MinecraftClient mc, int scaledW, int scaledH) {
+        int cx = mc.player.getChunkPos().x;
+        int cz = mc.player.getChunkPos().z;
+        if (mc.crosshairTarget instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+            cx = hit.getBlockPos().getX() >> 4;
+            cz = hit.getBlockPos().getZ() >> 4;
+        }
+        long key = ChunkPos.toLong(cx, cz);
+        ChunkReport report = reports.get(key);
+        long now = System.currentTimeMillis();
+        if (report == null || now - report.scannedAt > 2000) {
+            WorldChunk chunk = mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false);
+            if (chunk != null) {
+                report = buildReport(chunk, cx, cz);
+                reports.put(key, report);
+            }
+        }
+        if (report == null) {
+            return;
+        }
+        List<Line> lines = new ArrayList<>();
+        int white = 0xFFE6EAF2;
+        lines.add(new Line("Block entities: " + report.blockEntities, white, 0));
+        if (!report.containers.isEmpty()) {
+            lines.add(new Line("Containers: " + joinCounts(report.containers, 4), 0xFFFFAA00, 0));
+        }
+        if (!report.spawners.isEmpty()) {
+            lines.add(new Line("Spawners: " + joinCounts(report.spawners, 3), 0xFFFF5555, 0));
+        }
+        for (String sign : report.signs) {
+            lines.add(new Line("Sign: " + (sign.length() > 40 ? sign.substring(0, 40) + "..." : sign), 0xFF7DD3FC, 0));
+        }
+        int pct = report.solid <= 0 ? 0 : Math.round(report.playerBuilt * 100f / report.solid);
+        lines.add(new Line("Player-built blocks: " + report.playerBuilt + " (" + pct + "%)", 0xFF4ADE80, 0));
+        if (!report.topBlocks.isEmpty()) {
+            StringBuilder sb = new StringBuilder("Top: ");
+            for (int i = 0; i < report.topBlocks.size(); i++) {
+                sb.append(i > 0 ? ", " : "").append(report.topBlocks.get(i).getKey()).append(' ')
+                        .append(report.topBlocks.get(i).getValue());
+            }
+            lines.add(new Line(sb.toString(), 0xFF9CA3AF, 0));
+        }
+        String title = "Chunk [" + cx + ", " + cz + "]" + (susChunks.containsKey(key) ? "  (SUS)" : "");
+        int w = mc.textRenderer.getWidth(title);
+        for (Line l : lines) {
+            w = Math.max(w, mc.textRenderer.getWidth(l.text));
+        }
+        InfoBox box = new InfoBox(title, lines, w + 12, 14 + 11 * lines.size(), color.get(), true, color.get());
+        float sc = panelScale.get().floatValue();
+        float bw = box.w * sc;
+        float bh = box.h * sc;
+        int margin = 8;
+        PanelPos pos = chunkInfoPos.get();
+        float px = switch (pos) {
+            case TOP_LEFT, BOTTOM_LEFT, CENTER_LEFT -> margin;
+            case TOP_RIGHT, BOTTOM_RIGHT, CENTER_RIGHT -> scaledW - bw - margin;
+            default -> (scaledW - bw) / 2f;
+        };
+        float py = switch (pos) {
+            case BOTTOM_CENTER, BOTTOM_LEFT, BOTTOM_RIGHT -> scaledH - bh - 40;
+            case CENTER_LEFT, CENTER_RIGHT -> (scaledH - bh) / 2f;
+            default -> margin + 4;
+        };
+        var matrices = ctx.getMatrices();
+        matrices.pushMatrix();
+        matrices.translate(px, py);
+        matrices.scale(sc, sc);
+        drawBox(ctx, mc, box, 0, 0);
+        matrices.popMatrix();
+    }
+
     private void clearCache() {
         scannedChunks.clear();
         susChunks.clear();
+        reports.clear();
     }
 
     @Override
