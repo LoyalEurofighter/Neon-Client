@@ -7,9 +7,11 @@ import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.module.Module;
 import com.neonclient.module.impl.render.ArmorHudModule;
 import com.neonclient.module.impl.render.CombatStatsHudModule;
+import com.neonclient.module.impl.render.DurabilityAlertModule;
 import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.module.impl.render.ItemCounterHudModule;
 import com.neonclient.module.impl.render.MaceHudModule;
+import com.neonclient.module.impl.render.PaperDollModule;
 import com.neonclient.module.impl.render.PotionHudModule;
 import com.neonclient.module.impl.render.RadarHudModule;
 import com.neonclient.module.impl.render.TargetHudModule;
@@ -56,6 +58,8 @@ public class HudRenderer {
         registry.register(new CombatStatsHudElement());
         registry.register(new MaceHudElement());
         registry.register(new RadarHudElement());
+        registry.register(new DurabilityAlertElement());
+        registry.register(new PaperDollElement());
     }
 
     @EventHandler
@@ -545,5 +549,33 @@ public class HudRenderer {
         @Override public int getHeight(MinecraftClient mc, NeonClient client) { RadarHudModule m = mod(client); return m != null ? m.getWidgetSize() : 88; }
         @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { RadarHudModule m = mod(client); return m != null && m.isEnabled(); }
         @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { RadarHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class DurabilityAlertElement implements HudElement {
+        private static DurabilityAlertModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(DurabilityAlertModule.class) : null; }
+        @Override public String getId() { return "durability_alert"; }
+        @Override public String getDisplayName() { return "Durability Alert"; }
+        @Override public int getX(MinecraftClient mc) { DurabilityAlertModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 10; }
+        @Override public int getY(MinecraftClient mc) { DurabilityAlertModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 200; }
+        @Override public void setPosition(int x, int y) { DurabilityAlertModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { DurabilityAlertModule m = mod(client); return m != null ? m.getWidgetWidth(mc, true) : 120; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { DurabilityAlertModule m = mod(client); return m != null ? m.getWidgetHeight(mc, true) : 20; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { DurabilityAlertModule m = mod(client); return m != null && m.isEnabled() && m.hasLowItems(mc); }
+        @Override public boolean isEditable(MinecraftClient mc, NeonClient client) { DurabilityAlertModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { DurabilityAlertModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class PaperDollElement implements HudElement {
+        private static PaperDollModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(PaperDollModule.class) : null; }
+        @Override public String getId() { return "paper_doll"; }
+        @Override public String getDisplayName() { return "Paper Doll"; }
+        @Override public int getX(MinecraftClient mc) { PaperDollModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 8; }
+        @Override public int getY(MinecraftClient mc) { PaperDollModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 150; }
+        @Override public void setPosition(int x, int y) { PaperDollModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { PaperDollModule m = mod(client); return m != null ? m.getWidgetWidth() : 50; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { PaperDollModule m = mod(client); return m != null ? m.getWidgetHeight() : 72; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { PaperDollModule m = mod(client); return m != null && m.isEnabled() && m.shouldRenderLive(mc); }
+        @Override public boolean isEditable(MinecraftClient mc, NeonClient client) { PaperDollModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { PaperDollModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
     }
 }

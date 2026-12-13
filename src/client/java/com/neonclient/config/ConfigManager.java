@@ -147,6 +147,54 @@ public class ConfigManager {
         return false;
     }
 
+    /**
+     * Reads and consumes a one-shot {@code launcher-profile.json} override dropped by the Neon Client Launcher.
+     * Resolves profile names case-insensitively against seeded/custom profiles on disk and loads it if valid.
+     *
+     * @return the resolved profile name that was loaded, or {@code null} if no override existed.
+     */
+    public synchronized String consumeLauncherProfileOverride() {
+        Path overrideFile = configDir.resolve("launcher-profile.json");
+        if (!Files.exists(overrideFile)) {
+            return null;
+        }
+        String requested = null;
+        try {
+            String raw = Files.readString(overrideFile, StandardCharsets.UTF_8);
+            JsonElement parsed = JsonParser.parseString(raw);
+            if (parsed != null && parsed.isJsonObject()) {
+                JsonObject obj = parsed.getAsJsonObject();
+                if (obj.has("activeProfile") && obj.get("activeProfile").isJsonPrimitive()) {
+                    requested = obj.get("activeProfile").getAsString();
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Failed to read launcher profile override '{}'", overrideFile, e);
+        } finally {
+            try {
+                Files.deleteIfExists(overrideFile);
+            } catch (IOException ignored) {
+            }
+        }
+
+        if (requested == null || requested.isBlank()) {
+            return null;
+        }
+        String sanitized = sanitizeProfileName(requested);
+        String resolved = sanitized;
+        for (String existing : listProfiles()) {
+            if (existing.equalsIgnoreCase(requested.trim()) || existing.equalsIgnoreCase(sanitized)) {
+                resolved = existing;
+                break;
+            }
+        }
+        if (loadProfile(resolved)) {
+            LOGGER.info("Loaded Neon Client launcher profile override '{}'", resolved);
+            return resolved;
+        }
+        return null;
+    }
+
     private boolean tryLoadFile(Path file) {
         if (!Files.exists(file)) {
             return false;

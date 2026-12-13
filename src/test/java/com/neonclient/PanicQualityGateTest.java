@@ -3,13 +3,18 @@ package com.neonclient;
 import com.neonclient.event.EventBus;
 import com.neonclient.module.Module;
 import com.neonclient.module.ModuleManager;
+import com.neonclient.module.impl.misc.ToastControlModule;
 import com.neonclient.module.impl.render.ArmorHudModule;
 import com.neonclient.module.impl.render.BreadcrumbsModule;
+import com.neonclient.module.impl.render.ClearDespawnModule;
 import com.neonclient.module.impl.render.CombatStatsHudModule;
 import com.neonclient.module.impl.render.CustomCrosshairModule;
+import com.neonclient.module.impl.render.DurabilityAlertModule;
+import com.neonclient.module.impl.render.HitboxColorModule;
 import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.module.impl.render.ItemCounterHudModule;
 import com.neonclient.module.impl.render.MaceHudModule;
+import com.neonclient.module.impl.render.PaperDollModule;
 import com.neonclient.module.impl.render.PotionHudModule;
 import com.neonclient.module.impl.render.RadarHudModule;
 import com.neonclient.module.impl.render.ShulkerPeekModule;
@@ -46,6 +51,11 @@ class PanicQualityGateTest {
         mm.register(new CustomCrosshairModule());
         mm.register(new WaypointsModule());
         mm.register(new BreadcrumbsModule());
+        mm.register(new HitboxColorModule());
+        mm.register(new ToastControlModule());
+        mm.register(new DurabilityAlertModule());
+        mm.register(new PaperDollModule());
+        mm.register(new ClearDespawnModule());
 
         for (Module m : mm.getAll()) {
             mm.setEnabled(m, true);

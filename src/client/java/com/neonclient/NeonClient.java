@@ -74,14 +74,19 @@ import com.neonclient.module.impl.misc.CoordSnapperModule;
 import com.neonclient.module.impl.misc.AutoReconnectModule;
 import com.neonclient.module.impl.misc.LegitAutoToolModule;
 import com.neonclient.module.impl.misc.PlayerDetectorModule;
+import com.neonclient.module.impl.misc.ToastControlModule;
 import com.neonclient.module.impl.render.NameProtectModule;
 import com.neonclient.module.impl.render.WindSpawnerBypassModule;
 import com.neonclient.module.impl.render.ArmorHudModule;
 import com.neonclient.module.impl.render.BreadcrumbsModule;
+import com.neonclient.module.impl.render.ClearDespawnModule;
 import com.neonclient.module.impl.render.CombatStatsHudModule;
 import com.neonclient.module.impl.render.CustomCrosshairModule;
+import com.neonclient.module.impl.render.DurabilityAlertModule;
+import com.neonclient.module.impl.render.HitboxColorModule;
 import com.neonclient.module.impl.render.ItemCounterHudModule;
 import com.neonclient.module.impl.render.MaceHudModule;
+import com.neonclient.module.impl.render.PaperDollModule;
 import com.neonclient.module.impl.render.PotionHudModule;
 import com.neonclient.module.impl.render.RadarHudModule;
 import com.neonclient.module.impl.render.ShulkerPeekModule;
@@ -179,7 +184,9 @@ public class NeonClient implements ClientModInitializer {
         this.waypointManager = new WaypointManager(this.worldDataStore);
         this.stashLogManager = new StashLogManager(this.worldDataStore);
         this.configManager.seedStarterProfiles();
-        this.configManager.load();
+        if (this.configManager.consumeLauncherProfileOverride() == null) {
+            this.configManager.load();
+        }
         this.configManager.registerShutdownHook();
 
         this.keybindManager = new KeybindManager(eventBus, moduleManager);
@@ -204,6 +211,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new WeatherNotifierModule());
         moduleManager.register(new ChatUtilsModule());
         moduleManager.register(new AutoProfileModule());
+        moduleManager.register(new ToastControlModule());
 
         // Render
         HudModule hud = moduleManager.register(new HudModule());
@@ -245,6 +253,10 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new MaceHudModule());
         moduleManager.register(new RadarHudModule());
         moduleManager.register(new BreadcrumbsModule());
+        moduleManager.register(new HitboxColorModule());
+        moduleManager.register(new DurabilityAlertModule());
+        moduleManager.register(new PaperDollModule());
+        moduleManager.register(new ClearDespawnModule());
 
         // Player
         moduleManager.register(new AutoSprintModule());

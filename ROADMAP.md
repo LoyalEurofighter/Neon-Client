@@ -1,6 +1,6 @@
 # Neon Client — Feature Roadmap (MC 1.21.11 Fabric)
 
-Phased roadmap for **Neon Client** (currently 85 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
+Phased roadmap for **Neon Client** (currently 90 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
 
 > **Risk Tiers**
 > - `Client-Only / Legit` — Purely visual, HUD, or local UX; safe on any server.
@@ -77,9 +77,9 @@ These unblock multiple features across Phases 1–3 and should land first:
 
 - [x] **Sync `config/neon-client/` Across Instances** (`Client-Only / Legit`)
   Extend `launcher/src/main/powerTools.js` (`SYNC_FILE_MAP`, currently `options.txt`, `servers.dat`, `hotbar.nbt`) to optionally sync Neon Client profiles, friends, macros, HUD layout, and waypoints.
-- [ ] **Per-Server Profile Picker & Auto-Profile Switching** (`Client-Only / Legit`)
+- [x] **Per-Server Profile Picker & Auto-Profile Switching** (`Client-Only / Legit`)
   Pair Launcher quick-join servers (`launcher/src/main/extras.js`) with a Neon Client profile selector, plus optional in-mod auto-switching (e.g., auto-load *Legit* on public servers and *Anticheat Lab* on localhost).
-- [ ] **In-Launcher Log & Export Viewer** (`Client-Only / Legit`)
+- [x] **In-Launcher Log & Export Viewer** (`Client-Only / Legit`)
   Surface `PacketLogger`, `CoordSnapper`, and stash-finder exports inside the Launcher UI alongside the Screenshot Library.
 - [x] **Quality Gates for All New Features** (`Client-Only / Legit`)
   Verify `Panic` hides all new visual/HUD overrides, verify Sodium + Iris rendering compatibility, and add unit tests for pure logic modules.

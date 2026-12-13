@@ -1,6 +1,6 @@
 # Neon Client & Launcher — Master Feature Plan (65 Items)
 
-Comprehensive, codebase-aligned feature plan for **Neon Client** (MC 1.21.11 Fabric, currently 85 registered modules) and **Neon Client Launcher**.
+Comprehensive, codebase-aligned feature plan for **Neon Client** (MC 1.21.11 Fabric, currently 90 registered modules) and **Neon Client Launcher**.
 
 > **Project Rules**
 > - Every addition must be planned first and approved before implementation (`rule.md`).
@@ -11,31 +11,31 @@ Comprehensive, codebase-aligned feature plan for **Neon Client** (MC 1.21.11 Fab
 
 ## A. Launcher — Mod & Instance Management (`launcher/`)
 
-1. **One-Click Modrinth Mod Updater** — Query Modrinth `/v2/version_files/update` for `1.21.11` Fabric mods in an instance (`powerTools.js`).
-2. **Pre-Launch Dependency Checker** — Parse `fabric.mod.json` inside `mods/*.jar` to flag missing/incompatible dependencies before launch.
-3. **In-Launcher Export & Log Viewer UI** — Wire `listNeonExports(gameDir)` into a dedicated Launcher modal for `stashes.json`, `waypoints.json`, `PacketLogger`, and `CoordSnapper`.
-4. **Crash-Log Auto-Diagnosis** — Parse `crash-reports/*.txt` on non-zero exit and highlight the offending mod/mixin + suggested fix.
-5. **World/Save Quick-Backup** — One-click zip backup of `saves/` before launching or updating MC versions.
-6. **Instance Save Migrator** — Copy selected singleplayer worlds between instances cleanly.
-7. **Per-Instance Java 21 Auto-Detector** — Scan system Java installations and auto-select Java 21 for `1.21.11`.
-8. **RAM-Aware JVM Flag Presets** — Auto-tune G1GC / ZGC flags based on detected system memory.
-9. **Modpack Import/Export (`.mrpack`)** — Import and export Modrinth `.mrpack` bundles directly.
-10. **Resource Pack & Shader Pack Manager** — Toggle/install/remove `resourcepacks/` and `shaderpacks/` per instance.
-11. **Mod Enable/Disable Toggle** — Rename `.jar` ↔ `.jar.disabled` per instance without deleting mods.
-12. **Duplicate Mod Detector** — Flag multiple versions of the same mod ID in `mods/` before launch.
-13. **Server Quick-Join Profile Picker** — Pair quick-join server entries (`extras.js`) with a default Neon Client profile.
-14. **Screenshot Gallery Search & Tagging** — Filter and tag screenshots by world/date inside the Launcher.
-15. **Offline / Localhost Fast-Launch Mode** — Skip update checks when launching `localhost` for Anticheat Lab testing.
+1. [x] **One-Click Modrinth Mod Updater** — Query Modrinth `/v2/version_files/update` for `1.21.11` Fabric mods in an instance (`powerTools.js`).
+2. [x] **Pre-Launch Dependency Checker** — Parse `fabric.mod.json` inside `mods/*.jar` to flag missing/incompatible dependencies before launch.
+3. [x] **In-Launcher Export & Log Viewer UI** — Wire `listNeonExports(gameDir)` into a dedicated Launcher modal for `stashes.json`, `waypoints.json`, `PacketLogger`, and `CoordSnapper`.
+4. [x] **Crash-Log Auto-Diagnosis** — Parse `crash-reports/*.txt` on non-zero exit and highlight the offending mod/mixin + suggested fix.
+5. [x] **World/Save Quick-Backup** — One-click zip backup of `saves/` before launching or updating MC versions.
+6. [x] **Instance Save Migrator** — Copy selected singleplayer worlds between instances cleanly.
+7. [x] **Per-Instance Java 21 Auto-Detector** — Scan system Java installations and auto-select Java 21 for `1.21.11`.
+8. [x] **RAM-Aware JVM Flag Presets** — Auto-tune G1GC / ZGC flags based on detected system memory.
+9. [x] **Modpack Import/Export (`.mrpack`)** — Import and export Modrinth `.mrpack` bundles directly.
+10. [x] **Resource Pack & Shader Pack Manager** — Toggle/install/remove `resourcepacks/` and `shaderpacks/` per instance.
+11. [x] **Mod Enable/Disable Toggle** — Rename `.jar` ↔ `.jar.disabled` per instance without deleting mods.
+12. [x] **Duplicate Mod Detector** — Flag multiple versions of the same mod ID in `mods/` before launch.
+13. [x] **Server Quick-Join Profile Picker** — Pair quick-join server entries (`extras.js`) with a default Neon Client profile.
+14. [x] **Screenshot Gallery Search & Tagging** — Filter and tag screenshots by world/date inside the Launcher.
+15. [x] **Offline / Localhost Fast-Launch Mode** — Skip update checks when launching `localhost` for Anticheat Lab testing.
 
 ---
 
 ## B. Client — HUD & Visual Polish (`Client-Only / Legit`)
 
-16. **Range-Aware `HitboxColorModule`** — Tint entity hitboxes when inside 3.0-block attack range (green for friends).
-17. **`ToastControlModule`** — Suppress recipe-unlock, tutorial, and advancement toasts (or route advancements to chat).
-18. **`DurabilityAlertModule`** — Audio + HUD warning when armor or held tool drops below configurable durability %.
-19. **`PaperDollModule` (`MiniMe`)** — Compact 3D player model in the corner showing sprint/sneak/glide/armor state.
-20. **`ClearDespawnModule`** — Flash dropped items as they approach their 5-minute despawn timer.
+16. [x] **Range-Aware `HitboxColorModule`** — Tint entity hitboxes when inside 3.0-block attack range (green for friends).
+17. [x] **`ToastControlModule`** — Suppress recipe-unlock, tutorial, and advancement toasts (or route advancements to chat).
+18. [x] **`DurabilityAlertModule`** — Audio + HUD warning when armor or held tool drops below configurable durability %.
+19. [x] **`PaperDollModule` (`MiniMe`)** — Compact 3D player model in the corner showing sprint/sneak/glide/armor state.
+20. [x] **`ClearDespawnModule`** — Flash dropped items as they approach their 5-minute despawn timer.
 21. **`DeathCoordsChatModule`** — Print formatted death coordinates + dimension to local chat on death.
 22. **`BiomeClockHudModule`** — Draggable `HudElement` showing current biome, local day/time, and moon phase.
 23. **`KeystrokesHudModule`** — Draggable WASD / Space / LMB / RMB keystrokes overlay.

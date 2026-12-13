@@ -39,7 +39,10 @@
     "ChatInputSuggestorMixin",
     "ClientWorldPropertiesMixin",
     "WorldRenderWeatherMixin",
-    "WeatherRenderingMixin"
+    "WeatherRenderingMixin",
+    "ToastManagerMixin",
+    "AdvancementToastAccessor",
+    "ItemEntityRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

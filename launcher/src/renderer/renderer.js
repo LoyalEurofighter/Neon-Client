@@ -26,11 +26,17 @@ const state = {
   installed: null,
   auth: { activeAccountId: null, accounts: [] },
   packsState: { activePackId: 'neon-performance', packs: [] },
-  activePackContents: { mods: [], shaderpacks: [], resourcepacks: [] },
+  activePackContents: { mods: [], shaderpacks: [], resourcepacks: [], datapacks: [] },
   javaRuntimes: [],
   jvmPresets: [],
+  systemJavas: [],
+  neonProfiles: [],
+  pendingModUpdates: [],
+  shotsQuery: '',
+  shotsTagFilter: '',
+  selectedWorldName: '',
   activeSubtab: 'mypacks', // 'mypacks' | 'releases'
-  inspectorFolder: 'perf', // 'perf' | 'mods' | 'shaderpacks' | 'resourcepacks'
+  inspectorFolder: 'perf', // 'perf' | 'mods' | 'shaderpacks' | 'resourcepacks' | 'datapacks'
   discoverSource: 'modrinth', // 'modrinth' | 'curseforge'
   discoverType: 'mod', // 'mod' | 'shader' | 'resourcepack' | 'modpack'
   discoverItems: [],
@@ -702,6 +708,34 @@ function renderJavaView() {
     presetsRow.appendChild(btn);
   }
   $('jvm-current-preview').textContent = matchedLabel;
+
+  const sysList = $('system-javas-list');
+  const sysCount = $('system-javas-count');
+  if (sysList && sysCount) {
+    const sysJavas = state.systemJavas || [];
+    const activePath = state.boot?.config?.javaPath || '';
+    sysCount.textContent = `${sysJavas.length} found`;
+    sysList.textContent = '';
+    if (!sysJavas.length) {
+      const p = document.createElement('span');
+      p.className = 'section-desc';
+      p.textContent = 'No system Javas cached yet — click Rescan System Javas.';
+      sysList.appendChild(p);
+    } else {
+      for (const j of sysJavas) {
+        const isUse = activePath && activePath === j.path;
+        const btn = document.createElement('button');
+        btn.className = `glass-pill-btn glass-pill-sm${isUse ? ' glass-pill-emerald' : ''}`;
+        btn.textContent = `Java ${j.major}${isUse ? ' ✓' : ''}`;
+        btn.title = j.path;
+        btn.addEventListener('click', async () => {
+          await patchConfig({ javaPath: j.path });
+          showToast(`Switched Java to ${j.path} (Java ${j.major})`, 'success');
+        });
+        sysList.appendChild(btn);
+      }
+    }
+  }
 }
 
 async function handleInstallJavaRuntime(rt, btnEl) {
@@ -790,8 +824,8 @@ function renderMyPacksAndInspector() {
 
     const desc = document.createElement('div');
     desc.className = 'pack-mod-desc';
-    const c = pack.counts || { mods: 0, shaders: 0, resourcepacks: 0 };
-    desc.textContent = `MC ${pack.mcVersion || '1.21.11'} · ${c.mods} mods · ${c.shaders} shaders · ${c.resourcepacks} resource packs`;
+    const c = pack.counts || { mods: 0, shaders: 0, resourcepacks: 0, datapacks: 0 };
+    desc.textContent = `MC ${pack.mcVersion || '1.21.11'} · ${c.mods} mods · ${c.shaders} shaders · ${c.resourcepacks} RP · ${c.datapacks || 0} DP`;
 
     info.append(nameRow, desc);
 
@@ -826,15 +860,25 @@ function renderMyPacksAndInspector() {
   }
 
   // Pack Inspector header & counts
-  const c = state.activePackContents || { mods: [], shaderpacks: [], resourcepacks: [] };
+  const c = state.activePackContents || { mods: [], shaderpacks: [], resourcepacks: [], datapacks: [] };
   $('inspector-pack-title').textContent = (activePack?.name || 'ACTIVE PACK').toUpperCase();
-  $('pill-folder-mods').textContent = `Mods (${c.mods.length})`;
-  $('pill-folder-shaders').textContent = `Shaders (${c.shaderpacks.length})`;
-  $('pill-folder-rp').textContent = `Resource Packs (${c.resourcepacks.length})`;
+  $('pill-folder-mods').textContent = `Mods (${(c.mods || []).length})`;
+  $('pill-folder-shaders').textContent = `Shaders (${(c.shaderpacks || []).length})`;
+  $('pill-folder-rp').textContent = `Resource Packs (${(c.resourcepacks || []).length})`;
+  const dpPill = $('pill-folder-datapacks');
+  if (dpPill) dpPill.textContent = `Datapacks (${(c.datapacks || []).length})`;
 
   document.querySelectorAll('[data-folder]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.folder === state.inspectorFolder);
   });
+
+  renderModUpdatesBanner();
+
+  const bulkBar = $('pack-bulk-actions');
+  if (bulkBar) {
+    const folderItems = c[state.inspectorFolder] || [];
+    bulkBar.hidden = state.inspectorFolder === 'perf' || folderItems.length === 0;
+  }
 
   const insp = $('pack-inspector-list');
   insp.textContent = '';
@@ -942,7 +986,7 @@ function renderMyPacksAndInspector() {
   if (files.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = `No files installed in ${state.inspectorFolder}/ yet. Click "+ Browse" to install from Modrinth or CurseForge!`;
+    empty.textContent = `No files installed in ${state.inspectorFolder}/ yet. Click "+ Add File" or "+ Browse" to add content!`;
     insp.appendChild(empty);
     return;
   }
@@ -1454,14 +1498,28 @@ async function handleSetCape(capeId) {
   }
 }
 
-async function handleLaunch(serverId, quickPlayAddress) {
+async function handleLaunch(serverId, quickPlayAddress, extraOpts = {}) {
+  const resolvedServerId = typeof serverId === 'string' && serverId ? serverId : null;
   if (state.busy || state.gameRunning) return;
   state.busy = true;
   showGlobalProgress('Preparing Neon Client & Modpack...', 5);
   renderAll();
 
+  let retryForce = false;
   try {
-    const res = await api.launchGame(quickPlayAddress ? { quickPlayAddress } : (serverId ? { serverId } : {}));
+    const payload = {
+      ...(quickPlayAddress ? { quickPlayAddress } : (resolvedServerId ? { serverId: resolvedServerId } : {})),
+      ...(extraOpts && typeof extraOpts === 'object' ? extraOpts : {}),
+    };
+    const res = await api.launchGame(payload);
+    if (res?.blockedByMissingDeps) {
+      const missingText = (res.missing || []).slice(0, 6).map((m) => `• ${m.message}`).join('\n');
+      showToast(`Pre-launch check found ${res.missing.length} missing mod dependency/dependencies.`, 'error');
+      if (confirm(`Pre-launch dependency check flagged missing mod requirement(s):\n\n${missingText}\n\nLaunch anyway?`)) {
+        retryForce = true;
+      }
+      return;
+    }
     if (res.installed) state.installed = res.installed;
     if (res.packs) state.packsState = res.packs;
     if (res.activePackContents) state.activePackContents = res.activePackContents;
@@ -1480,6 +1538,9 @@ async function handleLaunch(serverId, quickPlayAddress) {
     hideGlobalProgressSoon(1600);
     renderAll();
   }
+  if (retryForce) {
+    await handleLaunch(resolvedServerId, quickPlayAddress, { skipDependencyCheck: true, forceLaunch: true });
+  }
 }
 
 async function patchConfig(patch) {
@@ -1490,6 +1551,77 @@ async function patchConfig(patch) {
   if (res.activePackContents) state.activePackContents = res.activePackContents;
   if (res.javaRuntimes) state.javaRuntimes = res.javaRuntimes;
   renderAll();
+}
+
+function renderModUpdatesBanner() {
+  const box = $('mod-updates-banner');
+  if (!box) return;
+  const list = state.pendingModUpdates || [];
+  if (!list.length) {
+    box.hidden = true;
+    box.textContent = '';
+    return;
+  }
+  box.hidden = false;
+  box.textContent = '';
+  const hdr = document.createElement('div');
+  hdr.className = 'inline-btn-group';
+  hdr.style.justifyContent = 'space-between';
+  hdr.style.flexWrap = 'wrap';
+  const msg = document.createElement('strong');
+  msg.textContent = `${list.length} Modrinth mod update(s) available`;
+  const btn = document.createElement('button');
+  btn.className = 'glass-pill-btn glass-pill-sm glass-pill-emerald';
+  btn.textContent = `Update All (${list.length})`;
+  btn.disabled = state.busy;
+  btn.addEventListener('click', async () => {
+    if (state.busy) return;
+    state.busy = true;
+    showGlobalProgress(`Updating ${list.length} mod(s)...`, 15);
+    renderAll();
+    try {
+      const res = await api.applyModUpdates({ updates: list, createBackup: true });
+      state.packsState = res.packs;
+      state.activePackContents = res.activePackContents;
+      state.installed = res.installedState;
+      state.pendingModUpdates = [];
+      showToast(`Updated ${res.updated.length} mod(s)${res.failed.length ? ` (${res.failed.length} failed)` : ''}!`, res.failed.length ? 'error' : 'success');
+    } catch (err) {
+      showToast(err.message || 'Mod update failed', 'error');
+    } finally {
+      state.busy = false;
+      hideGlobalProgressSoon(1400);
+      renderAll();
+    }
+  });
+  hdr.append(msg, btn);
+  const sub = document.createElement('div');
+  sub.className = 'tool-item-sub';
+  sub.style.marginTop = '4px';
+  sub.textContent = list.slice(0, 6).map((u) => `${u.modName} (${u.currentVersion} → ${u.latestVersionNumber})`).join(' · ');
+  box.append(hdr, sub);
+}
+
+async function checkActiveModUpdates() {
+  if (state.busy) return;
+  state.busy = true;
+  showGlobalProgress('Checking Modrinth mod hashes...', 20);
+  renderAll();
+  try {
+    const res = await api.checkModUpdates();
+    state.pendingModUpdates = res.updates || [];
+    if (!state.pendingModUpdates.length) {
+      showToast(`All ${res.checked} Modrinth mod(s) are up to date!`, 'success');
+    } else {
+      showToast(`Found ${state.pendingModUpdates.length} mod update(s).`, 'info');
+    }
+  } catch (err) {
+    showToast(err.message || 'Mod update check failed', 'error');
+  } finally {
+    state.busy = false;
+    hideGlobalProgressSoon(1200);
+    renderAll();
+  }
 }
 
 // ---- Wire Events ----
@@ -1517,7 +1649,7 @@ function bindEvents() {
   $('btn-home-discover').addEventListener('click', () => switchTab('discover'));
   $('btn-home-new-pack').addEventListener('click', openCreatePackDialog);
 
-  $('btn-launch').addEventListener('click', handleLaunch);
+  $('btn-launch').addEventListener('click', () => handleLaunch());
   $('btn-kill-game').addEventListener('click', () => api.killGame());
   $('btn-check-updates-quick').addEventListener('click', async () => {
     await refreshModReleases(false);
@@ -1541,6 +1673,25 @@ function bindEvents() {
   $('btn-java-reset-auto').addEventListener('click', async () => {
     await patchConfig({ javaPath: '' });
     showToast('Switched back to system auto-detected Java.', 'info');
+  });
+  $('btn-detect-system-java')?.addEventListener('click', async () => {
+    try {
+      state.systemJavas = await api.detectSystemJavas();
+      showToast(`Detected ${state.systemJavas.length} system Java runtime(s).`, 'info');
+      renderJavaView();
+    } catch (err) {
+      showToast(err.message || 'System Java scan failed', 'error');
+    }
+  });
+  $('btn-auto-tune-jvm')?.addEventListener('click', async () => {
+    try {
+      const res = await api.autoTuneJvm({ apply: true });
+      state.boot.config = res.config;
+      showToast(`Auto-tuned RAM to ${res.tuned.recommendedRamGb} GB (${res.tuned.presetName})!`, 'success');
+      renderAll();
+    } catch (err) {
+      showToast(err.message || 'JVM Auto-Tune failed', 'error');
+    }
   });
 
   // My Modpacks & Inspector
@@ -1594,6 +1745,56 @@ function bindEvents() {
   });
 
   $('btn-sync-pack-now').addEventListener('click', handleSyncPerformancePack);
+  $('btn-check-mod-updates')?.addEventListener('click', checkActiveModUpdates);
+  $('btn-pack-add-file')?.addEventListener('click', async () => {
+    const subDir = state.inspectorFolder === 'perf' ? 'mods' : state.inspectorFolder;
+    try {
+      const res = await api.addLocalPackFile(subDir);
+      if (!res || res.canceled) return;
+      state.packsState = res.packs;
+      state.activePackContents = res.activePackContents;
+      state.installed = res.installedState;
+      showToast(`Imported ${res.added} file(s) into ${subDir}/.`, 'success');
+      renderAll();
+    } catch (err) {
+      showToast(err.message || 'Import file failed', 'error');
+    }
+  });
+  $('btn-export-mrpack')?.addEventListener('click', async () => {
+    if (state.busy) return;
+    state.busy = true;
+    showGlobalProgress('Exporting .mrpack...', 20);
+    renderAll();
+    try {
+      const res = await api.exportModrinthModpack({});
+      if (!res || res.canceled) return;
+      showToast(`Exported "${res.packName}" (.mrpack)!`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Modpack export failed', 'error');
+    } finally {
+      state.busy = false;
+      hideGlobalProgressSoon(1400);
+      renderAll();
+    }
+  });
+  $('btn-pack-enable-all')?.addEventListener('click', async () => {
+    if (state.inspectorFolder === 'perf') return;
+    const res = await api.setAllPackFilesEnabled(state.inspectorFolder, true);
+    state.packsState = res.packs;
+    state.activePackContents = res.activePackContents;
+    state.installed = res.installedState;
+    showToast(`Enabled all ${state.inspectorFolder} items.`, 'success');
+    renderAll();
+  });
+  $('btn-pack-disable-all')?.addEventListener('click', async () => {
+    if (state.inspectorFolder === 'perf') return;
+    const res = await api.setAllPackFilesEnabled(state.inspectorFolder, false);
+    state.packsState = res.packs;
+    state.activePackContents = res.activePackContents;
+    state.installed = res.installedState;
+    showToast(`Disabled all ${state.inspectorFolder} items.`, 'info');
+    renderAll();
+  });
   $('btn-inspector-browse').addEventListener('click', () => switchTab('discover'));
   document.querySelectorAll('[data-folder]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1836,6 +2037,16 @@ function bindEvents() {
       renderAll();
     }
   });
+  $('btn-settings-auto-tune')?.addEventListener('click', async () => {
+    try {
+      const res = await api.autoTuneJvm({ apply: true });
+      state.boot.config = res.config;
+      showToast(`Auto-tuned RAM to ${res.tuned.recommendedRamGb} GB & ${res.tuned.presetName}!`, 'success');
+      renderAll();
+    } catch (err) {
+      showToast(err.message || 'Auto-tune failed', 'error');
+    }
+  });
   $('setting-ram-slider').addEventListener('input', (e) => {
     $('setting-ram-value').textContent = `${e.target.value} GB`;
   });
@@ -1880,9 +2091,34 @@ function bindEvents() {
 
 // ---- Boot ----
 // ---- Quick-join servers ----
+function isLocalhostAddrClient(addr = '') {
+  const s = String(addr || '').trim().toLowerCase();
+  const host = s.startsWith('[') ? s.slice(1, Math.max(1, s.indexOf(']'))) : s.split(':')[0];
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0';
+}
+
+function populateServerProfileSelect() {
+  const sel = $('server-profile-select');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.textContent = '';
+  const defOpt = document.createElement('option');
+  defOpt.value = '';
+  defOpt.textContent = 'Active Profile';
+  sel.appendChild(defOpt);
+  for (const pr of state.neonProfiles || []) {
+    const opt = document.createElement('option');
+    opt.value = pr.id;
+    opt.textContent = `Profile: ${pr.name}`;
+    sel.appendChild(opt);
+  }
+  if (cur) sel.value = cur;
+}
+
 function renderServers() {
   const grid = $('home-servers-grid');
   if (!grid) return;
+  populateServerProfileSelect();
   const servers = state.boot.config.servers || [];
   grid.textContent = '';
   if (!servers.length) {
@@ -1895,8 +2131,24 @@ function renderServers() {
   for (const srv of servers) {
     const card = document.createElement('div');
     card.className = 'instance-card';
+    const titleRow = document.createElement('div');
+    titleRow.className = 'inline-btn-group';
+    titleRow.style.flexWrap = 'wrap';
     const title = document.createElement('strong');
     title.textContent = srv.name;
+    titleRow.appendChild(title);
+    if (srv.neonProfile) {
+      const pBadge = document.createElement('span');
+      pBadge.className = 'pill-tag crimson';
+      pBadge.textContent = srv.neonProfile;
+      titleRow.appendChild(pBadge);
+    }
+    if (isLocalhostAddrClient(srv.address)) {
+      const lBadge = document.createElement('span');
+      lBadge.className = 'pill-tag emerald';
+      lBadge.textContent = 'LOCAL FAST';
+      titleRow.appendChild(lBadge);
+    }
     const addr = document.createElement('div');
     addr.className = 'section-desc';
     addr.textContent = srv.address;
@@ -1915,20 +2167,56 @@ function renderServers() {
       renderServers();
     });
     row.append(join, del);
-    card.append(title, addr, row);
+    card.append(titleRow, addr, row);
     grid.appendChild(card);
   }
 }
 
 // ---- Screenshot library ----
 const shots = { list: [], current: null };
-async function loadScreenshots() {
-  shots.list = await api.listScreenshots();
+
+function updateScreenshotTagDropdown() {
+  const sel = $('shots-tag-filter');
+  if (!sel) return;
+  const cur = sel.value;
+  const tagSet = new Set();
+  for (const s of shots.list) {
+    for (const t of s.tags || []) tagSet.add(t);
+  }
+  sel.textContent = '';
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = 'All Tags';
+  sel.appendChild(allOpt);
+  for (const tag of [...tagSet].sort()) {
+    const opt = document.createElement('option');
+    opt.value = tag;
+    opt.textContent = `#${tag}`;
+    sel.appendChild(opt);
+  }
+  sel.value = tagSet.has(cur) ? cur : '';
+  state.shotsTagFilter = sel.value;
+}
+
+function renderScreenshotsGrid() {
   const grid = $('shots-grid');
+  if (!grid) return;
   grid.textContent = '';
+
+  const q = String(state.shotsQuery || '').trim().toLowerCase();
+  const tag = String(state.shotsTagFilter || '').trim().toLowerCase();
+  const filtered = shots.list.filter((item) => {
+    const itemTags = item.tags || [];
+    if (tag && !itemTags.includes(tag)) return false;
+    if (!q) return true;
+    const haystack = `${item.name || ''} ${item.packName || ''} ${itemTags.join(' ')}`.toLowerCase();
+    return haystack.includes(q);
+  });
+
   $('shots-count').textContent = shots.list.length
-    ? `${shots.list.length} screenshot${shots.list.length === 1 ? '' : 's'} across all modpacks, newest first.`
+    ? `Showing ${filtered.length} of ${shots.list.length} screenshot${shots.list.length === 1 ? '' : 's'} across all modpacks.`
     : 'No screenshots yet. Press F2 in game and they will show up here.';
+
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
@@ -1936,7 +2224,8 @@ async function loadScreenshots() {
       api.screenshotThumb(e.target.dataset.path).then((url) => { if (url) e.target.src = url; });
     }
   }, { rootMargin: '200px' });
-  for (const item of shots.list) {
+
+  for (const item of filtered) {
     const fig = document.createElement('figure');
     fig.className = 'shot-card';
     const img = document.createElement('img');
@@ -1944,29 +2233,66 @@ async function loadScreenshots() {
     img.alt = item.name;
     img.loading = 'lazy';
     const cap = document.createElement('figcaption');
-    cap.textContent = `${item.packName} · ${new Date(item.mtime).toLocaleDateString()}`;
+    const tagStr = (item.tags || []).length ? ` · ${(item.tags || []).map((t) => `#${t}`).join(' ')}` : '';
+    cap.textContent = `${item.packName} · ${new Date(item.mtime).toLocaleDateString()}${tagStr}`;
     fig.append(img, cap);
     fig.addEventListener('click', () => openShot(item));
     grid.appendChild(fig);
     io.observe(img);
   }
 }
+
+async function loadScreenshots() {
+  shots.list = await api.listScreenshots();
+  updateScreenshotTagDropdown();
+  renderScreenshotsGrid();
+}
+
 async function openShot(item) {
   shots.current = item;
   $('shots-lightbox-name').textContent = item.name;
+  const tagInput = $('shots-tags-input');
+  if (tagInput) tagInput.value = (item.tags || []).join(', ');
   $('shots-lightbox-img').src = await api.screenshotFull(item.path);
   $('shots-lightbox').hidden = false;
 }
+
 function bindExtras() {
   $('server-add-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     try {
-      state.boot.config.servers = await api.addServer({ name: $('server-name').value, address: $('server-address').value });
+      state.boot.config.servers = await api.addServer({
+        name: $('server-name').value,
+        address: $('server-address').value,
+        neonProfile: $('server-profile-select')?.value || '',
+      });
       $('server-name').value = '';
       $('server-address').value = '';
       renderServers();
     } catch (err) {
       showToast(err.message || 'Could not add server', 'error');
+    }
+  });
+  $('shots-search')?.addEventListener('input', (e) => {
+    state.shotsQuery = e.target.value;
+    renderScreenshotsGrid();
+  });
+  $('shots-tag-filter')?.addEventListener('change', (e) => {
+    state.shotsTagFilter = e.target.value;
+    renderScreenshotsGrid();
+  });
+  $('shots-save-tags')?.addEventListener('click', async () => {
+    if (!shots.current) return;
+    try {
+      const rawTags = $('shots-tags-input')?.value || '';
+      const res = await api.setScreenshotTags({ file: shots.current.path, tags: rawTags });
+      shots.list = res.shots || [];
+      shots.current = shots.list.find((s) => s.path === shots.current.path) || shots.current;
+      updateScreenshotTagDropdown();
+      renderScreenshotsGrid();
+      showToast('Saved screenshot tags!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not save tags', 'error');
     }
   });
   $('btn-shots-refresh').addEventListener('click', loadScreenshots);
@@ -2001,6 +2327,10 @@ function applyAppearanceFromConfig() {
   if (scaleVal) scaleVal.textContent = `${scale}%`;
   const autoJava = $('toggle-auto-java');
   if (autoJava) autoJava.checked = cfg.autoJava !== false;
+  const fastLocal = $('toggle-fast-localhost');
+  if (fastLocal) fastLocal.checked = cfg.fastLaunchLocalhost !== false;
+  const offlineMode = $('toggle-offline-mode');
+  if (offlineMode) offlineMode.checked = Boolean(cfg.offlineMode);
   const handheld = $('toggle-handheld-mode');
   if (handheld) handheld.checked = Boolean(cfg.handheldMode);
 
@@ -2012,6 +2342,8 @@ function applyAppearanceFromConfig() {
   if (syncSrv) syncSrv.checked = cfg.syncSettings?.serversDat !== false;
   const syncHot = $('chk-sync-hotbar');
   if (syncHot) syncHot.checked = cfg.syncSettings?.hotbarNbt !== false;
+  const syncNeon = $('chk-sync-neon');
+  if (syncNeon) syncNeon.checked = cfg.syncSettings?.neonClientConfig !== false;
 
   document.querySelectorAll('.theme-swatch').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.themeId === theme);
@@ -2020,7 +2352,14 @@ function applyAppearanceFromConfig() {
 
 async function loadToolsView() {
   renderStarterPresets();
-  await Promise.all([loadExternalImporters(), loadSnapshotsList(), runConflictCheck(), runCrashAnalysis(true)]);
+  await Promise.all([
+    loadExternalImporters(),
+    loadSnapshotsList(),
+    runConflictCheck(),
+    runCrashAnalysis(true),
+    loadNeonExportsList(),
+    loadWorldsTools(),
+  ]);
 }
 
 function renderStarterPresets() {
@@ -2180,6 +2519,41 @@ async function runConflictCheck() {
   }
 }
 
+async function handleCrashFixAction(action) {
+  try {
+    if (action === 'auto-tune-ram') {
+      const res = await api.autoTuneJvm({ apply: true });
+      state.boot.config = res.config;
+      showToast(`Auto-tuned RAM to ${res.tuned.recommendedRamGb} GB & ${res.tuned.presetName}.`, 'success');
+      renderAll();
+    } else if (action === 'auto-select-java') {
+      await patchConfig({ autoJava: true, javaPath: '' });
+      showToast('Enabled Auto-Java selection.', 'success');
+    } else if (action === 'open-java') {
+      switchTab('java');
+    } else if (action === 'scan-mods') {
+      await runConflictCheck();
+      showToast('Scanned mod dependencies & conflicts.', 'info');
+    } else if (action === 'update-mods') {
+      switchTab('versions');
+      await checkActiveModUpdates();
+    } else if (action === 'disable-duplicates') {
+      const res = await api.disableDuplicateMods();
+      state.packsState = res.packs;
+      state.activePackContents = res.activePackContents;
+      await runConflictCheck();
+      showToast(`Disabled ${res.disabled.length} duplicate mod(s).`, 'success');
+      renderAll();
+    } else if (action === 'open-shaders') {
+      state.inspectorFolder = 'shaderpacks';
+      switchTab('versions');
+      renderMyPacksAndInspector();
+    }
+  } catch (err) {
+    showToast(err.message || 'Crash fix action failed', 'error');
+  }
+}
+
 function renderCrashAnalysis(data) {
   const box = $('crash-analysis-box');
   if (!box) return;
@@ -2204,6 +2578,20 @@ function renderCrashAnalysis(data) {
     c.textContent = `Suspected culprit mod(s): ${data.culprits.join(', ')}`;
     box.appendChild(c);
   }
+  if (Array.isArray(data.fixes) && data.fixes.length) {
+    const fixRow = document.createElement('div');
+    fixRow.className = 'inline-btn-group';
+    fixRow.style.marginTop = '8px';
+    fixRow.style.flexWrap = 'wrap';
+    for (const fix of data.fixes) {
+      const b = document.createElement('button');
+      b.className = 'glass-pill-btn glass-pill-sm glass-pill-emerald';
+      b.textContent = fix.label;
+      b.addEventListener('click', () => handleCrashFixAction(fix.action));
+      fixRow.appendChild(b);
+    }
+    box.appendChild(fixRow);
+  }
   if (data.excerpt) {
     const pre = document.createElement('pre');
     pre.textContent = data.excerpt;
@@ -2215,6 +2603,127 @@ async function runCrashAnalysis(silent = false) {
   const data = await api.analyzeLatestCrash();
   renderCrashAnalysis(data);
   if (!silent && !data) showToast('No crash reports found for active instance.', 'info');
+}
+
+async function loadNeonExportsList() {
+  const listEl = $('exports-list');
+  if (!listEl) return;
+  const exportsList = await api.listNeonExports();
+  listEl.textContent = '';
+  if (!exportsList.length) {
+    const p = document.createElement('p');
+    p.className = 'section-desc';
+    p.textContent = 'No Neon waypoints, stashes, or packet logs found yet for the active instance.';
+    listEl.appendChild(p);
+    return;
+  }
+  for (const exp of exportsList.slice(0, 20)) {
+    const row = document.createElement('div');
+    row.className = 'tool-item';
+    const info = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'tool-item-title';
+    title.textContent = exp.name;
+    const sub = document.createElement('div');
+    sub.className = 'tool-item-sub';
+    sub.textContent = `${exp.kind.toUpperCase()} · ${(exp.size / 1024).toFixed(1)} KB`;
+    info.append(title, sub);
+    const btn = document.createElement('button');
+    btn.className = 'glass-pill-btn glass-pill-sm';
+    btn.textContent = 'View';
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await api.readNeonExport(exp.path);
+        const wrap = $('export-viewer-wrap');
+        $('export-viewer-name').textContent = res.name + (res.truncated ? ' (tail 256 KB)' : '');
+        $('export-viewer-pre').textContent = res.parsed ? JSON.stringify(res.parsed, null, 2) : (res.text || '');
+        if (wrap) wrap.hidden = false;
+      } catch (err) {
+        showToast(err.message || 'Could not read export file', 'error');
+      }
+    });
+    row.append(info, btn);
+    listEl.appendChild(row);
+  }
+}
+
+async function loadWorldsTools() {
+  const listEl = $('worlds-list');
+  const backupsEl = $('world-backups-list');
+  const targetSel = $('world-migrate-target');
+  if (!listEl || !backupsEl || !targetSel) return;
+
+  const data = await api.listWorlds({});
+  state.selectedWorldName = state.selectedWorldName || data.worlds?.[0]?.name || '';
+
+  const packs = (state.packsState?.packs || []).filter((p) => p.id !== state.packsState?.activePackId);
+  targetSel.textContent = '';
+  if (!packs.length) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'Create another pack to migrate';
+    targetSel.appendChild(opt);
+  } else {
+    for (const p of packs) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = `Migrate to: ${p.name}`;
+      targetSel.appendChild(opt);
+    }
+  }
+
+  listEl.textContent = '';
+  if (!data.worlds?.length) {
+    const p = document.createElement('p');
+    p.className = 'section-desc';
+    p.textContent = 'No singleplayer saves in this instance yet.';
+    listEl.appendChild(p);
+  } else {
+    for (const w of data.worlds) {
+      const row = document.createElement('div');
+      row.className = `tool-item${state.selectedWorldName === w.name ? ' active' : ''}`;
+      const info = document.createElement('div');
+      const title = document.createElement('div');
+      title.className = 'tool-item-title';
+      title.textContent = w.name;
+      const sub = document.createElement('div');
+      sub.className = 'tool-item-sub';
+      sub.textContent = `${(w.size / (1024 * 1024)).toFixed(2)} MB · ${new Date(w.mtimeMs || Date.now()).toLocaleDateString()}`;
+      info.append(title, sub);
+      const btns = document.createElement('div');
+      btns.className = 'inline-btn-group';
+      const selBtn = document.createElement('button');
+      selBtn.className = `glass-pill-btn glass-pill-sm${state.selectedWorldName === w.name ? ' glass-pill-emerald' : ''}`;
+      selBtn.textContent = state.selectedWorldName === w.name ? 'Selected' : 'Select';
+      selBtn.addEventListener('click', () => {
+        state.selectedWorldName = w.name;
+        loadWorldsTools();
+      });
+      const bkBtn = document.createElement('button');
+      bkBtn.className = 'glass-pill-btn glass-pill-sm';
+      bkBtn.textContent = 'Backup';
+      bkBtn.addEventListener('click', async () => {
+        try {
+          const res = await api.backupWorld({ worldName: w.name });
+          showToast(`Backed up "${res.backup.worldName}" -> ${res.backup.archiveName}`, 'success');
+          loadWorldsTools();
+        } catch (err) {
+          showToast(err.message || 'World backup failed', 'error');
+        }
+      });
+      btns.append(selBtn, bkBtn);
+      row.append(info, btns);
+      listEl.appendChild(row);
+    }
+  }
+
+  backupsEl.textContent = '';
+  for (const bk of (data.backups || []).slice(0, 6)) {
+    const row = document.createElement('div');
+    row.className = 'tool-item-sub';
+    row.textContent = `Archive: ${bk.archiveName} (${(bk.size / 1024).toFixed(1)} KB)`;
+    backupsEl.appendChild(row);
+  }
 }
 
 // Gamepad & Handheld Controller Navigation Loop
@@ -2274,6 +2783,36 @@ function startGamepadLoop() {
 
 function bindPowerToolsAndAppearance() {
   $('btn-tools-refresh')?.addEventListener('click', loadToolsView);
+  $('btn-exports-refresh')?.addEventListener('click', loadNeonExportsList);
+  $('btn-worlds-refresh')?.addEventListener('click', loadWorldsTools);
+  $('btn-world-migrate')?.addEventListener('click', async () => {
+    const worldName = state.selectedWorldName;
+    const targetPackId = $('world-migrate-target')?.value;
+    if (!worldName || !targetPackId) {
+      showToast('Select a world and a target modpack first.', 'error');
+      return;
+    }
+    try {
+      const res = await api.migrateWorld({
+        sourcePackId: state.packsState?.activePackId,
+        targetPackId,
+        worldName,
+      });
+      showToast(`Migrated world "${res.worldName}" into target pack!`, 'success');
+    } catch (err) {
+      if (String(err.message || '').includes('already has a world') && confirm(`${err.message}\n\nOverwrite with automatic backup?`)) {
+        const res = await api.migrateWorld({
+          sourcePackId: state.packsState?.activePackId,
+          targetPackId,
+          worldName,
+          overwrite: true,
+        });
+        showToast(`Migrated "${res.worldName}" (existing destination backed up).`, 'success');
+      } else {
+        showToast(err.message || 'World migration failed', 'error');
+      }
+    }
+  });
   $('btn-import-browse')?.addEventListener('click', async () => {
     try {
       const res = await api.importExternalInstance({ sourceDir: '__pick__' });
@@ -2294,7 +2833,15 @@ function bindPowerToolsAndAppearance() {
   });
   $('btn-check-conflicts')?.addEventListener('click', async () => {
     await runConflictCheck();
-    showToast('Mod conflict scan complete.', 'info');
+    showToast('Mod conflict & dependency scan complete.', 'info');
+  });
+  $('btn-disable-duplicates')?.addEventListener('click', async () => {
+    const res = await api.disableDuplicateMods();
+    state.packsState = res.packs;
+    state.activePackContents = res.activePackContents;
+    await runConflictCheck();
+    showToast(`Disabled ${res.disabled.length} duplicate mod JAR(s).`, 'success');
+    renderAll();
   });
   $('btn-analyze-crash')?.addEventListener('click', () => runCrashAnalysis(false));
 
@@ -2306,11 +2853,12 @@ function bindPowerToolsAndAppearance() {
         optionsTxt: $('chk-sync-options').checked,
         serversDat: $('chk-sync-servers').checked,
         hotbarNbt: $('chk-sync-hotbar').checked,
+        neonClientConfig: $('chk-sync-neon')?.checked !== false,
       },
     });
     state.boot.config = res.config;
   };
-  ['toggle-sync-enabled', 'chk-sync-options', 'chk-sync-servers', 'chk-sync-hotbar'].forEach((id) => {
+  ['toggle-sync-enabled', 'chk-sync-options', 'chk-sync-servers', 'chk-sync-hotbar', 'chk-sync-neon'].forEach((id) => {
     $(id)?.addEventListener('change', updateSyncCfg);
   });
   $('btn-sync-capture')?.addEventListener('click', async () => {
@@ -2360,6 +2908,14 @@ function bindPowerToolsAndAppearance() {
     state.boot.config = res.config;
     applyAppearanceFromConfig();
   });
+  $('toggle-fast-localhost')?.addEventListener('change', async (e) => {
+    const res = await api.updateConfig({ fastLaunchLocalhost: e.target.checked });
+    state.boot.config = res.config;
+  });
+  $('toggle-offline-mode')?.addEventListener('change', async (e) => {
+    const res = await api.updateConfig({ offlineMode: e.target.checked });
+    state.boot.config = res.config;
+  });
 
   api.onGameCrash?.((analysis) => {
     renderCrashAnalysis(analysis);
@@ -2378,10 +2934,13 @@ async function init() {
   state.installed = state.boot.installedState;
   state.auth = state.boot.auth || { activeAccountId: null, accounts: [] };
   state.packsState = state.boot.packs || { activePackId: 'neon-performance', packs: [] };
-  state.activePackContents = state.boot.activePackContents || { mods: [], shaderpacks: [], resourcepacks: [] };
+  state.activePackContents = state.boot.activePackContents || { mods: [], shaderpacks: [], resourcepacks: [], datapacks: [] };
   state.javaRuntimes = state.boot.javaRuntimes || [];
   state.jvmPresets = state.boot.jvmPresets || [];
+  state.systemJavas = state.boot.systemJavas || [];
+  state.neonProfiles = state.boot.neonProfiles || [];
   state.gameRunning = state.boot.isGameRunning;
+  populateServerProfileSelect();
   await loadActiveAccountSkin();
   renderAll();
 
@@ -2405,9 +2964,11 @@ async function init() {
     handleLaunch(null, cli.quickPlay || '');
   }
 
-  await refreshModReleases(true);
-  if (state.boot.config.autoCheckLauncherUpdates) {
-    await checkLauncherUpdates(true);
+  if (!state.boot.config?.offlineMode) {
+    await refreshModReleases(true);
+    if (state.boot.config.autoCheckLauncherUpdates) {
+      await checkLauncherUpdates(true);
+    }
   }
 }
 

@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('neonLauncher', {
   deletePack: (packId) => ipcRenderer.invoke('packs:delete', packId),
   togglePackFile: (subDir, filename) => ipcRenderer.invoke('packs:toggleFile', { subDir, filename }),
   removePackFile: (subDir, filename) => ipcRenderer.invoke('packs:removeFile', { subDir, filename }),
+  setAllPackFilesEnabled: (subDir, enabled) => ipcRenderer.invoke('packs:setAllEnabled', { subDir, enabled }),
+  addLocalPackFile: (subDir) => ipcRenderer.invoke('packs:addLocalFile', { subDir }),
+  exportModrinthModpack: (payload) => ipcRenderer.invoke('packs:exportMrpack', payload),
   importLocalModpack: (opts) => ipcRenderer.invoke('packs:importLocalArchive', opts),
   // Modrinth & CurseForge Discover / Install
   searchContent: (payload) => ipcRenderer.invoke('content:search', payload),
@@ -41,6 +44,8 @@ contextBridge.exposeInMainWorld('neonLauncher', {
   installJavaRuntime: (payload) => ipcRenderer.invoke('java:install', payload),
   useJavaRuntime: (payload) => ipcRenderer.invoke('java:use', payload),
   removeJavaRuntime: (runtimeId) => ipcRenderer.invoke('java:remove', runtimeId),
+  detectSystemJavas: () => ipcRenderer.invoke('java:detectSystem'),
+  autoTuneJvm: (payload) => ipcRenderer.invoke('java:autoTuneJvm', payload),
   // Mods & Performance Pack
   checkModReleases: () => ipcRenderer.invoke('mod:checkReleases'),
   installMod: (tag) => ipcRenderer.invoke('mod:install', tag),
@@ -55,6 +60,7 @@ contextBridge.exposeInMainWorld('neonLauncher', {
   addServer: (payload) => ipcRenderer.invoke('servers:add', payload),
   removeServer: (id) => ipcRenderer.invoke('servers:remove', id),
   listScreenshots: () => ipcRenderer.invoke('shots:list'),
+  setScreenshotTags: (payload) => ipcRenderer.invoke('shots:setTags', payload),
   screenshotThumb: (file) => ipcRenderer.invoke('shots:thumb', file),
   screenshotFull: (file) => ipcRenderer.invoke('shots:full', file),
   copyScreenshot: (file) => ipcRenderer.invoke('shots:copy', file),
@@ -63,9 +69,18 @@ contextBridge.exposeInMainWorld('neonLauncher', {
   // Phase 2: External Launcher Importers
   discoverExternalInstances: () => ipcRenderer.invoke('importers:discover'),
   importExternalInstance: (payload) => ipcRenderer.invoke('importers:import', payload),
-  // Phase 3: Power Tools
+  // Phase 3: Power Tools + Batch 1
   applyStarterPreset: (payload) => ipcRenderer.invoke('tools:applyPreset', payload),
   analyzeModConflicts: () => ipcRenderer.invoke('tools:conflicts'),
+  checkModUpdates: () => ipcRenderer.invoke('tools:mods:checkUpdates'),
+  applyModUpdates: (payload) => ipcRenderer.invoke('tools:mods:applyUpdates', payload),
+  disableDuplicateMods: () => ipcRenderer.invoke('tools:mods:disableDuplicates'),
+  listNeonExports: () => ipcRenderer.invoke('tools:exports:list'),
+  readNeonExport: (filePath) => ipcRenderer.invoke('tools:exports:read', filePath),
+  listWorlds: (payload) => ipcRenderer.invoke('tools:worlds:list', payload),
+  backupWorld: (payload) => ipcRenderer.invoke('tools:worlds:backup', payload),
+  migrateWorld: (payload) => ipcRenderer.invoke('tools:worlds:migrate', payload),
+  listNeonProfiles: () => ipcRenderer.invoke('tools:profiles:list'),
   listSnapshots: () => ipcRenderer.invoke('tools:snapshots:list'),
   createSnapshot: (label) => ipcRenderer.invoke('tools:snapshots:create', label),
   restoreSnapshot: (snapshotId) => ipcRenderer.invoke('tools:snapshots:restore', snapshotId),

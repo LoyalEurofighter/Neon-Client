@@ -429,6 +429,124 @@ function pickRuntimeIdForMajor(major) {
   return 'temurin-21';
 }
 
+function resolveBestJavaForMcVersion(mcVersion, managedList = [], systemList = []) {
+  const target = recommendedJavaMajorForMc(mcVersion);
+  const validManaged = (managedList || []).filter((r) => r?.javaPath);
+  const validSystem = (systemList || []).filter((r) => r?.path);
+
+  const exactManaged = validManaged.find((r) => Number(r.major) === target);
+  if (exactManaged) {
+    return {
+      path: exactManaged.javaPath,
+      javaPath: exactManaged.javaPath,
+      major: Number(exactManaged.major),
+      name: exactManaged.name || `Managed Java ${exactManaged.major}`,
+      source: 'managed',
+    };
+  }
+  const exactSystem = validSystem.find((r) => Number(r.major) === target);
+  if (exactSystem) {
+    return {
+      path: exactSystem.path,
+      javaPath: exactSystem.path,
+      major: Number(exactSystem.major),
+      name: `System Java ${exactSystem.major}`,
+      source: 'system',
+    };
+  }
+  if (target === 21) {
+    const highManaged = validManaged
+      .filter((r) => Number(r.major) >= 21)
+      .sort((a, b) => Number(b.major) - Number(a.major))[0];
+    if (highManaged) {
+      return {
+        path: highManaged.javaPath,
+        javaPath: highManaged.javaPath,
+        major: Number(highManaged.major),
+        name: highManaged.name || `Managed Java ${highManaged.major}`,
+        source: 'managed',
+      };
+    }
+    const highSystem = validSystem
+      .filter((r) => Number(r.major) >= 21)
+      .sort((a, b) => Number(b.major) - Number(a.major))[0];
+    if (highSystem) {
+      return {
+        path: highSystem.path,
+        javaPath: highSystem.path,
+        major: Number(highSystem.major),
+        name: `System Java ${highSystem.major}`,
+        source: 'system',
+      };
+    }
+  }
+  return null;
+}
+
+function getRamAwareJvmPreset(totalRamGb = 8, allocatedRamGb = null, javaMajor = 21) {
+  const total = Math.max(4, Number(totalRamGb) || 8);
+  const recommendedRamGb = total <= 8 ? 4 : (total <= 16 ? 6 : 8);
+  const ram = Math.max(2, Number(allocatedRamGb) || recommendedRamGb);
+  const jMajor = Number(javaMajor) || 21;
+
+  const finalize = (presetId, label, gcLabel, args, rationale) => ({
+    totalRamGb: total,
+    recommendedRamGb,
+    allocatedRamGb: ram,
+    presetId,
+    label,
+    presetName: label,
+    gcLabel,
+    args,
+    jvmArgs: args,
+    rationale,
+  });
+
+  if (ram <= 4) {
+    return finalize(
+      'low-ram-g1',
+      'Compact G1GC (<=4 GB)',
+      'G1GC',
+      '-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=8M',
+      `${ram} GB allocated: compact G1GC keeps pause overhead low on modest RAM.`
+    );
+  }
+  if (ram <= 7) {
+    return finalize(
+      'balanced-g1',
+      'Balanced G1GC (5-7 GB)',
+      'G1GC',
+      '-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=35 -XX:G1HeapRegionSize=16M -XX:+AlwaysPreTouch',
+      `${ram} GB allocated: balanced G1GC with 16M regions and AlwaysPreTouch for steady 1% lows.`
+    );
+  }
+  if (jMajor >= 25) {
+    return finalize(
+      'high-ram-zgc25',
+      'Java 25 ZGC (8+ GB)',
+      'ZGC',
+      '-XX:+UseZGC -XX:+AlwaysPreTouch',
+      `${ram} GB on Java ${jMajor}: ZGC eliminates long GC pauses.`
+    );
+  }
+  if (jMajor >= 21) {
+    return finalize(
+      'high-ram-genzgc',
+      'Generational ZGC (8+ GB)',
+      'Generational ZGC',
+      '-XX:+UseZGC -XX:+ZGenerational -XX:+AlwaysPreTouch',
+      `${ram} GB on Java ${jMajor}: Generational ZGC delivers near-zero stutter spikes.`
+    );
+  }
+  return finalize(
+    'high-ram-g1',
+    'High-Memory G1GC (8+ GB)',
+    'G1GC',
+    '-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=35 -XX:G1HeapRegionSize=32M -XX:+AlwaysPreTouch',
+    `${ram} GB on Java ${jMajor}: tuned 32M region G1GC.`
+  );
+}
+
 module.exports = {
   JAVA_CATALOG,
   JVM_PRESETS,
@@ -436,5 +554,7 @@ module.exports = {
   findJavaBinaryInDir,
   recommendedJavaMajorForMc,
   pickRuntimeIdForMajor,
+  resolveBestJavaForMcVersion,
+  getRamAwareJvmPreset,
   JavaManager,
 };

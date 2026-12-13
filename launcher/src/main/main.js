@@ -9,7 +9,13 @@ const importers = require('./importers');
 const powerTools = require('./powerTools');
 const { AuthManager } = require('./authManager');
 const { PackManager } = require('./packManager');
-const { JavaManager, JVM_PRESETS, recommendedJavaMajorForMc } = require('./javaManager');
+const {
+  JavaManager,
+  JVM_PRESETS,
+  recommendedJavaMajorForMc,
+  resolveBestJavaForMcVersion,
+  getRamAwareJvmPreset,
+} = require('./javaManager');
 const {
   searchModrinth,
   searchUnified,
@@ -23,7 +29,7 @@ const {
   uploadSkinBufferToMojang,
   setMojangCape,
 } = require('./skinManager');
-const { detectMinecraftInstalls, detectJava21, compareVersions } = require('./utils');
+const { detectMinecraftInstalls, detectJava21, detectAllSystemJavas, compareVersions } = require('./utils');
 const {
   MC_VERSION,
   COMPANION_MODS,
@@ -139,7 +145,8 @@ function registerIpc() {
   ipcMain.handle('app:bootstrap', async () => {
     const { config, activePack, gameDir } = getActivePackContext();
     const installs = detectMinecraftInstalls();
-    const javaInfo = await detectJava21();
+    const systemJavas = await detectAllSystemJavas();
+    const javaInfo = systemJavas.find((j) => j.major >= 21) || null;
     const installedState = readInstalledState(gameDir);
     const totalRamGb = Math.max(4, Math.floor(os.totalmem() / (1024 ** 3)));
 
@@ -152,6 +159,7 @@ function registerIpc() {
       config,
       installs,
       javaInfo,
+      systemJavas,
       installedState,
       companionsMeta: COMPANION_MODS,
       performancePackDefaults: getPerformancePackDefaults(),
@@ -161,6 +169,7 @@ function registerIpc() {
       javaRuntimes: javaManager.getCatalogWithState(config.javaPath),
       jvmPresets: JVM_PRESETS,
       instancePresets: powerTools.INSTANCE_PRESETS,
+      neonProfiles: powerTools.listNeonProfiles(gameDir),
       pendingCliLaunch,
       isGameRunning: Boolean(activeGameProcess),
     };
@@ -215,6 +224,37 @@ function registerIpc() {
       config,
       javaRuntimes: javaManager.getCatalogWithState(config.javaPath),
     };
+  });
+
+  ipcMain.handle('java:detectSystem', async () => {
+    return detectAllSystemJavas();
+  });
+
+  ipcMain.handle('java:autoTuneJvm', async (_event, { ramGb, apply = true } = {}) => {
+    const config = configStore.get();
+    const totalRamGb = Math.max(4, Math.floor(os.totalmem() / (1024 ** 3)));
+    const { activePack } = getActivePackContext();
+    const systemJavas = await detectAllSystemJavas();
+    const managed = javaManager.getCatalogWithState(config.javaPath);
+    const resolvedJava = resolveBestJavaForMcVersion(
+      activePack.mcVersion || MC_VERSION,
+      managed,
+      systemJavas
+    );
+    const javaMajor = resolvedJava?.major || recommendedJavaMajorForMc(activePack.mcVersion || MC_VERSION);
+    const tuned = getRamAwareJvmPreset(totalRamGb, ramGb || config.ramGb, javaMajor);
+    let updatedConfig = config;
+    if (apply) {
+      updatedConfig = configStore.update({
+        ramGb: tuned.recommendedRamGb,
+        jvmArgs: tuned.jvmArgs,
+      });
+      emitLog(
+        `Auto-tuned RAM to ${tuned.recommendedRamGb} GB & ${tuned.presetName} (${tuned.gcLabel}) for Java ${javaMajor}.`,
+        'success'
+      );
+    }
+    return { tuned, config: updatedConfig };
   });
 
   ipcMain.handle('config:update', (_event, patch) => {
@@ -391,6 +431,65 @@ function registerIpc() {
       activePackContents: packManager.scanPackContents(res.pack.gameDir),
       installedState: readInstalledState(res.pack.gameDir),
     };
+  });
+
+  ipcMain.handle('packs:setAllEnabled', (_event, { subDir, enabled }) => {
+    const { config, gameDir } = getActivePackContext();
+    const activePackContents = packManager.setAllPackFilesEnabled(gameDir, subDir, Boolean(enabled));
+    emitLog(`${enabled ? 'Enabled' : 'Disabled'} all files in ${subDir}/`);
+    return {
+      activePackContents,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      installedState: readInstalledState(gameDir),
+    };
+  });
+
+  ipcMain.handle('packs:addLocalFile', async (_event, { subDir = 'mods' } = {}) => {
+    const { config, gameDir } = getActivePackContext();
+    const exts = subDir === 'mods' ? ['jar'] : ['zip'];
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: `Import Local File into ${subDir}/`,
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: `${subDir} Files`, extensions: exts }],
+    });
+    if (picked.canceled || !picked.filePaths.length) return { canceled: true };
+    let activePackContents;
+    for (const filePath of picked.filePaths) {
+      activePackContents = packManager.importLocalPackFile(gameDir, subDir, filePath);
+    }
+    emitLog(`Added ${picked.filePaths.length} local file(s) to ${subDir}/.`, 'success');
+    return {
+      canceled: false,
+      added: picked.filePaths.length,
+      activePackContents,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      installedState: readInstalledState(gameDir),
+    };
+  });
+
+  ipcMain.handle('packs:exportMrpack', async (_event, { packId, includeDisabled = false, includeConfigs = true } = {}) => {
+    const { config, activePack } = getActivePackContext();
+    const targetPack = packId ? (packManager.getPack(packId) || activePack) : activePack;
+    const safeSlug = String(targetPack.name || 'neon-modpack')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'neon-modpack';
+    const picked = await dialog.showSaveDialog(mainWindow, {
+      title: `Export "${targetPack.name}" as Modrinth Modpack (.mrpack)`,
+      defaultPath: `${safeSlug}.mrpack`,
+      filters: [{ name: 'Modrinth Modpack', extensions: ['mrpack'] }],
+    });
+    if (picked.canceled || !picked.filePath) return { canceled: true };
+    emitProgress({ stage: 'modpack', label: `Exporting ${targetPack.name}.mrpack...`, percent: 45 });
+    const res = await packManager.exportModrinthModpack(targetPack.id, picked.filePath, {
+      defaultMcDir: config.minecraftDir,
+      includeDisabled: Boolean(includeDisabled),
+      includeConfigs: includeConfigs !== false,
+      lookupModrinth: true,
+    });
+    emitProgress({ stage: 'idle', label: `Exported ${path.basename(res.outPath)}`, percent: 100 });
+    emitLog(`Exported Modrinth modpack "${res.packName}" (${res.indexedMods} Modrinth refs, ${res.overrideFiles} override files) to ${res.outPath}`, 'success');
+    return { canceled: false, ...res };
   });
 
   // ---- Modrinth & CurseForge Content Browser (Mods, Shaders, Resource Packs, Modpacks) ----
@@ -875,6 +974,107 @@ function registerIpc() {
     return true;
   });
 
+  // ---- Batch 1 Power Tools: Modrinth Updater, Exports Viewer, Duplicate Fixer, Worlds & Profiles ----
+  ipcMain.handle('tools:mods:checkUpdates', async () => {
+    const { activePack, gameDir } = getActivePackContext();
+    const mcVer = activePack.mcVersion || MC_VERSION;
+    emitLog(`Checking Modrinth for updates across mods in "${activePack.name}" (${mcVer})...`);
+    const res = await powerTools.checkModrinthModUpdates(gameDir, mcVer);
+    emitLog(`Modrinth updater found ${res.updates.length} update(s) out of ${res.scanned} JAR(s).`, res.updates.length ? 'success' : undefined);
+    return res;
+  });
+
+  ipcMain.handle('tools:mods:applyUpdates', async (_event, { updates = [], createBackup = true } = {}) => {
+    const { config, activePack, gameDir } = getActivePackContext();
+    emitProgress({ stage: 'mods', label: `Updating ${updates.length} mod(s)...`, percent: 35 });
+    const res = await powerTools.applyModrinthModUpdates(gameDir, updates, {
+      createBackup,
+      snapshotsRoot: getSnapshotsDir(),
+      packId: activePack.id,
+    });
+    emitProgress({ stage: 'idle', label: `Updated ${res.updated.length} mod(s)`, percent: 100 });
+    emitLog(`Applied ${res.updated.length} mod update(s) in "${activePack.name}" (${res.failed.length} failed).`, res.failed.length ? 'warn' : 'success');
+    return {
+      ...res,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(gameDir),
+      installedState: readInstalledState(gameDir),
+    };
+  });
+
+  ipcMain.handle('tools:mods:disableDuplicates', () => {
+    const { config, activePack, gameDir } = getActivePackContext();
+    const res = powerTools.disableDuplicateMods(gameDir);
+    const analysis = powerTools.analyzeModConflicts(gameDir);
+    emitLog(`Disabled ${res.disabled.length} duplicate mod JAR(s) in "${activePack.name}".`, res.disabled.length ? 'success' : undefined);
+    return {
+      ...res,
+      analysis,
+      packs: packManager.listWithCounts(config.minecraftDir),
+      activePackContents: packManager.scanPackContents(gameDir),
+    };
+  });
+
+  ipcMain.handle('tools:exports:list', () => {
+    const { gameDir } = getActivePackContext();
+    return powerTools.listNeonExports(gameDir);
+  });
+
+  ipcMain.handle('tools:exports:read', (_event, filePath) => {
+    const { gameDir } = getActivePackContext();
+    return powerTools.readNeonExport(filePath, gameDir);
+  });
+
+  ipcMain.handle('tools:worlds:list', (_event, { packId } = {}) => {
+    const { config, activePack, gameDir } = getActivePackContext();
+    const targetPack = packId ? (packManager.getPack(packId) || activePack) : activePack;
+    const targetGameDir = targetPack.resolvedGameDir || (targetPack.id === 'neon-performance' && !targetPack.gameDir ? config.minecraftDir : targetPack.gameDir) || gameDir;
+    return {
+      packId: targetPack.id,
+      worlds: powerTools.listWorlds(targetGameDir),
+      backups: powerTools.listWorldBackups(targetGameDir),
+    };
+  });
+
+  ipcMain.handle('tools:worlds:backup', (_event, { worldName, packId } = {}) => {
+    const { config, activePack, gameDir } = getActivePackContext();
+    const targetPack = packId ? (packManager.getPack(packId) || activePack) : activePack;
+    const targetGameDir = targetPack.resolvedGameDir || (targetPack.id === 'neon-performance' && !targetPack.gameDir ? config.minecraftDir : targetPack.gameDir) || gameDir;
+    const res = powerTools.backupWorld(targetGameDir, worldName);
+    emitLog(`Backed up world "${res.worldName}" -> ${res.archiveName} (${(res.size / 1024).toFixed(1)} KB).`, 'success');
+    return {
+      backup: res,
+      backups: powerTools.listWorldBackups(targetGameDir),
+    };
+  });
+
+  ipcMain.handle('tools:worlds:migrate', (_event, { sourcePackId, targetPackId, worldName, targetName = '', overwrite = false } = {}) => {
+    const { config } = getActivePackContext();
+    const resolvePackDir = (id) => {
+      if (!id || id === 'neon-performance') {
+        const p = packManager.getPack('neon-performance');
+        return (p && p.gameDir) ? p.gameDir : config.minecraftDir;
+      }
+      const p = packManager.getPack(id);
+      if (!p) throw new Error(`Modpack "${id}" not found.`);
+      return p.gameDir;
+    };
+    const srcDir = resolvePackDir(sourcePackId);
+    const dstDir = resolvePackDir(targetPackId);
+    const res = powerTools.migrateWorldBetweenInstances(srcDir, dstDir, worldName, {
+      targetName,
+      overwrite: Boolean(overwrite),
+      backupFirst: true,
+    });
+    emitLog(`Migrated world "${worldName}" -> "${res.worldName}" into destination instance.`, 'success');
+    return res;
+  });
+
+  ipcMain.handle('tools:profiles:list', () => {
+    const { gameDir } = getActivePackContext();
+    return powerTools.listNeonProfiles(gameDir);
+  });
+
   // ---- Quick-join servers ----
   ipcMain.handle('servers:list', () => configStore.get().servers || []);
   ipcMain.handle('servers:add', (_e, payload) => {
@@ -897,7 +1097,21 @@ function registerIpc() {
       gameDir: p.resolvedGameDir,
     }));
   };
-  ipcMain.handle('shots:list', () => extras.listScreenshots(shotSources()));
+  ipcMain.handle('shots:list', () => {
+    const tagMap = configStore.get().screenshotTags || {};
+    return extras.filterScreenshots(extras.listScreenshots(shotSources()), tagMap);
+  });
+  ipcMain.handle('shots:setTags', (_e, { file, tags }) => {
+    if (!extras.isAllowedScreenshotPath(file, shotSources())) {
+      throw new Error('Invalid screenshot path.');
+    }
+    const nextTags = extras.setScreenshotTags(configStore.get().screenshotTags || {}, file, tags);
+    const config = configStore.update({ screenshotTags: nextTags });
+    return {
+      screenshotTags: config.screenshotTags,
+      shots: extras.filterScreenshots(extras.listScreenshots(shotSources()), config.screenshotTags || {}),
+    };
+  });
   ipcMain.handle('shots:thumb', (_e, file) => {
     if (!extras.isAllowedScreenshotPath(file, shotSources())) return '';
     const img = nativeImage.createFromPath(file);
@@ -933,42 +1147,82 @@ function registerIpc() {
     const { config, activePack, gameDir } = getActivePackContext();
     const mcDir = config.minecraftDir;
     const targetMcVersion = activePack.mcVersion || MC_VERSION;
-    emitLog(`Starting launch sequence for pack "${activePack.name}" (MC ${targetMcVersion}, ${config.launchMode} mode)...`);
+    const targetServer = launchOpts?.serverId
+      ? (config.servers || []).find((x) => x.id === launchOpts.serverId)
+      : null;
+    const quickPlayAddr = launchOpts?.quickPlayAddress
+      ? String(launchOpts.quickPlayAddress)
+      : (targetServer?.address || '');
+    const isLocalhost = extras.isLocalhostAddress(quickPlayAddr);
+    const fastOfflineMode = Boolean(
+      launchOpts?.offline || config.offlineMode || (config.fastLaunchLocalhost !== false && isLocalhost)
+    );
+    emitLog(
+      `Starting launch sequence for pack "${activePack.name}" (MC ${targetMcVersion}, ${config.launchMode} mode${fastOfflineMode ? ', Fast/Offline' : ''})...`
+    );
+
+    // Step 0.5: Pre-launch Mod Dependency & Conflict Check
+    if (!launchOpts?.skipDependencyCheck && !launchOpts?.forceLaunch) {
+      const depReport = powerTools.checkModDependencies(gameDir);
+      if (depReport.missing.length > 0) {
+        emitLog(`Pre-launch check found ${depReport.missing.length} missing mod dependency/dependencies.`, 'warn');
+        return {
+          blockedByMissingDeps: true,
+          missing: depReport.missing,
+          issues: depReport.issues,
+        };
+      }
+    }
+
+    // Step 0.6: Apply Quick-Join Neon Profile Override if specified
+    const requestedProfile = launchOpts?.neonProfile ?? targetServer?.neonProfile ?? '';
+    if (requestedProfile) {
+      powerTools.applyNeonProfileSelection(gameDir, requestedProfile);
+      emitLog(`Queued Neon Client profile "${requestedProfile}" for this launch.`);
+    }
 
     // Step 1: Ensure Neon-Client mod is installed & updated if enabled for this pack
     if (activePack.includeNeonClient !== false) {
-      if (cachedModReleases.length === 0) {
-        try {
-          cachedModReleases = await fetchModReleases();
-        } catch (err) {
-          emitLog(`Offline or GitHub unreachable: ${err.message}`, 'warn');
-        }
-      }
-
       const installed = readInstalledState(gameDir);
-      const desiredRelease =
-        config.selectedVersion === 'latest'
-          ? cachedModReleases.find((r) => r.jarAsset)
-          : cachedModReleases.find((r) => r.tag === config.selectedVersion && r.jarAsset);
-
-      const needsInstall =
-        desiredRelease &&
-        (!installed.installedTag ||
-          (config.autoUpdateMod && compareVersions(desiredRelease.tag, installed.installedTag) > 0) ||
-          (config.selectedVersion !== 'latest' && installed.installedTag !== desiredRelease.tag));
-
-      if (needsInstall) {
-        await installModRelease(gameDir, desiredRelease, emitProgress, emitLog);
-      } else if (!installed.installedTag) {
-        throw new Error('Neon-Client JAR is not installed and could not be downloaded. Check internet connection.');
+      if (fastOfflineMode && installed.installedTag) {
+        emitLog(`Fast/Offline launch: keeping installed Neon-Client ${installed.installedTag}.`);
       } else {
-        emitLog(`Neon-Client ${installed.installedTag} already synced in "${activePack.name}".`);
+        if (cachedModReleases.length === 0) {
+          try {
+            cachedModReleases = await fetchModReleases();
+          } catch (err) {
+            emitLog(`Offline or GitHub unreachable: ${err.message}`, 'warn');
+          }
+        }
+
+        const desiredRelease =
+          config.selectedVersion === 'latest'
+            ? cachedModReleases.find((r) => r.jarAsset)
+            : cachedModReleases.find((r) => r.tag === config.selectedVersion && r.jarAsset);
+
+        const needsInstall =
+          desiredRelease &&
+          (!installed.installedTag ||
+            (config.autoUpdateMod && compareVersions(desiredRelease.tag, installed.installedTag) > 0) ||
+            (config.selectedVersion !== 'latest' && installed.installedTag !== desiredRelease.tag));
+
+        if (needsInstall) {
+          await installModRelease(gameDir, desiredRelease, emitProgress, emitLog);
+        } else if (!installed.installedTag) {
+          throw new Error('Neon-Client JAR is not installed and could not be downloaded. Check internet connection.');
+        } else {
+          emitLog(`Neon-Client ${installed.installedTag} already synced in "${activePack.name}".`);
+        }
       }
     }
 
     // Step 2: Sync Fabric API + Neon Performance Pack if this pack uses the performance base
     if (activePack.usePerformanceBase) {
-      await syncAllCompanions(gameDir, config.companions, emitProgress, emitLog);
+      if (fastOfflineMode) {
+        emitLog('Fast/Offline launch: skipped remote companion update check.');
+      } else {
+        await syncAllCompanions(gameDir, config.companions, emitProgress, emitLog);
+      }
     }
 
     // Step 3: Ensure Fabric Loader profile pointing to this pack's gameDir
@@ -983,6 +1237,7 @@ function registerIpc() {
         mcVersion: targetMcVersion,
         gameDir,
         profileName: activePack.name,
+        offline: fastOfflineMode,
       }
     );
 
@@ -994,7 +1249,7 @@ function registerIpc() {
       }
     }
 
-    // Step 3.6: Per-instance & Auto-Java resolution
+    // Step 3.6: Per-instance & Auto-Java resolution (managed + system Javas)
     let effectiveJavaPath = config.javaPath;
     if (activePack.javaRuntimeId) {
       const matched = javaManager.getCatalogWithState(config.javaPath).find((r) => r.id === activePack.javaRuntimeId && r.installed);
@@ -1003,10 +1258,12 @@ function registerIpc() {
         emitLog(`Using pack-assigned Java runtime: ${matched.name}`);
       }
     } else if (config.autoJava) {
-      const autoRt = javaManager.findInstalledForMcVersion(targetMcVersion);
-      if (autoRt?.javaPath) {
-        effectiveJavaPath = autoRt.javaPath;
-        emitLog(`Auto-Java selected ${autoRt.name} (Java ${autoRt.major}) for MC ${targetMcVersion} (needs Java ${recommendedJavaMajorForMc(targetMcVersion)}).`);
+      const sysJavas = await detectAllSystemJavas();
+      const managedJavas = javaManager.getCatalogWithState(config.javaPath);
+      const best = resolveBestJavaForMcVersion(targetMcVersion, managedJavas, sysJavas);
+      if (best?.javaPath) {
+        effectiveJavaPath = best.javaPath;
+        emitLog(`Auto-Java selected ${best.name} (Java ${best.major}) for MC ${targetMcVersion} (needs Java ${recommendedJavaMajorForMc(targetMcVersion)}).`);
       }
     }
 
@@ -1014,11 +1271,6 @@ function registerIpc() {
     if (config.launchMode === 'direct') {
       recentGameLogs = [];
       const credentials = await authManager.resolveLaunchCredentials(emitLog);
-      const quickPlayAddr = launchOpts && launchOpts.quickPlayAddress
-        ? String(launchOpts.quickPlayAddress)
-        : (launchOpts && launchOpts.serverId
-            ? (config.servers || []).find((x) => x.id === launchOpts.serverId)?.address || ''
-            : '');
       activeGameProcess = await directLaunchMinecraft({
         mcDir,
         gameDir,
