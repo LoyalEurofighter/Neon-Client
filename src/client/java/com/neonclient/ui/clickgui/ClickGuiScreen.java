@@ -1387,6 +1387,19 @@ public class ClickGuiScreen extends Screen {
             if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
                 editingString = null;
                 saveSoon();
+            } else if ((input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0 && key == GLFW.GLFW_KEY_V) {
+                // paste (newlines removed, cut to the maximum length)
+                String clip = this.client == null ? null : this.client.keyboard.getClipboard();
+                if (clip != null) {
+                    String cleaned = clip.replaceAll("[\\r\\n\\t]+", " ");
+                    String joined = editingString.get() + cleaned;
+                    editingString.set(joined.length() > editingString.getMaxLength()
+                            ? joined.substring(0, editingString.getMaxLength()) : joined);
+                }
+            } else if (((input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0
+                    && (key == GLFW.GLFW_KEY_A || key == GLFW.GLFW_KEY_BACKSPACE))
+                    || key == GLFW.GLFW_KEY_DELETE) {
+                editingString.set(""); // clear the whole field
             } else if (key == GLFW.GLFW_KEY_BACKSPACE) {
                 String cur = editingString.get();
                 if (!cur.isEmpty()) {
