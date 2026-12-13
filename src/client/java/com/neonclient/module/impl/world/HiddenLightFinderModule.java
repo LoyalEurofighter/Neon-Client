@@ -57,6 +57,7 @@ public class HiddenLightFinderModule extends Module {
     private final NumberSetting maxY = addSetting(new NumberSetting("MaxY", "Highest height checked", 64.0, -64.0, 320.0, 8.0));
     private final NumberSetting rescanSeconds = addSetting(new NumberSetting("RescanSeconds", "Seconds between full re-checks of the area", 5.0, 1.0, 60.0, 1.0));
     private final NumberSetting maxShown = addSetting(new NumberSetting("MaxShown", "Most spots drawn at once (nearest first)", 64.0, 8.0, 256.0, 8.0));
+    private final BooleanSetting tags = addSetting(new BooleanSetting("Tags", "Show a tag with the reason on the nearest spots", true));
     private final BooleanSetting tracers = addSetting(new BooleanSetting("Tracers", "Draw lines to the nearest spots", false));
     private final ColorSetting color = addSetting(new ColorSetting("Color", "Marker color", 0xFFC084FC));
 
@@ -294,6 +295,37 @@ public class HiddenLightFinderModule extends Module {
             }
         }
         return cells.size() >= minCells ? cells : new ArrayList<>();
+    }
+
+    private static String reason(Method m) {
+        return switch (m) {
+            case PALETTE -> "Hidden amethyst (palette)";
+            case GEODE_GLOW -> "Hidden geode (glow)";
+            default -> "Hidden light source";
+        };
+    }
+
+    /** Pill tags that say why a spot is flagged (same look as the other ESP tags). */
+    @EventHandler
+    private void onRender2D(com.neonclient.event.events.Render2DEvent event) {
+        MinecraftClient mc = getMc();
+        if (mc == null || mc.player == null || found.isEmpty() || !isAllowedHere(mc) || !tags.get()) {
+            return;
+        }
+        List<Box> all = new ArrayList<>();
+        for (List<Box> list : found.values()) {
+            all.addAll(list);
+        }
+        var eye = mc.player.getEyePos();
+        all.sort((a, b) -> Double.compare(a.getCenter().squaredDistanceTo(eye), b.getCenter().squaredDistanceTo(eye)));
+        String text = reason(method.get());
+        int c = color.get();
+        for (int i = 0; i < all.size() && i < 12 && i < maxShown.getInt(); i++) {
+            Box b = all.get(i);
+            var ctr = b.getCenter();
+            double dist = Math.sqrt(ctr.squaredDistanceTo(eye));
+            WorldDraw.tag(event.getContext(), mc, ctr.x, b.maxY + 0.4, ctr.z, text, c, dist);
+        }
     }
 
     @EventHandler
