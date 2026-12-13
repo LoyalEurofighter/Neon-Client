@@ -154,6 +154,15 @@ const COMPANION_MODS = {
     inPerformancePack: true,
     filePrefix: 'modmenu-',
   },
+  exploitPreventer: {
+    slug: 'exploitpreventer',
+    name: 'ExploitPreventer',
+    summary: 'Blocks server-side mod probing, sign translation exploits, local HTTP & resource-pack fingerprinting',
+    category: 'Security',
+    required: false,
+    inPerformancePack: true,
+    filePrefix: 'exploitpreventer-',
+  },
 };
 
 function getPerformancePackDefaults() {

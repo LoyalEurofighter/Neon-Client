@@ -32,6 +32,7 @@ const INSTANCE_PRESETS = [
       scalableLux: false,
       c2me: false,
       modmenu: true,
+      exploitPreventer: true,
     },
   },
   {
@@ -57,12 +58,13 @@ const INSTANCE_PRESETS = [
       scalableLux: true,
       c2me: true,
       modmenu: true,
+      exploitPreventer: true,
     },
   },
   {
     id: 'ultra-minimal',
     name: 'Ultra Minimal',
-    summary: 'Bare-minimum Fabric API + Sodium + Lithium + FerriteCore for maximum compatibility.',
+    summary: 'Bare-minimum Fabric API + Sodium + Lithium + FerriteCore + ExploitPreventer for maximum compatibility.',
     usePerformanceBase: true,
     includeNeonClient: true,
     companions: {
@@ -82,6 +84,7 @@ const INSTANCE_PRESETS = [
       scalableLux: false,
       c2me: false,
       modmenu: true,
+      exploitPreventer: true,
     },
   },
   {

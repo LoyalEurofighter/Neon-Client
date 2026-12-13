@@ -101,9 +101,9 @@ const { AuthManager, buildMicrosoftAuthUrl, cleanBearerToken, maskToken } = requ
 const { validateSkinPng } = require('../src/main/skinManager');
 const { COMPANION_MODS, getPerformancePackDefaults } = require('../src/main/modUpdater');
 
-test('Neon Performance Pack includes all verified MC 1.21.11 optimization mods', () => {
+test('Neon Performance Pack includes all verified MC 1.21.11 optimization & security mods', () => {
   const defaults = getPerformancePackDefaults();
-  assert.equal(Object.keys(COMPANION_MODS).length, 16);
+  assert.equal(Object.keys(COMPANION_MODS).length, 17);
   assert.equal(defaults.fabricApi, true);
   assert.equal(defaults.sodium, true);
   assert.equal(defaults.lithium, true);
@@ -113,6 +113,8 @@ test('Neon Performance Pack includes all verified MC 1.21.11 optimization mods',
   assert.equal(defaults.moreCulling, true);
   assert.equal(defaults.badOptimizations, true);
   assert.equal(defaults.dynamicFps, true);
+  assert.equal(defaults.exploitPreventer, true);
+  assert.equal(COMPANION_MODS.exploitPreventer.slug, 'exploitpreventer');
 });
 
 test('AuthManager builds valid Microsoft OAuth URL and persists offline/token accounts', async () => {

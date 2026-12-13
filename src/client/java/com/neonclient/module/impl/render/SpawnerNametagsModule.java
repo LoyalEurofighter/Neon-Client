@@ -2,6 +2,7 @@ package com.neonclient.module.impl.render;
 
 import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.InGameTickEvent;
+import com.neonclient.event.events.PacketEvent;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.event.events.WorldChangeEvent;
 import com.neonclient.module.Category;
@@ -9,20 +10,31 @@ import com.neonclient.module.Module;
 import com.neonclient.module.impl.world.ChunkFinderModule;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.NumberSetting;
+import com.neonclient.util.NonNbtCache;
 import com.neonclient.util.WorldDraw;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.block.entity.MobSpawnerBlockEntity;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.network.packet.s2c.play.EntitySpawnS2CPacket;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
-/** Shows each loaded spawner's mob and whether you are inside its 16 block activation range. */
+/**
+ * Shows each loaded spawner's mob and whether you are inside its 16 block activation range.
+ * Includes non-NBT fallbacks (ChunkSection BlockState scan + EntitySpawnS2CPacket mob inference)
+ * for servers that strip BlockEntity or SpawnData NBT.
+ */
 public class SpawnerNametagsModule extends Module {
     private static final double ACTIVATION_RANGE = 16.0;
 
@@ -39,7 +51,7 @@ public class SpawnerNametagsModule extends Module {
     private int ticks;
 
     public SpawnerNametagsModule() {
-        super("SpawnerNametags", "Shows each spawner's mob and activation range over the block", Category.RENDER);
+        super("SpawnerNametags", "Shows each spawner's mob and activation range (with non-NBT inference)", Category.RENDER);
     }
 
     @Override
@@ -50,11 +62,30 @@ public class SpawnerNametagsModule extends Module {
     @Override
     protected void onDisconnect() {
         tags.clear();
+        NonNbtCache.clearAll();
     }
 
     @EventHandler
     private void onWorldChange(WorldChangeEvent event) {
         tags.clear();
+        NonNbtCache.clearAll();
+    }
+
+    @EventHandler
+    private void onPacketReceive(PacketEvent.Receive event) {
+        if (!(event.getPacket() instanceof EntitySpawnS2CPacket pkt)) return;
+        if (tags.isEmpty()) return;
+        String mobName = pkt.getEntityType().getName().getString();
+        if (mobName == null || mobName.isBlank()) return;
+        for (int i = 0; i < tags.size(); i++) {
+            Tag t = tags.get(i);
+            if (NonNbtCache.isWithinSpawnerVolume(t.pos.getX(), t.pos.getY(), t.pos.getZ(), pkt.getX(), pkt.getY(), pkt.getZ())) {
+                NonNbtCache.recordInferredSpawnerMob(t.pos.asLong(), mobName);
+                if ("Unknown".equals(t.mob)) {
+                    tags.set(i, new Tag(t.pos, mobName + "*"));
+                }
+            }
+        }
     }
 
     @EventHandler
@@ -70,6 +101,7 @@ public class SpawnerNametagsModule extends Module {
         }
         int r = (int) Math.ceil(range.get() / 16.0);
         ChunkPos center = mc.player.getChunkPos();
+        Set<Long> seen = new HashSet<>();
         for (int cx = center.x - r; cx <= center.x + r; cx++) {
             for (int cz = center.z - r; cz <= center.z + r; cz++) {
                 WorldChunk chunk = mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false);
@@ -78,10 +110,49 @@ public class SpawnerNametagsModule extends Module {
                 }
                 for (BlockEntity be : chunk.getBlockEntities().values()) {
                     if (be.getType() == BlockEntityType.MOB_SPAWNER && be instanceof MobSpawnerBlockEntity s) {
+                        BlockPos pos = be.getPos().toImmutable();
+                        seen.add(pos.asLong());
                         String mob = ChunkFinderModule.spawnerMobName(s, mc.world);
-                        tags.add(new Tag(be.getPos().toImmutable(), mob == null ? "Unknown" : mob));
+                        if (mob == null) {
+                            String inferred = NonNbtCache.getInferredSpawnerMob(pos.asLong());
+                            mob = inferred != null ? inferred + "*" : "Unknown";
+                        }
+                        tags.add(new Tag(pos, mob));
                     } else if (be.getType() == BlockEntityType.TRIAL_SPAWNER) {
-                        tags.add(new Tag(be.getPos().toImmutable(), "Trial"));
+                        BlockPos pos = be.getPos().toImmutable();
+                        seen.add(pos.asLong());
+                        tags.add(new Tag(pos, "Trial"));
+                    }
+                }
+                // Non-NBT BlockState fallback if server stripped BlockEntities from chunk packets
+                scanSectionSpawners(chunk, seen);
+            }
+        }
+    }
+
+    private void scanSectionSpawners(WorldChunk chunk, Set<Long> seen) {
+        ChunkSection[] sections = chunk.getSectionArray();
+        int bottomY = chunk.getBottomY();
+        int baseX = chunk.getPos().getStartX();
+        int baseZ = chunk.getPos().getStartZ();
+        for (int sIdx = 0; sIdx < sections.length; sIdx++) {
+            ChunkSection sec = sections[sIdx];
+            if (sec == null || sec.isEmpty()) continue;
+            if (!sec.hasAny(st -> st.isOf(Blocks.SPAWNER) || st.isOf(Blocks.TRIAL_SPAWNER))) continue;
+            int baseY = bottomY + (sIdx << 4);
+            for (int lx = 0; lx < 16; lx++) {
+                for (int ly = 0; ly < 16; ly++) {
+                    for (int lz = 0; lz < 16; lz++) {
+                        BlockState st = sec.getBlockState(lx, ly, lz);
+                        if (!st.isOf(Blocks.SPAWNER) && !st.isOf(Blocks.TRIAL_SPAWNER)) continue;
+                        BlockPos pos = new BlockPos(baseX + lx, baseY + ly, baseZ + lz);
+                        if (!seen.add(pos.asLong())) continue;
+                        if (st.isOf(Blocks.TRIAL_SPAWNER)) {
+                            tags.add(new Tag(pos, "Trial"));
+                        } else {
+                            String inferred = NonNbtCache.getInferredSpawnerMob(pos.asLong());
+                            tags.add(new Tag(pos, inferred != null ? inferred + "*" : "Unknown"));
+                        }
                     }
                 }
             }
