@@ -21,6 +21,8 @@ import net.minecraft.registry.Registries;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
@@ -52,6 +54,9 @@ public class WindChunkFinderV2Module extends Module {
     );
     private final EnumSetting<PanelPos> position = addSetting(
             new EnumSetting<>("PanelPosition", "Where the info panel sits", PanelPos.CENTER_LEFT)
+    );
+    private final NumberSetting lookRange = addSetting(
+            new NumberSetting("LookRange", "How far the chunk you look at can be (blocks)", 256.0, 16.0, 512.0, 16.0)
     );
     private final NumberSetting scale = addSetting(new NumberSetting("PanelScale", "Panel size", 1.0, 0.5, 2.0, 0.1));
     private final NumberSetting offsetX = addSetting(new NumberSetting("OffsetX", "Panel X offset", 0.0, -300.0, 300.0, 1.0));
@@ -240,9 +245,19 @@ public class WindChunkFinderV2Module extends Module {
     private void drawChunkInfo(DrawContext ctx, MinecraftClient mc, int scaledW, int scaledH) {
         int cx = mc.player.getChunkPos().x;
         int cz = mc.player.getChunkPos().z;
-        if (mc.crosshairTarget instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
-            cx = hit.getBlockPos().getX() >> 4;
-            cz = hit.getBlockPos().getZ() >> 4;
+        boolean looking = false;
+        // Long-range look target: ray through the loaded world, not just arm's reach
+        Vec3d eye = mc.player.getEyePos();
+        Vec3d end = eye.add(mc.player.getRotationVec(1.0f).multiply(lookRange.get()));
+        BlockHitResult hit = mc.world.raycast(new RaycastContext(eye, end,
+                RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, mc.player));
+        Vec3d at = hit.getType() == HitResult.Type.BLOCK ? hit.getPos() : end;
+        int lx = (int) Math.floor(at.x) >> 4;
+        int lz = (int) Math.floor(at.z) >> 4;
+        if (reports.containsKey(ChunkPos.toLong(lx, lz)) || mc.world.isChunkLoaded(lx, lz)) {
+            cx = lx;
+            cz = lz;
+            looking = true;
         }
         long key = ChunkPos.toLong(cx, cz);
         ChunkReport report = reports.get(key);
@@ -259,7 +274,7 @@ public class WindChunkFinderV2Module extends Module {
         }
         List<Line> lines = new ArrayList<>();
         int white = 0xFFE6EAF2;
-        lines.add(new Line("Block entities: " + report.blockEntities, white, 0));
+        lines.add(new Line("Block entities sent by server: " + report.blockEntities, white, 0));
         if (!report.containers.isEmpty()) {
             lines.add(new Line("Containers: " + joinCounts(report.containers, 4), 0xFFFFAA00, 0));
         }
@@ -279,7 +294,9 @@ public class WindChunkFinderV2Module extends Module {
             }
             lines.add(new Line(sb.toString(), 0xFF9CA3AF, 0));
         }
-        String title = "Chunk [" + cx + ", " + cz + "]" + "";
+        long ageSec = Math.max(0, (now - report.scannedAt) / 1000);
+        String title = "Chunk [" + cx + ", " + cz + "] " + (looking ? "(looking at)" : "(standing in)")
+                + "  " + report.solid + " blocks";
         int w = mc.textRenderer.getWidth(title);
         for (Line l : lines) {
             w = Math.max(w, mc.textRenderer.getWidth(l.text));
