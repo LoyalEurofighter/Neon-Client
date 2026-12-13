@@ -1278,7 +1278,9 @@ public class ClickGuiScreen extends Screen {
         }
         if (button != 0) return;
         if (setting instanceof StringSetting stringSetting) {
-            editingString = stringSetting;
+            if (this.client != null) {
+                this.client.setScreen(new com.neonclient.ui.TextInputScreen(this, stringSetting, this::saveSoon));
+            }
             return;
         }
         if (setting instanceof BooleanSetting boolSetting) {
