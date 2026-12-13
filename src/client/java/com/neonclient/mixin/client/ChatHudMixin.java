@@ -2,6 +2,7 @@ package com.neonclient.mixin.client;
 
 import com.neonclient.NeonClient;
 import com.neonclient.event.events.ChatReceiveEvent;
+import com.neonclient.module.impl.misc.ChatSearchModule;
 import net.minecraft.client.gui.hud.ChatHud;
 import net.minecraft.client.gui.hud.ChatHudLine;
 import net.minecraft.client.gui.hud.MessageIndicator;
@@ -13,14 +14,17 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
 /**
  * Shared hook on {@link ChatHud} exposing incoming messages and chat history for
- * deduplication ({@code [x3]}), timestamps, click-to-copy, and keyword highlight pings.
+ * deduplication ({@code [x3]}), timestamps, click-to-copy, keyword highlight pings,
+ * and expanded 1000-line history for {@link ChatSearchModule}.
  */
 @Mixin(ChatHud.class)
 public abstract class ChatHudMixin {
@@ -37,6 +41,24 @@ public abstract class ChatHudMixin {
 
     @Unique
     private boolean neon$reentrant;
+
+    @ModifyConstant(
+            method = {
+                    "addMessage(Lnet/minecraft/client/gui/hud/ChatHudLine;)V",
+                    "addVisibleMessage(Lnet/minecraft/client/gui/hud/ChatHudLine;)V"
+            },
+            constant = @Constant(intValue = 100)
+    )
+    private int neon$expandHistoryCap(int original) {
+        NeonClient client = NeonClient.getInstance();
+        if (client != null) {
+            ChatSearchModule search = client.getModuleManager().get(ChatSearchModule.class);
+            if (search != null && search.isEnabled()) {
+                return search.getHistoryCap();
+            }
+        }
+        return original;
+    }
 
     @Inject(
             method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",

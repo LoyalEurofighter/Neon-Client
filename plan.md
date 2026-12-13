@@ -1,6 +1,6 @@
 # Neon Client & Launcher — Master Feature Plan (65 Items)
 
-Comprehensive, codebase-aligned feature plan for **Neon Client** (MC 1.21.11 Fabric, currently 90 registered modules) and **Neon Client Launcher**.
+Comprehensive, codebase-aligned feature plan for **Neon Client** (MC 1.21.11 Fabric, currently 109 registered modules) and **Neon Client Launcher**.
 
 > **Project Rules**
 > - Every addition must be planned first and approved before implementation (`rule.md`).
@@ -36,31 +36,31 @@ Comprehensive, codebase-aligned feature plan for **Neon Client** (MC 1.21.11 Fab
 18. [x] **`DurabilityAlertModule`** — Audio + HUD warning when armor or held tool drops below configurable durability %.
 19. [x] **`PaperDollModule` (`MiniMe`)** — Compact 3D player model in the corner showing sprint/sneak/glide/armor state.
 20. [x] **`ClearDespawnModule`** — Flash dropped items as they approach their 5-minute despawn timer.
-21. **`DeathCoordsChatModule`** — Print formatted death coordinates + dimension to local chat on death.
-22. **`BiomeClockHudModule`** — Draggable `HudElement` showing current biome, local day/time, and moon phase.
-23. **`KeystrokesHudModule`** — Draggable WASD / Space / LMB / RMB keystrokes overlay.
-24. **`DirectionHudModule`** — Draggable compass bar (`N / NE / E ...`) with yaw readout.
-25. **`SpeedometerHudModule`** — Draggable blocks/sec (`m/s`) and `km/h` movement speed widget.
-26. **`SaturationHudModule`** — Show exact hunger saturation & exhaustion overlay on the food bar.
-27. **`HorseStatsHudModule`** — Display horse/donkey/camel speed, jump height, and max HP in inventory/mount.
-28. **`BeehiveInfoModule`** — Show bee count & honey level in hive/nest tooltips.
-29. **`MapTooltipModule`** — Render miniature map preview when hovering filled maps in inventory.
-30. **`NoFogModule`** — Client-side toggle to remove Nether/lava/water/blindness fog.
-31. **`BetterHurtCamModule`** — Configurable screen-shake intensity on taking damage (0%–100%).
-32. **`NoBobbingModule`** — Disable view-bobbing on walk while keeping hand-bobbing (or vice versa).
-33. **`AspectRatioModule`** — Custom camera FOV/aspect stretch for PvP recordings.
-34. **`FreeLookModule`** — Hold a key to orbit the camera 360° around your character without turning.
-35. **`SmoothZoomScrollModule`** — Scroll mouse wheel while zooming (`ZoomModule`) to adjust magnification smoothly.
+21. [x] **`DeathCoordsChatModule`** — Print formatted death coordinates + dimension to local chat on death.
+22. [x] **`BiomeClockHudModule`** — Draggable `HudElement` showing current biome, local day/time, and moon phase.
+23. [x] **`KeystrokesHudModule`** — Draggable WASD / Space / LMB / RMB keystrokes overlay.
+24. [x] **`DirectionHudModule`** — Draggable compass bar (`N / NE / E ...`) with yaw readout.
+25. [x] **`SpeedometerHudModule`** — Draggable blocks/sec (`m/s`) and `km/h` movement speed widget.
+26. [x] **`SaturationHudModule`** — Show exact hunger saturation & exhaustion overlay on the food bar.
+27. [x] **`HorseStatsHudModule`** — Display horse/donkey/camel speed, jump height, and max HP in inventory/mount.
+28. [x] **`BeehiveInfoModule`** — Show bee count & honey level in hive/nest tooltips.
+29. [x] **`MapTooltipModule`** — Render miniature map preview when hovering filled maps in inventory.
+30. [x] **`NoFogModule`** — Client-side toggle to remove Nether/lava/water/blindness fog.
+31. [x] **`BetterHurtCamModule`** — Configurable screen-shake intensity on taking damage (0%–100%).
+32. [x] **`NoBobbingModule`** — Disable view-bobbing on walk while keeping hand-bobbing (or vice versa).
+33. [x] **`AspectRatioModule`** — Custom camera FOV/aspect stretch for PvP recordings.
+34. [x] **`FreeLookModule`** — Hold a key to orbit the camera 360° around your character without turning.
+35. [x] **`SmoothZoomScrollModule`** — Scroll mouse wheel while zooming (`ZoomModule`) to adjust magnification smoothly.
 
 ---
 
 ## C. Client — Chat & UX (`Client-Only / Legit`)
 
-36. **`ChatSearchModule`** — `Ctrl+F` search bar inside `ChatScreen` + raise chat history cap from 100 to 1000 lines.
-37. **`ChatCopyButtonModule`** — Dedicated `[Copy]` suffix or right-click copy on any chat line.
-38. **`MentionAlertModule`** — Highlight your own username (or aliases) in chat with a sound ping.
-39. **`AutoGGModule`** — Configurable delayed `"gg"` on match-end chat triggers.
-40. **`ClickGuiKeybindSearch`** — Search modules by their bound key in ClickGUI `SEARCH` (e.g. `bind:R`).
+36. [x] **`ChatSearchModule`** — `Ctrl+F` search bar inside `ChatScreen` + raise chat history cap from 100 to 1000 lines.
+37. [x] **`ChatCopyButtonModule`** — Dedicated `[Copy]` suffix or right-click copy on any chat line.
+38. [x] **`MentionAlertModule`** — Highlight your own username (or aliases) in chat with a sound ping.
+39. [x] **`AutoGGModule`** — Configurable delayed `"gg"` on match-end chat triggers.
+40. [x] **`ClickGuiKeybindSearch`** — Search modules by their bound key in ClickGUI `SEARCH` (e.g. `bind:R`).
 41. **`ClickGuiResetLayoutCommand`** — `.gui reset` command to restore default panel positions if dragged off-screen.
 42. **In-Game `.calc <expr>` Command** — Quick math & Nether/Overworld coordinate calculator in `CommandManager`.
 43. **In-Game `.ping` & `.tps` Command** — Print current latency, TPS, and server brand to local chat.

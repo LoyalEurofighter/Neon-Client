@@ -6,14 +6,20 @@ import com.neonclient.event.EventHandler;
 import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.module.Module;
 import com.neonclient.module.impl.render.ArmorHudModule;
+import com.neonclient.module.impl.render.BiomeClockHudModule;
 import com.neonclient.module.impl.render.CombatStatsHudModule;
+import com.neonclient.module.impl.render.DirectionHudModule;
 import com.neonclient.module.impl.render.DurabilityAlertModule;
+import com.neonclient.module.impl.render.HorseStatsHudModule;
 import com.neonclient.module.impl.render.HudModule;
 import com.neonclient.module.impl.render.ItemCounterHudModule;
+import com.neonclient.module.impl.render.KeystrokesHudModule;
 import com.neonclient.module.impl.render.MaceHudModule;
 import com.neonclient.module.impl.render.PaperDollModule;
 import com.neonclient.module.impl.render.PotionHudModule;
 import com.neonclient.module.impl.render.RadarHudModule;
+import com.neonclient.module.impl.render.SaturationHudModule;
+import com.neonclient.module.impl.render.SpeedometerHudModule;
 import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.util.RenderUtils;
 import com.neonclient.util.TpsTracker;
@@ -60,6 +66,12 @@ public class HudRenderer {
         registry.register(new RadarHudElement());
         registry.register(new DurabilityAlertElement());
         registry.register(new PaperDollElement());
+        registry.register(new BiomeClockHudElement());
+        registry.register(new KeystrokesHudElement());
+        registry.register(new DirectionHudElement());
+        registry.register(new SpeedometerHudElement());
+        registry.register(new SaturationHudElement());
+        registry.register(new HorseStatsHudElement());
     }
 
     @EventHandler
@@ -577,5 +589,84 @@ public class HudRenderer {
         @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { PaperDollModule m = mod(client); return m != null && m.isEnabled() && m.shouldRenderLive(mc); }
         @Override public boolean isEditable(MinecraftClient mc, NeonClient client) { PaperDollModule m = mod(client); return m != null && m.isEnabled(); }
         @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { PaperDollModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class BiomeClockHudElement implements HudElement {
+        private static BiomeClockHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(BiomeClockHudModule.class) : null; }
+        @Override public String getId() { return "biome_clock_hud"; }
+        @Override public String getDisplayName() { return "Biome & Clock HUD"; }
+        @Override public int getX(MinecraftClient mc) { BiomeClockHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 6; }
+        @Override public int getY(MinecraftClient mc) { BiomeClockHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 62; }
+        @Override public void setPosition(int x, int y) { BiomeClockHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { BiomeClockHudModule m = mod(client); return m != null ? m.getWidgetWidth(mc, true) : 140; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { BiomeClockHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 16; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { BiomeClockHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { BiomeClockHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class KeystrokesHudElement implements HudElement {
+        private static KeystrokesHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(KeystrokesHudModule.class) : null; }
+        @Override public String getId() { return "keystrokes_hud"; }
+        @Override public String getDisplayName() { return "Keystrokes HUD"; }
+        @Override public int getX(MinecraftClient mc) { KeystrokesHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 6; }
+        @Override public int getY(MinecraftClient mc) { KeystrokesHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 230; }
+        @Override public void setPosition(int x, int y) { KeystrokesHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { KeystrokesHudModule m = mod(client); return m != null ? m.getWidgetWidth() : 64; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { KeystrokesHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 76; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { KeystrokesHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { KeystrokesHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class DirectionHudElement implements HudElement {
+        private static DirectionHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(DirectionHudModule.class) : null; }
+        @Override public String getId() { return "direction_hud"; }
+        @Override public String getDisplayName() { return "Direction Compass"; }
+        @Override public int getX(MinecraftClient mc) { DirectionHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 120; }
+        @Override public int getY(MinecraftClient mc) { DirectionHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 6; }
+        @Override public void setPosition(int x, int y) { DirectionHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { DirectionHudModule m = mod(client); return m != null ? m.getWidgetWidth() : 132; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { DirectionHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 20; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { DirectionHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { DirectionHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class SpeedometerHudElement implements HudElement {
+        private static SpeedometerHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(SpeedometerHudModule.class) : null; }
+        @Override public String getId() { return "speedometer_hud"; }
+        @Override public String getDisplayName() { return "Speedometer HUD"; }
+        @Override public int getX(MinecraftClient mc) { SpeedometerHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 6; }
+        @Override public int getY(MinecraftClient mc) { SpeedometerHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 174; }
+        @Override public void setPosition(int x, int y) { SpeedometerHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { SpeedometerHudModule m = mod(client); return m != null ? m.getWidgetWidth(mc, true) : 140; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { SpeedometerHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 16; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { SpeedometerHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { SpeedometerHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class SaturationHudElement implements HudElement {
+        private static SaturationHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(SaturationHudModule.class) : null; }
+        @Override public String getId() { return "saturation_hud"; }
+        @Override public String getDisplayName() { return "Saturation HUD"; }
+        @Override public int getX(MinecraftClient mc) { SaturationHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 200; }
+        @Override public int getY(MinecraftClient mc) { SaturationHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 200; }
+        @Override public void setPosition(int x, int y) { SaturationHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { SaturationHudModule m = mod(client); return m != null ? m.getWidgetWidth() : 126; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { SaturationHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 22; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { SaturationHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { SaturationHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
+    }
+
+    private static final class HorseStatsHudElement implements HudElement {
+        private static HorseStatsHudModule mod(NeonClient c) { return c != null ? c.getModuleManager().get(HorseStatsHudModule.class) : null; }
+        @Override public String getId() { return "horse_stats_hud"; }
+        @Override public String getDisplayName() { return "Horse Stats HUD"; }
+        @Override public int getX(MinecraftClient mc) { HorseStatsHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveX(mc) : 120; }
+        @Override public int getY(MinecraftClient mc) { HorseStatsHudModule m = mod(NeonClient.getInstance()); return m != null ? m.resolveY(mc) : 220; }
+        @Override public void setPosition(int x, int y) { HorseStatsHudModule m = mod(NeonClient.getInstance()); if (m != null) { m.hudX.set((double) x); m.hudY.set((double) y); } }
+        @Override public int getWidth(MinecraftClient mc, NeonClient client) { HorseStatsHudModule m = mod(client); return m != null ? m.getWidgetWidth() : 164; }
+        @Override public int getHeight(MinecraftClient mc, NeonClient client) { HorseStatsHudModule m = mod(client); return m != null ? m.getWidgetHeight() : 26; }
+        @Override public boolean isVisible(MinecraftClient mc, NeonClient client) { HorseStatsHudModule m = mod(client); return m != null && m.isEnabled() && m.shouldRenderLive(mc); }
+        @Override public boolean isEditable(MinecraftClient mc, NeonClient client) { HorseStatsHudModule m = mod(client); return m != null && m.isEnabled(); }
+        @Override public void render(DrawContext ctx, MinecraftClient mc, NeonClient client, boolean preview) { HorseStatsHudModule m = mod(client); if (m != null) m.renderWidget(ctx, mc, client, preview); }
     }
 }

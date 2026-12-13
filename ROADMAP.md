@@ -1,6 +1,6 @@
 # Neon Client — Feature Roadmap (MC 1.21.11 Fabric)
 
-Phased roadmap for **Neon Client** (currently 90 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
+Phased roadmap for **Neon Client** (currently 109 registered modules) and **Neon Client Launcher**, audited against the existing codebase.
 
 > **Risk Tiers**
 > - `Client-Only / Legit` — Purely visual, HUD, or local UX; safe on any server.

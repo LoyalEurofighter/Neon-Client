@@ -597,6 +597,21 @@ public class ClickGuiScreen extends Screen {
         RenderUtils.drawRoundedRim(ctx, x, y, w, h, r, 0x8CFFFFFF, 0x42FFFFFF, 0x56FFFFFF);
     }
 
+    public static boolean matchesKeybindQuery(String rawQuery, String bindLabel) {
+        if (rawQuery == null) return false;
+        String trimmed = rawQuery.trim().toLowerCase(Locale.ROOT);
+        if (!trimmed.startsWith("bind:")) return false;
+        String target = trimmed.substring("bind:".length()).trim();
+        String label = bindLabel == null ? "none" : bindLabel.trim().toLowerCase(Locale.ROOT);
+        if (target.isEmpty()) {
+            return !label.equals("none") && !label.isEmpty();
+        }
+        if (target.equals("none") || target.equals("unbound")) {
+            return label.equals("none") || label.isEmpty();
+        }
+        return label.equals(target) || label.contains(target);
+    }
+
     private List<Module> getSearchPanelModules(NeonClient neon) {
         if (neon == null) return List.of();
         List<Module> result = new ArrayList<>();
@@ -609,6 +624,16 @@ public class ClickGuiScreen extends Screen {
             }
             return result;
         }
+        String trimmed = searchQuery.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.startsWith("bind:")) {
+            for (Module mod : neon.getModuleManager().getAll()) {
+                if (matchesKeybindQuery(trimmed, KeyNameUtils.formatBind(mod.getKeybind()))) {
+                    result.add(mod);
+                    if (result.size() >= 12) break;
+                }
+            }
+            return result;
+        }
         record Scored(Module mod, int score) {}
         List<Scored> scored = new ArrayList<>();
         for (Module mod : neon.getModuleManager().getAll()) {
@@ -617,7 +642,7 @@ public class ClickGuiScreen extends Screen {
                     FuzzySearch.score(searchQuery, formatModuleName(mod.getName()))
             );
             if (s < 0 && mod.getDescription() != null
-                    && mod.getDescription().toLowerCase(Locale.ROOT).contains(searchQuery.trim().toLowerCase(Locale.ROOT))) {
+                    && mod.getDescription().toLowerCase(Locale.ROOT).contains(trimmed)) {
                 s = 1;
             }
             if (s >= 0) {
@@ -1624,6 +1649,15 @@ public class ClickGuiScreen extends Screen {
         List<Module> all = neon.getModuleManager().getByCategory(category);
         if (searchQuery.isBlank()) return all;
         String q = searchQuery.trim().toLowerCase(Locale.ROOT);
+        if (q.startsWith("bind:")) {
+            List<Module> out = new ArrayList<>();
+            for (Module mod : all) {
+                if (matchesKeybindQuery(q, KeyNameUtils.formatBind(mod.getKeybind()))) {
+                    out.add(mod);
+                }
+            }
+            return out;
+        }
         record Scored(Module mod, int score) {}
         List<Scored> scored = new ArrayList<>();
         for (Module mod : all) {

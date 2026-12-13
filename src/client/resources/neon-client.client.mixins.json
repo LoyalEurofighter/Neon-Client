@@ -42,7 +42,9 @@
     "WeatherRenderingMixin",
     "ToastManagerMixin",
     "AdvancementToastAccessor",
-    "ItemEntityRendererMixin"
+    "ItemEntityRendererMixin",
+    "FogRendererMixin",
+    "ChatScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1
