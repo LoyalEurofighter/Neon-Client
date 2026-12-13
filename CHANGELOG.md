@@ -9,6 +9,7 @@ All notable changes to **Neon-Client** (Minecraft 1.21.11, Fabric) are documente
 
 ## [0.10.9] - 2026-12-10
 ### Added
+- **WindChunkFinderV2 singleplayer:** new `SingleplayerWorld` setting (on): in singleplayer the reports read the built-in server chunks (complete block entity data). Ignored on servers.
 - **WindChunkFinderV2 (Wind SMP tab, new module):** scans every chunk the server sends and keeps a report of what is inside (block entities, containers, spawner mobs, sign text, player-built share, top blocks), kept after the chunk unloads. A panel shows the report for the chunk you look at (or stand in). Settings: `ChunkRadius`, `ChunksPerTick`, `PanelPosition`, `PanelScale`, `OffsetX/Y`. The old `ChunkFinder` is unchanged.
 - **Pickers with every block and item:** `BlockESP` (`PickBlocks`) and `ItemESP` (`PickItems`) now use the same picker UI as StorageESP, listing every block / every item, each with its own color.
 - **WorldMap (Wind SMP tab):** minimap of the bundled world image (+-48 000 blocks) with a navigation arrow showing your position and the direction you look. `Mode` FULL (whole map) or ZOOM (follows you, `ZoomSpan`), `Corner`, `OffsetX/Y`, `Size`, `Coords`, `OverworldOnly`.

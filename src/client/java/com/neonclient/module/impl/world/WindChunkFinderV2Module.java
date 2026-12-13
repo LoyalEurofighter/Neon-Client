@@ -6,6 +6,7 @@ import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.event.events.WorldChangeEvent;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
+import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.EnumSetting;
 import com.neonclient.setting.NumberSetting;
 import com.neonclient.util.RenderUtils;
@@ -58,6 +59,9 @@ public class WindChunkFinderV2Module extends Module {
     private final NumberSetting lookRange = addSetting(
             new NumberSetting("LookRange", "How far the chunk you look at can be (blocks)", 256.0, 16.0, 512.0, 16.0)
     );
+    private final BooleanSetting singleplayerTruth = addSetting(
+            new BooleanSetting("SingleplayerWorld", "In singleplayer read chunks from the built-in server (everything, even block entities the client is not sent). Ignored on servers", true)
+    );
     private final NumberSetting scale = addSetting(new NumberSetting("PanelScale", "Panel size", 1.0, 0.5, 2.0, 0.1));
     private final NumberSetting offsetX = addSetting(new NumberSetting("OffsetX", "Panel X offset", 0.0, -300.0, 300.0, 1.0));
     private final NumberSetting offsetY = addSetting(new NumberSetting("OffsetY", "Panel Y offset", 0.0, -300.0, 300.0, 1.0));
@@ -92,7 +96,7 @@ public class WindChunkFinderV2Module extends Module {
                 if (scannedChunks.contains(key)) {
                     continue;
                 }
-                WorldChunk chunk = mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false);
+                WorldChunk chunk = fetchChunk(mc, cx, cz);
                 if (chunk == null) {
                     continue;
                 }
@@ -116,6 +120,28 @@ public class WindChunkFinderV2Module extends Module {
             return;
         }
         drawChunkInfo(event.getContext(), mc, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight());
+    }
+
+    /** True when the chunk data comes from the built-in server of a singleplayer world. */
+    private boolean useIntegrated(MinecraftClient mc) {
+        return singleplayerTruth.get() && mc.isInSingleplayer() && mc.getServer() != null;
+    }
+
+    /**
+     * Singleplayer: the built-in server holds the full chunk (block entities included, no matter what the client was
+     * sent). Otherwise the chunk the client received. Never generates chunks, only reads loaded ones.
+     */
+    private WorldChunk fetchChunk(MinecraftClient mc, int cx, int cz) {
+        if (useIntegrated(mc)) {
+            var serverWorld = mc.getServer().getWorld(mc.world.getRegistryKey());
+            if (serverWorld != null) {
+                WorldChunk chunk = serverWorld.getChunkManager().getWorldChunk(cx, cz);
+                if (chunk != null) {
+                    return chunk;
+                }
+            }
+        }
+        return mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false);
     }
 
     private void clear() {
@@ -263,7 +289,7 @@ public class WindChunkFinderV2Module extends Module {
         ChunkReport report = reports.get(key);
         long now = System.currentTimeMillis();
         if (report == null || now - report.scannedAt > 2000) {
-            WorldChunk chunk = mc.world.getChunkManager().getChunk(cx, cz, ChunkStatus.FULL, false);
+            WorldChunk chunk = fetchChunk(mc, cx, cz);
             if (chunk != null) {
                 report = buildReport(chunk, cx, cz);
                 reports.put(key, report);
@@ -274,7 +300,7 @@ public class WindChunkFinderV2Module extends Module {
         }
         List<Line> lines = new ArrayList<>();
         int white = 0xFFE6EAF2;
-        lines.add(new Line("Block entities sent by server: " + report.blockEntities, white, 0));
+        lines.add(new Line((useIntegrated(mc) ? "Block entities (built-in server): " : "Block entities sent by server: ") + report.blockEntities, white, 0));
         if (!report.containers.isEmpty()) {
             lines.add(new Line("Containers: " + joinCounts(report.containers, 4), 0xFFFFAA00, 0));
         }
