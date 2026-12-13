@@ -15,6 +15,8 @@ import net.minecraft.block.entity.MobSpawnerBlockEntity;
 import net.minecraft.block.entity.SignBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.entity.Entity;
+import net.minecraft.world.World;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -165,7 +167,7 @@ public class WindChunkFinderV2Module extends Module {
             beCount++;
             String name = be.getCachedState().getBlock().getName().getString();
             if (be instanceof MobSpawnerBlockEntity spawner) {
-                String mob = ChunkFinderModule.spawnerMobName(spawner, chunk.getWorld());
+                String mob = spawnerMobName(spawner, chunk.getWorld());
                 spawners.merge(mob != null ? mob : "Empty", 1, Integer::sum);
             } else if (be instanceof SignBlockEntity sign) {
                 StringBuilder text = new StringBuilder();
@@ -313,5 +315,20 @@ public class WindChunkFinderV2Module extends Module {
             ly += 11;
         }
         matrices.popMatrix();
+    }
+
+    private static String spawnerMobName(MobSpawnerBlockEntity spawner, World world) {
+        if (spawner == null || world == null) {
+            return null;
+        }
+        try {
+            Entity rendered = spawner.getLogic().getRenderedEntity(world, spawner.getPos());
+            if (rendered != null) {
+                return rendered.getType().getName().getString();
+            }
+        } catch (Throwable ignored) {
+            // generic label if the spawner entity cannot be created
+        }
+        return null;
     }
 }
