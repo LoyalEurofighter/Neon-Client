@@ -145,6 +145,16 @@ public class ChunkFinderModule extends Module {
             new BooleanSetting("ChatAlert", "Announce newly discovered Wind SUS Chunks in chat", true)
     );
 
+    private final BooleanSetting hiddenPalette = addSetting(
+            new BooleanSetting("HiddenPalette", "Flag chunks whose block lists name amethyst that is not shown (anti-xray test; singleplayer / localhost / AllowedServers only)", false)
+    );
+    private final BooleanSetting hiddenGlow = addSetting(
+            new BooleanSetting("HiddenGeodeGlow", "Flag chunks with the dim glow rim of a hidden geode (anti-xray test; same limits)", false)
+    );
+    private final BooleanSetting hiddenLight = addSetting(
+            new BooleanSetting("HiddenLight", "Flag chunks with light sources the shown blocks do not explain (anti-xray test; same limits)", false)
+    );
+
     private final Set<Long> scannedChunks = new HashSet<>();
     private final Map<Long, SusChunk> susChunks = new HashMap<>();
     private int evictTimer;
@@ -174,6 +184,9 @@ public class ChunkFinderModule extends Module {
         detectSpawners.onChanged(v -> rescan.run());
         detectSigns.onChanged(v -> rescan.run());
         minBlocks.onChanged(v -> rescan.run());
+        hiddenPalette.onChanged(v -> rescan.run());
+        hiddenGlow.onChanged(v -> rescan.run());
+        hiddenLight.onChanged(v -> rescan.run());
     }
 
     @EventHandler
@@ -518,6 +531,41 @@ public class ChunkFinderModule extends Module {
                             ? spawnerGroupLine(sum, spawnerTypes)
                             : groupLine(group, sum, counts);
                     lines.add(new Line(text, group.color, sum));
+                }
+            }
+        }
+
+        // Anti-xray test detectors (only where the test tool may run)
+        MinecraftClient hmc = getMc();
+        if ((hiddenPalette.get() || hiddenGlow.get() || hiddenLight.get()) && hmc != null && hmc.world != null) {
+            HiddenLightFinderModule gate = com.neonclient.NeonClient.getInstance() == null ? null
+                    : com.neonclient.NeonClient.getInstance().getModuleManager().get(HiddenLightFinderModule.class);
+            if (gate != null && gate.isAllowedHere(hmc)) {
+                int lo = limitY ? -64 : -64;
+                int hi = limitY ? yCap : 320;
+                if (hiddenPalette.get()) {
+                    var marks = HiddenLightFinderModule.scanPalette(chunk, cx, cz);
+                    if (!marks.isEmpty()) {
+                        lines.add(new Line("Hidden amethyst (palette) x" + marks.size(), 0xFFC084FC, marks.size() * 5));
+                        sumY += marks.get(0).getCenter().y;
+                        ySamples++;
+                    }
+                }
+                if (hiddenGlow.get()) {
+                    var marks = HiddenLightFinderModule.scanGlow(hmc, chunk, cx, cz, lo, hi, 12);
+                    if (!marks.isEmpty()) {
+                        lines.add(new Line("Hidden geode glow x" + marks.size(), 0xFFC084FC, marks.size()));
+                        sumY += marks.get(0).getCenter().y;
+                        ySamples++;
+                    }
+                }
+                if (hiddenLight.get()) {
+                    var marks = HiddenLightFinderModule.scan(hmc, chunk, cx, cz, lo, hi);
+                    if (!marks.isEmpty()) {
+                        lines.add(new Line("Hidden light source x" + marks.size(), 0xFFC084FC, marks.size()));
+                        sumY += marks.get(0).getCenter().y;
+                        ySamples++;
+                    }
                 }
             }
         }

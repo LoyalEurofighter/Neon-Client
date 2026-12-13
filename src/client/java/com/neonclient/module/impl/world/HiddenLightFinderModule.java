@@ -74,7 +74,8 @@ public class HiddenLightFinderModule extends Module {
         });
     }
 
-    private boolean allowedHere(MinecraftClient mc) {
+    /** Singleplayer, localhost/LAN or a server listed in AllowedServers. Also used by ChunkFinder. */
+    public boolean isAllowedHere(MinecraftClient mc) {
         if (mc.isInSingleplayer()) {
             return true;
         }
@@ -112,7 +113,7 @@ public class HiddenLightFinderModule extends Module {
         if (mc == null || mc.player == null || mc.world == null) {
             return;
         }
-        if (!allowedHere(mc)) {
+        if (!isAllowedHere(mc)) {
             if (!warned) {
                 warned = true;
                 ChatUtils.warn("HiddenLightFinder only runs in singleplayer, on localhost/LAN or on servers in AllowedServers.");
@@ -145,8 +146,8 @@ public class HiddenLightFinderModule extends Module {
         }
         found.put(key, switch (method.get()) {
             case PALETTE -> scanPalette(chunk, cx, cz);
-            case GEODE_GLOW -> scanGlow(mc, chunk, cx, cz);
-            default -> scan(mc, chunk, cx, cz);
+            case GEODE_GLOW -> scanGlow(mc, chunk, cx, cz, minY.getInt(), maxY.getInt(), minCells.getInt());
+            default -> scan(mc, chunk, cx, cz, minY.getInt(), maxY.getInt());
         });
     }
 
@@ -161,13 +162,11 @@ public class HiddenLightFinderModule extends Module {
      * neighbour is as bright or brighter. (Light spreads downhill from a source, so lit blocks that only receive
      * light always have a brighter neighbour.)
      */
-    private List<Box> scan(MinecraftClient mc, WorldChunk chunk, int cx, int cz) {
+    static List<Box> scan(MinecraftClient mc, WorldChunk chunk, int cx, int cz, int lo, int hi) {
         List<Box> out = new ArrayList<>();
         ChunkSection[] sections = chunk.getSectionArray();
         BlockPos.Mutable p = new BlockPos.Mutable();
         BlockPos.Mutable n = new BlockPos.Mutable();
-        int lo = minY.getInt();
-        int hi = maxY.getInt();
         for (int i = 0; i < sections.length; i++) {
             ChunkSection section = sections[i];
             int baseY = chunk.getBottomY() + (i << 4);
@@ -218,7 +217,7 @@ public class HiddenLightFinderModule extends Module {
      * PALETTE: a section's palette (the list of block types it uses) can still name block types that the shown block
      * data no longer contains. If it names amethyst buds / clusters but none are shown, they were hidden.
      */
-    private List<Box> scanPalette(WorldChunk chunk, int cx, int cz) {
+    static List<Box> scanPalette(WorldChunk chunk, int cx, int cz) {
         List<Box> out = new ArrayList<>();
         ChunkSection[] sections = chunk.getSectionArray();
         for (int i = 0; i < sections.length; i++) {
@@ -245,13 +244,13 @@ public class HiddenLightFinderModule extends Module {
      * GEODE_GLOW: the rim of a geode's inside shows as air with no light, next to air at light 4 (large buds), where
      * nothing around is brighter than 4. Enough of those cells in one chunk make a hit.
      */
-    private List<Box> scanGlow(MinecraftClient mc, WorldChunk chunk, int cx, int cz) {
+    static List<Box> scanGlow(MinecraftClient mc, WorldChunk chunk, int cx, int cz, int yLo, int yHi, int minCells) {
         List<Box> cells = new ArrayList<>();
         ChunkSection[] sections = chunk.getSectionArray();
         BlockPos.Mutable p = new BlockPos.Mutable();
         BlockPos.Mutable n = new BlockPos.Mutable();
-        int lo = Math.max(-58, minY.getInt());
-        int hi = Math.min(30, maxY.getInt());
+        int lo = Math.max(-58, yLo);
+        int hi = Math.min(30, yHi);
         for (int i = 0; i < sections.length; i++) {
             ChunkSection section = sections[i];
             int baseY = chunk.getBottomY() + (i << 4);
@@ -294,13 +293,13 @@ public class HiddenLightFinderModule extends Module {
                 }
             }
         }
-        return cells.size() >= minCells.getInt() ? cells : new ArrayList<>();
+        return cells.size() >= minCells ? cells : new ArrayList<>();
     }
 
     @EventHandler
     private void onRender3D(Render3DEvent event) {
         MinecraftClient mc = getMc();
-        if (mc == null || mc.player == null || found.isEmpty() || !allowedHere(mc)) {
+        if (mc == null || mc.player == null || found.isEmpty() || !isAllowedHere(mc)) {
             return;
         }
         List<Box> all = new ArrayList<>();
