@@ -108,6 +108,14 @@ public class ClickGuiScreen extends Screen {
     private Module editingModule = null;
 
     private String searchQuery = "";
+
+    /** Resets all ClickGUI category panel positions, collapse states, and search window layout. */
+    public static void resetPanelLayout() {
+        PANEL_STATES.clear();
+        Z_ORDER.clear();
+        searchPanelX = -1;
+        searchPanelY = -1;
+    }
     private boolean searchFocused = false;
     private String modalInput = "";
     private boolean modalInputFocused = false;

@@ -682,3 +682,53 @@ test('Batch 1: worlds backup/migrator, exports viewer, packs export/bulk/local, 
   assert.equal(offProfile.loaderVersion, '0.16.10');
 });
 
+test('Feature #66: autoUpdatePackModsOnLaunch updates Modrinth mods on launch and respects offline/disabled flags', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const crypto = require('node:crypto');
+  const { createZipBuffer } = require('../src/main/zipUtils');
+  const pt = require('../src/main/powerTools');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-f66-'));
+  const gameDir = path.join(tmp, 'pack');
+  fs.mkdirSync(path.join(gameDir, 'mods'), { recursive: true });
+
+  const oldBuf = createZipBuffer([{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id: 'lithium', version: '0.14.0' })) }]);
+  const newBuf = createZipBuffer([{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id: 'lithium', version: '0.14.3' })) }]);
+  const oldSha1 = crypto.createHash('sha1').update(oldBuf).digest('hex');
+  const newSha1 = crypto.createHash('sha1').update(newBuf).digest('hex');
+  fs.writeFileSync(path.join(gameDir, 'mods', 'lithium-0.14.0.jar'), oldBuf);
+
+  // Skips when offline or disabled
+  const skippedOff = await pt.autoUpdatePackModsOnLaunch(gameDir, '1.21.11', { offline: true });
+  assert.equal(skippedOff.skipped, true);
+  const skippedDis = await pt.autoUpdatePackModsOnLaunch(gameDir, '1.21.11', { enabled: false });
+  assert.equal(skippedDis.skipped, true);
+
+  // Updates automatically when enabled and online
+  const res = await pt.autoUpdatePackModsOnLaunch(gameDir, '1.21.11', {
+    enabled: true,
+    packEnabled: true,
+    offline: false,
+    snapshotsRoot: path.join(tmp, 'snaps'),
+    packId: 'p66',
+    fetchFn: async () => ({
+      ok: true,
+      json: async () => ({
+        [oldSha1]: {
+          id: 'v2',
+          project_id: 'lithium-proj',
+          version_number: '0.14.3',
+          files: [{ primary: true, filename: 'lithium-0.14.3.jar', url: 'https://cdn.test/lithium-0.14.3.jar', size: newBuf.length, hashes: { sha1: newSha1 } }],
+        },
+      }),
+    }),
+    downloadFn: async (_url, dst) => fs.writeFileSync(dst, newBuf),
+  });
+  assert.equal(res.skipped, false);
+  assert.equal(res.updated.length, 1);
+  assert.ok(fs.existsSync(path.join(gameDir, 'mods', 'lithium-0.14.3.jar')));
+  assert.ok(!fs.existsSync(path.join(gameDir, 'mods', 'lithium-0.14.0.jar')));
+});
+
+

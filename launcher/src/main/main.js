@@ -1216,6 +1216,19 @@ function registerIpc() {
       }
     }
 
+    // Step 1.5: Auto-update Modrinth mods inside the active modpack on every launch (Feature #66)
+    if (!fastOfflineMode && config.autoUpdatePackMods !== false && activePack.autoUpdateMods !== false) {
+      emitProgress({ stage: 'mods', label: 'Checking modpack mods for updates...', percent: 12 });
+      await powerTools.autoUpdatePackModsOnLaunch(gameDir, targetMcVersion, {
+        enabled: config.autoUpdatePackMods !== false,
+        packEnabled: activePack.autoUpdateMods !== false,
+        offline: fastOfflineMode,
+        snapshotsRoot: getSnapshotsDir(),
+        packId: activePack.id,
+        log: emitLog,
+      });
+    }
+
     // Step 2: Sync Fabric API + Neon Performance Pack if this pack uses the performance base
     if (activePack.usePerformanceBase) {
       if (fastOfflineMode) {

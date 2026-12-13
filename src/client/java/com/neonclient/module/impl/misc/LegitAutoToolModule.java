@@ -21,7 +21,10 @@ public class LegitAutoToolModule extends Module {
             new NumberSetting("DelayTicks", "Ticks to wait while mining before switching tool", 2.0, 0.0, 10.0, 1.0)
     );
     private final BooleanSetting protectLowDurability = addSetting(
-            new BooleanSetting("ProtectTools", "Avoid switching to tools with <= 5 durability remaining", true)
+            new BooleanSetting("ProtectTools", "Avoid switching to or breaking tools below MinDurability", true)
+    );
+    private final NumberSetting minDurability = addSetting(
+            new NumberSetting("MinDurability", "Minimum remaining durability before guarding a tool", 5.0, 1.0, 50.0, 1.0)
     );
     private final BooleanSetting switchBack = addSetting(
             new BooleanSetting("SwitchBack", "Return to previous hotbar slot after releasing attack", true)
@@ -32,6 +35,12 @@ public class LegitAutoToolModule extends Module {
 
     public LegitAutoToolModule() {
         super("LegitAutoTool", "Hotbar-only auto tool switcher with delay and durability guard", Category.WIND);
+        minDurability.visibleWhen(protectLowDurability::get);
+    }
+
+    public static boolean isBelowDurabilityGuard(int damage, int maxDamage, int minRemaining) {
+        if (maxDamage <= 0) return false;
+        return (maxDamage - damage) <= Math.max(1, minRemaining);
     }
 
     @EventHandler
@@ -62,8 +71,10 @@ public class LegitAutoToolModule extends Module {
         }
 
         int current = mc.player.getInventory().getSelectedSlot();
+        ItemStack currentStack = mc.player.getInventory().getStack(current);
+        boolean currentGuarded = isNearlyBroken(currentStack);
         int bestSlot = current;
-        float bestSpeed = scoreSlot(mc.player.getInventory().getStack(current), state);
+        float bestSpeed = currentGuarded ? -1.0f : scoreSlot(currentStack, state);
 
         for (int slot = 0; slot < 9; slot++) {
             ItemStack stack = mc.player.getInventory().getStack(slot);
@@ -97,11 +108,10 @@ public class LegitAutoToolModule extends Module {
     }
 
     private boolean isNearlyBroken(ItemStack stack) {
-        if (!protectLowDurability.get() || !stack.isDamageable()) {
+        if (!protectLowDurability.get() || stack == null || !stack.isDamageable()) {
             return false;
         }
-        int remaining = stack.getMaxDamage() - stack.getDamage();
-        return remaining <= 5;
+        return isBelowDurabilityGuard(stack.getDamage(), stack.getMaxDamage(), minDurability.getInt());
     }
 
     @Override

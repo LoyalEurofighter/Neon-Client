@@ -77,11 +77,19 @@ public class CommandManager {
                 }
             }
             case "gui", "clickgui" -> {
-                MinecraftClient mc = MinecraftClient.getInstance();
-                if (mc != null) {
-                    mc.execute(() -> mc.setScreen(new com.neonclient.ui.clickgui.ClickGuiScreen(null)));
+                if (args.length > 0 && args[0].equalsIgnoreCase("reset")) {
+                    com.neonclient.ui.clickgui.ClickGuiScreen.resetPanelLayout();
+                    ChatUtils.info("Reset ClickGUI panel layout to defaults.");
+                } else {
+                    MinecraftClient mc = MinecraftClient.getInstance();
+                    if (mc != null) {
+                        mc.execute(() -> mc.setScreen(new com.neonclient.ui.clickgui.ClickGuiScreen(null)));
+                    }
                 }
             }
+            case "calc" -> handleCalc(args);
+            case "ping" -> handlePing();
+            case "tps" -> handleTps();
             case "storage" -> handleStorage(args);
             case "seed" -> handleSeed(args);
             case "waypoint", "wp" -> handleWaypoint(args);
@@ -100,6 +108,149 @@ public class CommandManager {
             default -> ChatUtils.error("Unknown command '." + cmd + "'. Run .help for commands.");
         }
         return true;
+    }
+
+    private void handleCalc(String[] args) {
+        if (args.length == 0) {
+            ChatUtils.warn("Usage: .calc <expr> | .calc nether <x> <z> | .calc overworld <x> <z>");
+            return;
+        }
+        if ((args[0].equalsIgnoreCase("nether") || args[0].equalsIgnoreCase("n")) && args.length >= 3) {
+            try {
+                double x = Double.parseDouble(args[1]);
+                double z = Double.parseDouble(args[2]);
+                ChatUtils.info(String.format(Locale.ROOT, "Overworld (%.1f, %.1f) -> Nether (%.1f, %.1f)", x, z, x / 8.0, z / 8.0));
+            } catch (NumberFormatException e) {
+                ChatUtils.error("Invalid coordinates for .calc nether.");
+            }
+            return;
+        }
+        if ((args[0].equalsIgnoreCase("overworld") || args[0].equalsIgnoreCase("ow")) && args.length >= 3) {
+            try {
+                double x = Double.parseDouble(args[1]);
+                double z = Double.parseDouble(args[2]);
+                ChatUtils.info(String.format(Locale.ROOT, "Nether (%.1f, %.1f) -> Overworld (%.1f, %.1f)", x, z, x * 8.0, z * 8.0));
+            } catch (NumberFormatException e) {
+                ChatUtils.error("Invalid coordinates for .calc overworld.");
+            }
+            return;
+        }
+        String expr = String.join(" ", args);
+        try {
+            double result = evaluateCalcExpression(expr);
+            if (Math.abs(result - Math.rint(result)) < 1e-9) {
+                ChatUtils.info(expr + " = " + (long) Math.rint(result));
+            } else {
+                ChatUtils.info(String.format(Locale.ROOT, "%s = %.4f", expr, result));
+            }
+        } catch (IllegalArgumentException e) {
+            ChatUtils.error("Calc error: " + e.getMessage());
+        }
+    }
+
+    /** Safe pure-Java arithmetic parser supporting +, -, *, /, ^, parentheses, and unary minus. */
+    public static double evaluateCalcExpression(String expression) {
+        if (expression == null || expression.isBlank()) {
+            throw new IllegalArgumentException("Empty expression");
+        }
+        return new CalcParser(expression).parse();
+    }
+
+    private static final class CalcParser {
+        private final String s;
+        private int pos = 0;
+
+        CalcParser(String s) { this.s = s; }
+
+        double parse() {
+            double v = parseExpr();
+            skipSpaces();
+            if (pos < s.length()) {
+                throw new IllegalArgumentException("Unexpected character '" + s.charAt(pos) + "'");
+            }
+            return v;
+        }
+
+        private void skipSpaces() {
+            while (pos < s.length() && Character.isWhitespace(s.charAt(pos))) pos++;
+        }
+
+        private double parseExpr() {
+            double v = parseTerm();
+            while (true) {
+                skipSpaces();
+                if (pos < s.length() && s.charAt(pos) == '+') { pos++; v += parseTerm(); }
+                else if (pos < s.length() && s.charAt(pos) == '-') { pos++; v -= parseTerm(); }
+                else break;
+            }
+            return v;
+        }
+
+        private double parseTerm() {
+            double v = parsePower();
+            while (true) {
+                skipSpaces();
+                if (pos < s.length() && s.charAt(pos) == '*') { pos++; v *= parsePower(); }
+                else if (pos < s.length() && s.charAt(pos) == '/') {
+                    pos++;
+                    double d = parsePower();
+                    if (d == 0.0) throw new IllegalArgumentException("Division by zero");
+                    v /= d;
+                } else break;
+            }
+            return v;
+        }
+
+        private double parsePower() {
+            double v = parseFactor();
+            skipSpaces();
+            if (pos < s.length() && s.charAt(pos) == '^') {
+                pos++;
+                v = Math.pow(v, parsePower());
+            }
+            return v;
+        }
+
+        private double parseFactor() {
+            skipSpaces();
+            if (pos < s.length() && s.charAt(pos) == '+') { pos++; return parseFactor(); }
+            if (pos < s.length() && s.charAt(pos) == '-') { pos++; return -parseFactor(); }
+            if (pos < s.length() && s.charAt(pos) == '(') {
+                pos++;
+                double v = parseExpr();
+                skipSpaces();
+                if (pos >= s.length() || s.charAt(pos) != ')') {
+                    throw new IllegalArgumentException("Missing closing parenthesis");
+                }
+                pos++;
+                return v;
+            }
+            int start = pos;
+            while (pos < s.length() && (Character.isDigit(s.charAt(pos)) || s.charAt(pos) == '.')) pos++;
+            if (start == pos) throw new IllegalArgumentException("Expected number at position " + pos);
+            return Double.parseDouble(s.substring(start, pos));
+        }
+    }
+
+    private void handlePing() {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.player == null || mc.getNetworkHandler() == null) {
+            ChatUtils.warn("Not connected to a world.");
+            return;
+        }
+        var entry = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+        int ping = entry != null ? entry.getLatency() : 0;
+        String brand = mc.getNetworkHandler().getBrand();
+        ChatUtils.info("Ping: " + ping + " ms" + (brand != null && !brand.isBlank() ? " | Server: " + brand : ""));
+    }
+
+    private void handleTps() {
+        com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+        float tps = (neon != null && neon.getTpsTracker() != null) ? neon.getTpsTracker().getTps() : 20.0f;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        String brand = (mc != null && mc.getNetworkHandler() != null && mc.getNetworkHandler().getBrand() != null)
+                ? mc.getNetworkHandler().getBrand() : "Local";
+        ChatUtils.info(String.format(Locale.ROOT, "Server TPS: %.2f | Brand: %s", tps, brand));
     }
 
     private void handleSeed(String[] args) {

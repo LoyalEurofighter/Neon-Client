@@ -44,7 +44,10 @@
     "AdvancementToastAccessor",
     "ItemEntityRendererMixin",
     "FogRendererMixin",
-    "ChatScreenMixin"
+    "ChatScreenMixin",
+    "ParticleManagerMixin",
+    "EntityRenderManagerMixin",
+    "ChestBlockEntityRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

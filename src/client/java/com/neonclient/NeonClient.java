@@ -116,6 +116,20 @@ import com.neonclient.module.impl.render.WaypointsModule;
 import com.neonclient.module.impl.render.ZoomModule;
 import com.neonclient.waypoint.StashLogManager;
 import com.neonclient.waypoint.WaypointManager;
+import com.neonclient.module.impl.combat.MaceWindChargeComboModule;
+import com.neonclient.module.impl.misc.AntiAfkModule;
+import com.neonclient.module.impl.player.HotbarRefillModule;
+import com.neonclient.module.impl.player.QuickSortModule;
+import com.neonclient.module.impl.render.ChunkBorderToggleModule;
+import com.neonclient.module.impl.render.ElytraDurabilityAlertModule;
+import com.neonclient.module.impl.render.EntityCullingModule;
+import com.neonclient.module.impl.render.FastChestModule;
+import com.neonclient.module.impl.render.LightLevelOverlayModule;
+import com.neonclient.module.impl.render.ParticleLimiterModule;
+import com.neonclient.module.impl.render.SpawnerRadiusPreviewModule;
+import com.neonclient.module.impl.render.VillagerTradePeekModule;
+import com.neonclient.module.impl.render.WeatherParticlesOffModule;
+import com.neonclient.module.impl.world.AntiGhostBlockModule;
 import com.neonclient.module.impl.world.AutoDebrisMinerModule;
 import com.neonclient.module.impl.world.AutoFarmModule;
 import com.neonclient.module.impl.world.AutoMineModule;
@@ -123,6 +137,7 @@ import com.neonclient.module.impl.world.ChunkFinderModule;
 import com.neonclient.module.impl.world.NukerModule;
 import com.neonclient.module.impl.world.ScaffoldModule;
 import com.neonclient.module.impl.world.SeedMinerModule;
+import com.neonclient.module.impl.world.SeedStructureFinderModule;
 import com.neonclient.module.impl.world.XrayModule;
 import com.neonclient.ui.hud.HudRenderer;
 import com.neonclient.util.TpsTracker;
@@ -236,6 +251,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new ChatCopyButtonModule());
         moduleManager.register(new MentionAlertModule());
         moduleManager.register(new AutoGGModule());
+        moduleManager.register(new AntiAfkModule());
 
         // Render
         HudModule hud = moduleManager.register(new HudModule());
@@ -295,6 +311,15 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new AspectRatioModule());
         moduleManager.register(new FreeLookModule());
         moduleManager.register(new SmoothZoomScrollModule());
+        moduleManager.register(new ParticleLimiterModule());
+        moduleManager.register(new EntityCullingModule());
+        moduleManager.register(new FastChestModule());
+        moduleManager.register(new WeatherParticlesOffModule());
+        moduleManager.register(new ElytraDurabilityAlertModule());
+        moduleManager.register(new VillagerTradePeekModule());
+        moduleManager.register(new SpawnerRadiusPreviewModule());
+        moduleManager.register(new ChunkBorderToggleModule());
+        moduleManager.register(new LightLevelOverlayModule());
 
         // Player
         moduleManager.register(new AutoSprintModule());
@@ -304,6 +329,8 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new AutoEatModule());
         moduleManager.register(new AutoFishModule());
         moduleManager.register(new NoFallModule());
+        moduleManager.register(new HotbarRefillModule());
+        moduleManager.register(new QuickSortModule());
 
         // Movement
         moduleManager.register(new StepModule());
@@ -329,6 +356,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new NoHitDelayModule());
         moduleManager.register(new ShieldBreakerModule());
         moduleManager.register(new MaceSwapModule());
+        moduleManager.register(new MaceWindChargeComboModule());
 
         // World
         moduleManager.register(new XrayModule());
@@ -339,6 +367,8 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new SeedMinerModule());
         moduleManager.register(new AutoDebrisMinerModule());
         moduleManager.register(new AutoFarmModule());
+        moduleManager.register(new AntiGhostBlockModule());
+        moduleManager.register(new SeedStructureFinderModule());
     }
 
     public EventBus getEventBus() {

@@ -37,10 +37,20 @@ import com.neonclient.module.impl.render.SaturationHudModule;
 import com.neonclient.module.impl.render.ShulkerPeekModule;
 import com.neonclient.module.impl.render.SmoothZoomScrollModule;
 import com.neonclient.module.impl.render.SpeedometerHudModule;
+import com.neonclient.module.impl.render.ChunkBorderToggleModule;
+import com.neonclient.module.impl.render.ElytraDurabilityAlertModule;
+import com.neonclient.module.impl.render.EntityCullingModule;
+import com.neonclient.module.impl.render.FastChestModule;
+import com.neonclient.module.impl.render.LightLevelOverlayModule;
+import com.neonclient.module.impl.render.ParticleLimiterModule;
+import com.neonclient.module.impl.render.SpawnerRadiusPreviewModule;
 import com.neonclient.module.impl.render.TargetHudModule;
 import com.neonclient.module.impl.render.TimeWeatherModule;
 import com.neonclient.module.impl.render.ViewModelModule;
+import com.neonclient.module.impl.render.VillagerTradePeekModule;
 import com.neonclient.module.impl.render.WaypointsModule;
+import com.neonclient.module.impl.render.WeatherParticlesOffModule;
+import com.neonclient.module.impl.world.SeedStructureFinderModule;
 import com.neonclient.util.RenderEnvironmentState;
 import org.junit.jupiter.api.Test;
 
@@ -93,6 +103,16 @@ class PanicQualityGateTest {
         mm.register(new ChatCopyButtonModule());
         mm.register(new MentionAlertModule());
         mm.register(new AutoGGModule());
+        mm.register(new ParticleLimiterModule());
+        mm.register(new EntityCullingModule());
+        mm.register(new FastChestModule());
+        mm.register(new WeatherParticlesOffModule());
+        mm.register(new ElytraDurabilityAlertModule());
+        mm.register(new VillagerTradePeekModule());
+        mm.register(new SpawnerRadiusPreviewModule());
+        mm.register(new ChunkBorderToggleModule());
+        mm.register(new LightLevelOverlayModule());
+        mm.register(new SeedStructureFinderModule());
 
         for (Module m : mm.getAll()) {
             mm.setEnabled(m, true);

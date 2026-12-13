@@ -1,6 +1,6 @@
-# Neon Client & Launcher — Master Feature Plan (65 Items)
+# Neon Client & Launcher — Master Feature Plan (66 Items)
 
-Comprehensive, codebase-aligned feature plan for **Neon Client** (MC 1.21.11 Fabric, currently 109 registered modules) and **Neon Client Launcher**.
+Comprehensive, codebase-aligned feature plan for **Neon Client** (MC 1.21.11 Fabric, currently 124 registered modules) and **Neon Client Launcher**.
 
 > **Project Rules**
 > - Every addition must be planned first and approved before implementation (`rule.md`).
@@ -61,46 +61,52 @@ Comprehensive, codebase-aligned feature plan for **Neon Client** (MC 1.21.11 Fab
 38. [x] **`MentionAlertModule`** — Highlight your own username (or aliases) in chat with a sound ping.
 39. [x] **`AutoGGModule`** — Configurable delayed `"gg"` on match-end chat triggers.
 40. [x] **`ClickGuiKeybindSearch`** — Search modules by their bound key in ClickGUI `SEARCH` (e.g. `bind:R`).
-41. **`ClickGuiResetLayoutCommand`** — `.gui reset` command to restore default panel positions if dragged off-screen.
-42. **In-Game `.calc <expr>` Command** — Quick math & Nether/Overworld coordinate calculator in `CommandManager`.
-43. **In-Game `.ping` & `.tps` Command** — Print current latency, TPS, and server brand to local chat.
+41. [x] **`ClickGuiResetLayoutCommand`** — `.gui reset` command to restore default panel positions if dragged off-screen.
+42. [x] **In-Game `.calc <expr>` Command** — Quick math & Nether/Overworld coordinate calculator in `CommandManager`.
+43. [x] **In-Game `.ping` & `.tps` Command** — Print current latency, TPS, and server brand to local chat.
 
 ---
 
 ## D. Client — Performance & Stutter Guards (`Client-Only / Legit`)
 
-44. **`ParticleLimiterModule`** — Cap excessive explosion, potion, and totem particles during heavy PvP.
-45. **`EntityCullingModule`** — Skip rendering entities behind walls/outside frustum when enabled.
-46. **`FastChestModule`** — Option to render chests as static blocks (skipping lid animation) for FPS in storage rooms.
-47. **`WeatherParticlesOffModule`** — Disable rain/snow splash particles while keeping sky state intact.
+44. [x] **`ParticleLimiterModule`** — Cap excessive explosion, potion, and totem particles during heavy PvP.
+45. [x] **`EntityCullingModule`** — Skip rendering entities behind walls/outside frustum when enabled.
+46. [x] **`FastChestModule`** — Option to render chests as static blocks (skipping lid animation) for FPS in storage rooms.
+47. [x] **`WeatherParticlesOffModule`** — Disable rain/snow splash particles while keeping sky state intact.
 
 ---
 
 ## E. Client — SMP & Survival Utilities (`SMP Utility`)
 
-48. **`HotbarRefillModule`** — Auto-refill empty hotbar slots from matching stacks in inventory.
-49. **`AntiGhostBlockModule`** — Hotkey to re-sync nearby blocks with the server when desynced.
-50. **`ChestStealer / QuickSortModule`** — Hotkey to sort inventory/chest items by category/ID.
-51. **`AutoToolDurabilityGuard`** — Extend `LegitAutoToolModule` to avoid breaking tools below 5 durability.
-52. **`SafeScaffoldEdgeHighlight`** — Highlight the block face you're about to place on when bridging.
-53. **`ElytraDurabilityAlert`** — Loud audio + screen flash when equipped Elytra drops below 15 durability.
-54. **`VillagerTradePeekModule`** — Show enchanted book/trade summary above villager nametags when hovered.
-55. **`SpawnerRadiusPreviewModule`** — Draw the 16-block activation sphere & 9×9×9 spawn box around spawners.
-56. **`ChunkBorderToggleModule`** — Clean neon chunk-border overlay (without full F3+G clutter).
-57. **`LightLevelOverlayModule`** — Show red/yellow `X` markers on blocks where hostile mobs can spawn (`light == 0`).
+48. [x] **`HotbarRefillModule`** — Auto-refill empty hotbar slots from matching stacks in inventory.
+49. [x] **`AntiGhostBlockModule`** — Hotkey to re-sync nearby blocks with the server when desynced.
+50. [x] **`ChestStealer / QuickSortModule`** — Hotkey to sort inventory/chest items by category/ID.
+51. [x] **`AutoToolDurabilityGuard`** — Extend `LegitAutoToolModule` to avoid breaking tools below 5 durability.
+52. [x] **`SafeScaffoldEdgeHighlight`** — Highlight the block face you're about to place on when bridging.
+53. [x] **`ElytraDurabilityAlert`** — Loud audio + screen flash when equipped Elytra drops below 15 durability.
+54. [x] **`VillagerTradePeekModule`** — Show enchanted book/trade summary above villager nametags when hovered.
+55. [x] **`SpawnerRadiusPreviewModule`** — Draw the 16-block activation sphere & 9×9×9 spawn box around spawners.
+56. [x] **`ChunkBorderToggleModule`** — Clean neon chunk-border overlay (without full F3+G clutter).
+57. [x] **`LightLevelOverlayModule`** — Show red/yellow `X` markers on blocks where hostile mobs can spawn (`light == 0`).
 
 ---
 
 ## F. Client — Anticheat-Lab / High-Risk (`Anticheat-Lab / High-Risk`)
 
-58. **`AutoTotemStrictMode`** — Add inventory-open & packet-pacing options to `AutoTotemModule`.
-59. **`CriticalsPacketMode`** — Add GrimAC-benchmarked mini-jump vs packet mode selector in `CriticalsModule`.
-60. **`VelocityHorizontalVertical`** — Independent H/V knockback % sliders + GrimAC test row.
-61. **`MaceWindChargeCombo`** — Optional timed `KeyWindCharge` + `MaceSwap` sequence with configurable tick delay.
-62. **`ScaffoldTowerPacing`** — Configurable tower-jump delay & rotation smoothing for `ScaffoldModule`.
-63. **`AutoEatHealthThreshold`** — Trigger `AutoEatModule` on low HP as well as low hunger.
-64. **`AntiAfkModule`** — Randomized micro-look/sneak/jump intervals for local/private server testing.
-65. **`SeedStructureFinderModule`** — Experimental unloaded structure/biome lookup (strongholds, bastions, fortresses, trial chambers) extending `SeedMiner`.
+58. [x] **`AutoTotemStrictMode`** — Add inventory-open & packet-pacing options to `AutoTotemModule`.
+59. [x] **`CriticalsPacketMode`** — Add GrimAC-benchmarked mini-jump vs packet mode selector in `CriticalsModule`.
+60. [x] **`VelocityHorizontalVertical`** — Independent H/V knockback % sliders + GrimAC test row.
+61. [x] **`MaceWindChargeCombo`** — Optional timed `KeyWindCharge` + `MaceSwap` sequence with configurable tick delay.
+62. [x] **`ScaffoldTowerPacing`** — Configurable tower-jump delay & rotation smoothing for `ScaffoldModule`.
+63. [x] **`AutoEatHealthThreshold`** — Trigger `AutoEatModule` on low HP as well as low hunger.
+64. [x] **`AntiAfkModule`** — Randomized micro-look/sneak/jump intervals for local/private server testing.
+65. [x] **`SeedStructureFinderModule`** — Experimental unloaded structure/biome lookup (strongholds, bastions, fortresses, trial chambers) extending `SeedMiner`.
+
+---
+
+## G. Launcher — Auto-Update on Launch (`launcher/`)
+
+66. [x] **Auto-Update Modpack Mods on Every Launch** — Automatically update Modrinth mods inside the active modpack before launching Minecraft (with global Settings & per-pack Inspector toggles, skipped when Offline/Localhost Fast-Launch is enabled).
 
 ---
 

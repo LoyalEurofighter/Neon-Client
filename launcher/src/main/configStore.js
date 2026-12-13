@@ -24,6 +24,7 @@ function getDefaultConfig() {
     uiScale: 100,
     handheldMode: false,
     autoJava: true,
+    autoUpdatePackMods: true,
     fastLaunchLocalhost: true,
     offlineMode: false,
     screenshotTags: {},

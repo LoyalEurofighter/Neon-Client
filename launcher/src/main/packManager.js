@@ -186,6 +186,7 @@ class PackManager {
       source: 'custom',
       includeNeonClient: Boolean(includeNeonClient),
       usePerformanceBase: Boolean(usePerformanceBase),
+      autoUpdateMods: true,
       javaRuntimeId: String(javaRuntimeId || ''),
       bannerColor: String(bannerColor || ''),
       gameDir,
@@ -207,6 +208,7 @@ class PackManager {
     if (!pack) throw new Error('Modpack not found.');
     if (typeof patch.includeNeonClient === 'boolean') pack.includeNeonClient = patch.includeNeonClient;
     if (typeof patch.usePerformanceBase === 'boolean') pack.usePerformanceBase = patch.usePerformanceBase;
+    if (typeof patch.autoUpdateMods === 'boolean') pack.autoUpdateMods = patch.autoUpdateMods;
     if (typeof patch.javaRuntimeId === 'string') pack.javaRuntimeId = patch.javaRuntimeId;
     if (typeof patch.bannerColor === 'string') pack.bannerColor = patch.bannerColor;
     if (typeof patch.name === 'string' && patch.name.trim() && pack.id !== BUILTIN_PACK_ID) {

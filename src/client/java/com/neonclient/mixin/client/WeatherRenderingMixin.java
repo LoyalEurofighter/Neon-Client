@@ -44,6 +44,15 @@ public abstract class WeatherRenderingMixin {
     ) {
         if (RenderEnvironmentState.shouldSuppressPrecipitation()) {
             ci.cancel();
+            return;
+        }
+        com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+        if (neon != null) {
+            com.neonclient.module.impl.render.WeatherParticlesOffModule mod =
+                    neon.getModuleManager().get(com.neonclient.module.impl.render.WeatherParticlesOffModule.class);
+            if (mod != null && mod.shouldSuppressSplash()) {
+                ci.cancel();
+            }
         }
     }
 }

@@ -971,6 +971,49 @@ async function applyModrinthModUpdates(
   return { updated, failed };
 }
 
+async function autoUpdatePackModsOnLaunch(
+  gameDir,
+  mcVersion,
+  {
+    enabled = true,
+    packEnabled = true,
+    offline = false,
+    snapshotsRoot = '',
+    packId = 'instance',
+    fetchFn = globalThis.fetch,
+    downloadFn = downloadFile,
+    log = null,
+  } = {}
+) {
+  if (!enabled || !packEnabled || offline) {
+    return { skipped: true, reason: offline ? 'offline' : 'disabled', checked: 0, updated: [], failed: [] };
+  }
+  try {
+    const check = await checkModrinthModUpdates(gameDir, mcVersion, { fetchFn });
+    if (!check.updates.length) {
+      if (log) log(`Auto-update mods: all ${check.checked} Modrinth mod(s) are up to date.`);
+      return { skipped: false, checked: check.checked, updated: [], failed: [] };
+    }
+    if (log) log(`Auto-updating ${check.updates.length} Modrinth mod(s) in modpack before launch...`);
+    const applied = await applyModrinthModUpdates(gameDir, check.updates, {
+      createBackup: true,
+      snapshotsRoot,
+      packId,
+      downloadFn,
+    });
+    if (log) {
+      log(
+        `Auto-updated ${applied.updated.length} mod(s)${applied.failed.length ? ` (${applied.failed.length} failed)` : ''}.`,
+        applied.failed.length ? 'warn' : 'success'
+      );
+    }
+    return { skipped: false, checked: check.checked, updated: applied.updated, failed: applied.failed };
+  } catch (err) {
+    if (log) log(`Auto-update modpack mods skipped (${err.message}).`, 'warn');
+    return { skipped: true, reason: 'error', error: err.message, checked: 0, updated: [], failed: [] };
+  }
+}
+
 // ============================================================================
 // 9. World / Save Quick-Backup & Instance Save Migrator
 // ============================================================================
@@ -1188,6 +1231,7 @@ module.exports = {
   sha1File,
   checkModrinthModUpdates,
   applyModrinthModUpdates,
+  autoUpdatePackModsOnLaunch,
   validateWorldName,
   listWorlds,
   backupWorld,

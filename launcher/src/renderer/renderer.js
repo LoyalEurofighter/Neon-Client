@@ -916,6 +916,37 @@ function renderMyPacksAndInspector() {
 
       masterRow.append(masterInfo, mSw);
       insp.appendChild(masterRow);
+
+      // Per-pack toggle for auto-updating Modrinth mods on every launch (#66)
+      const autoRow = document.createElement('div');
+      autoRow.className = `pack-card-row${activePack.autoUpdateMods !== false ? ' active' : ''}`;
+      const autoInfo = document.createElement('div');
+      autoInfo.className = 'pack-mod-info';
+      const aTitle = document.createElement('span');
+      aTitle.className = 'pack-mod-name';
+      aTitle.textContent = 'Auto-Update Modpack Mods on Every Launch';
+      const aDesc = document.createElement('div');
+      aDesc.className = 'pack-mod-desc';
+      aDesc.textContent = 'Check & apply Modrinth updates for all mods in this pack before Minecraft starts.';
+      autoInfo.append(aTitle, aDesc);
+
+      const aSw = document.createElement('label');
+      aSw.className = 'neon-switch';
+      const aInput = document.createElement('input');
+      aInput.type = 'checkbox';
+      aInput.checked = activePack.autoUpdateMods !== false;
+      aInput.addEventListener('change', async (e) => {
+        const res = await api.updatePack(activePack.id, { autoUpdateMods: e.target.checked });
+        state.packsState = res.packs;
+        renderAll();
+      });
+      const aTrack = document.createElement('span');
+      aTrack.className = 'neon-switch-track';
+      aTrack.appendChild(document.createElement('span')).className = 'neon-switch-knob';
+      aSw.append(aInput, aTrack);
+
+      autoRow.append(autoInfo, aSw);
+      insp.appendChild(autoRow);
     }
 
     const meta = state.boot?.companionsMeta || {};
@@ -2063,6 +2094,7 @@ function bindEvents() {
     }
   });
   $('toggle-auto-update-mod').addEventListener('change', (e) => patchConfig({ autoUpdateMod: e.target.checked }));
+  $('toggle-auto-update-pack-mods')?.addEventListener('change', (e) => patchConfig({ autoUpdatePackMods: e.target.checked }));
   $('toggle-auto-check-launcher').addEventListener('change', (e) =>
     patchConfig({ autoCheckLauncherUpdates: e.target.checked })
   );
@@ -2327,6 +2359,8 @@ function applyAppearanceFromConfig() {
   if (scaleVal) scaleVal.textContent = `${scale}%`;
   const autoJava = $('toggle-auto-java');
   if (autoJava) autoJava.checked = cfg.autoJava !== false;
+  const autoPackMods = $('toggle-auto-update-pack-mods');
+  if (autoPackMods) autoPackMods.checked = cfg.autoUpdatePackMods !== false;
   const fastLocal = $('toggle-fast-localhost');
   if (fastLocal) fastLocal.checked = cfg.fastLaunchLocalhost !== false;
   const offlineMode = $('toggle-offline-mode');
