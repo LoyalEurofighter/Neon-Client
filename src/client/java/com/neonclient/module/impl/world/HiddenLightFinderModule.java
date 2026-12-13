@@ -8,6 +8,7 @@ import com.neonclient.module.Category;
 import com.neonclient.module.Module;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.ColorSetting;
+import com.neonclient.setting.EnumSetting;
 import com.neonclient.setting.NumberSetting;
 import com.neonclient.setting.StringSetting;
 import com.neonclient.util.ChatUtils;
@@ -40,6 +41,14 @@ import java.util.Map;
  * Own implementation of the idea; no code from other clients.
  */
 public class HiddenLightFinderModule extends Module {
+    public enum Method { LIGHT_PEAKS, PALETTE, GEODE_GLOW }
+
+    private final EnumSetting<Method> method = addSetting(new EnumSetting<>("Method",
+            "LIGHT_PEAKS = light sources the blocks do not explain, PALETTE = block types the section lists but does not show, GEODE_GLOW = the dim glow edge of a geode",
+            Method.LIGHT_PEAKS));
+    private final NumberSetting minCells = addSetting(
+            new NumberSetting("MinCells", "GEODE_GLOW: glow cells a chunk needs before it counts", 12.0, 1.0, 100.0, 1.0)
+    );
     private final StringSetting allowed = addSetting(new StringSetting(
             "AllowedServers", "Addresses this test tool may run on (comma separated). Singleplayer and localhost always work",
             "localhost,127.0.0.1", 200));
@@ -51,13 +60,18 @@ public class HiddenLightFinderModule extends Module {
     private final BooleanSetting tracers = addSetting(new BooleanSetting("Tracers", "Draw lines to the nearest spots", false));
     private final ColorSetting color = addSetting(new ColorSetting("Color", "Marker color", 0xFFC084FC));
 
-    private final Map<Long, List<BlockPos>> found = new HashMap<>();
+    private final Map<Long, List<Box>> found = new HashMap<>();
     private final ArrayDeque<Long> queue = new ArrayDeque<>();
     private int sinceFill;
     private boolean warned;
 
     public HiddenLightFinderModule() {
-        super("HiddenLightFinder", "Anti-xray test: marks light sources hidden behind fake blocks (own test server / singleplayer only)", Category.WORLD);
+        super("HiddenLightFinder", "Anti-xray test: marks what a server leaks past anti-xray via light / palette data (own test server / singleplayer only)", Category.WORLD);
+        minCells.visibleWhen(() -> method.get() == Method.GEODE_GLOW);
+        method.onChanged(v -> {
+            found.clear();
+            queue.clear();
+        });
     }
 
     private boolean allowedHere(MinecraftClient mc) {
@@ -129,7 +143,11 @@ public class HiddenLightFinderModule extends Module {
         if (chunk == null) {
             return;
         }
-        found.put(key, scan(mc, chunk, cx, cz));
+        found.put(key, switch (method.get()) {
+            case PALETTE -> scanPalette(chunk, cx, cz);
+            case GEODE_GLOW -> scanGlow(mc, chunk, cx, cz);
+            default -> scan(mc, chunk, cx, cz);
+        });
     }
 
     private static int dist2(long key, ChunkPos c) {
@@ -143,8 +161,8 @@ public class HiddenLightFinderModule extends Module {
      * neighbour is as bright or brighter. (Light spreads downhill from a source, so lit blocks that only receive
      * light always have a brighter neighbour.)
      */
-    private List<BlockPos> scan(MinecraftClient mc, WorldChunk chunk, int cx, int cz) {
-        List<BlockPos> out = new ArrayList<>();
+    private List<Box> scan(MinecraftClient mc, WorldChunk chunk, int cx, int cz) {
+        List<Box> out = new ArrayList<>();
         ChunkSection[] sections = chunk.getSectionArray();
         BlockPos.Mutable p = new BlockPos.Mutable();
         BlockPos.Mutable n = new BlockPos.Mutable();
@@ -181,7 +199,7 @@ public class HiddenLightFinderModule extends Module {
                             }
                         }
                         if (peak) {
-                            out.add(p.toImmutable());
+                            out.add(new Box(p.toImmutable()));
                         }
                     }
                 }
@@ -190,24 +208,113 @@ public class HiddenLightFinderModule extends Module {
         return out;
     }
 
+    private static boolean isBud(BlockState state) {
+        var b = state.getBlock();
+        return b == net.minecraft.block.Blocks.SMALL_AMETHYST_BUD || b == net.minecraft.block.Blocks.MEDIUM_AMETHYST_BUD
+                || b == net.minecraft.block.Blocks.LARGE_AMETHYST_BUD || b == net.minecraft.block.Blocks.AMETHYST_CLUSTER;
+    }
+
+    /**
+     * PALETTE: a section's palette (the list of block types it uses) can still name block types that the shown block
+     * data no longer contains. If it names amethyst buds / clusters but none are shown, they were hidden.
+     */
+    private List<Box> scanPalette(WorldChunk chunk, int cx, int cz) {
+        List<Box> out = new ArrayList<>();
+        ChunkSection[] sections = chunk.getSectionArray();
+        for (int i = 0; i < sections.length; i++) {
+            ChunkSection section = sections[i];
+            if (section == null || section.isEmpty() || !section.hasAny(HiddenLightFinderModule::isBud)) {
+                continue;
+            }
+            int[] shown = {0};
+            section.getBlockStateContainer().count((state, n) -> {
+                if (isBud(state)) {
+                    shown[0] += n;
+                }
+            });
+            if (shown[0] > 0) {
+                continue; // really there and visible, nothing hidden
+            }
+            int baseY = chunk.getBottomY() + (i << 4);
+            out.add(new Box(cx * 16, baseY, cz * 16, cx * 16 + 16, baseY + 16, cz * 16 + 16));
+        }
+        return out;
+    }
+
+    /**
+     * GEODE_GLOW: the rim of a geode's inside shows as air with no light, next to air at light 4 (large buds), where
+     * nothing around is brighter than 4. Enough of those cells in one chunk make a hit.
+     */
+    private List<Box> scanGlow(MinecraftClient mc, WorldChunk chunk, int cx, int cz) {
+        List<Box> cells = new ArrayList<>();
+        ChunkSection[] sections = chunk.getSectionArray();
+        BlockPos.Mutable p = new BlockPos.Mutable();
+        BlockPos.Mutable n = new BlockPos.Mutable();
+        int lo = Math.max(-58, minY.getInt());
+        int hi = Math.min(30, maxY.getInt());
+        for (int i = 0; i < sections.length; i++) {
+            ChunkSection section = sections[i];
+            int baseY = chunk.getBottomY() + (i << 4);
+            if (section == null || section.isEmpty() || baseY + 15 < lo || baseY > hi) {
+                continue;
+            }
+            for (int y = 0; y < 16; y++) {
+                int wy = baseY + y;
+                if (wy < lo || wy > hi) {
+                    continue;
+                }
+                for (int z = 0; z < 16; z++) {
+                    for (int x = 0; x < 16; x++) {
+                        if (!section.getBlockState(x, y, z).isAir()) {
+                            continue;
+                        }
+                        p.set(cx * 16 + x, wy, cz * 16 + z);
+                        if (mc.world.getLightLevel(LightType.BLOCK, p) != 0) {
+                            continue;
+                        }
+                        int brightest = 0;
+                        boolean litOpen = false;
+                        boolean tooBright = false;
+                        for (net.minecraft.util.math.Direction d : net.minecraft.util.math.Direction.values()) {
+                            n.set(p, d);
+                            int v = mc.world.getLightLevel(LightType.BLOCK, n);
+                            if (v > 4) {
+                                tooBright = true;
+                                break;
+                            }
+                            brightest = Math.max(brightest, v);
+                            if (v == 4 && mc.world.getBlockState(n).isAir()) {
+                                litOpen = true;
+                            }
+                        }
+                        if (!tooBright && brightest == 4 && litOpen && cells.size() < 200) {
+                            cells.add(new Box(p.toImmutable()));
+                        }
+                    }
+                }
+            }
+        }
+        return cells.size() >= minCells.getInt() ? cells : new ArrayList<>();
+    }
+
     @EventHandler
     private void onRender3D(Render3DEvent event) {
         MinecraftClient mc = getMc();
         if (mc == null || mc.player == null || found.isEmpty() || !allowedHere(mc)) {
             return;
         }
-        List<BlockPos> all = new ArrayList<>();
-        for (List<BlockPos> list : found.values()) {
+        List<Box> all = new ArrayList<>();
+        for (List<Box> list : found.values()) {
             all.addAll(list);
         }
         var eye = mc.player.getEyePos();
-        all.sort((a, b) -> Double.compare(a.getSquaredDistance(eye), b.getSquaredDistance(eye)));
+        all.sort((a, b) -> Double.compare(a.getCenter().squaredDistanceTo(eye), b.getCenter().squaredDistanceTo(eye)));
         int c = color.get();
         for (int i = 0; i < all.size() && i < maxShown.getInt(); i++) {
-            BlockPos pos = all.get(i);
-            WorldDraw.box(new Box(pos), c);
+            Box b = all.get(i);
+            WorldDraw.box(b, c);
             if (tracers.get() && i < 6) {
-                WorldDraw.tracer(mc, false, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, WorldDraw.alpha(c, 170));
+                WorldDraw.tracer(mc, false, b.getCenter().x, b.getCenter().y, b.getCenter().z, WorldDraw.alpha(c, 170));
             }
         }
     }
@@ -222,7 +329,7 @@ public class HiddenLightFinderModule extends Module {
     @Override
     public String getHudSuffix() {
         int n = 0;
-        for (List<BlockPos> l : found.values()) {
+        for (List<Box> l : found.values()) {
             n += l.size();
         }
         return String.valueOf(n);
