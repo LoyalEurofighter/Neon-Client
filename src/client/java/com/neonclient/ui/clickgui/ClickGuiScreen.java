@@ -1502,11 +1502,18 @@ public class ClickGuiScreen extends Screen {
         return super.mouseReleased(click);
     }
 
+    private boolean ctrlHeld() {
+        if (this.client == null) return false;
+        long h = this.client.getWindow().getHandle();
+        return GLFW.glfwGetKey(h, GLFW.GLFW_KEY_LEFT_CONTROL) == GLFW.GLFW_PRESS
+                || GLFW.glfwGetKey(h, GLFW.GLFW_KEY_RIGHT_CONTROL) == GLFW.GLFW_PRESS;
+    }
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (activeModal != ModalType.NONE) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
         NeonClient neon = NeonClient.getInstance();
-        if (neon != null && Screen.hasControlDown() && verticalAmount != 0.0) {
+        if (neon != null && ctrlHeld() && verticalAmount != 0.0) {
             ClientSettingsModule cs = neon.getModuleManager().get(ClientSettingsModule.class);
             if (cs != null) {
                 cs.changeSize(verticalAmount > 0 ? 1 : -1);
