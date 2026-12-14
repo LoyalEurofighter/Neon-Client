@@ -12,7 +12,7 @@ import com.neonclient.setting.NumberSetting;
  */
 public class ClientSettingsModule extends Module {
     private final NumberSetting guiScale = addSetting(
-            new NumberSetting("GuiSize", "Size of the ClickGUI from 1 (smallest) to 10 (normal), drag to resize live", 10.0, 1.0, 10.0, 1.0)
+            new NumberSetting("GuiSize", "Size of the ClickGUI from 1 (smallest) to 10 (normal), drag to resize live", 4.0, 1.0, 10.0, 1.0)
     );
     private final NumberSetting backgroundDim = addSetting(
             new NumberSetting("BackgroundDim", "How dark the screen behind the ClickGUI is", 0.4, 0.0, 0.9, 0.05)
