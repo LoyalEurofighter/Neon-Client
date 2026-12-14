@@ -1506,6 +1506,14 @@ public class ClickGuiScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (activeModal != ModalType.NONE) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
         NeonClient neon = NeonClient.getInstance();
+        if (neon != null && Screen.hasControlDown() && verticalAmount != 0.0) {
+            ClientSettingsModule cs = neon.getModuleManager().get(ClientSettingsModule.class);
+            if (cs != null) {
+                cs.changeSize(verticalAmount > 0 ? 1 : -1);
+                saveSoon();
+                return true;
+            }
+        }
         double mx = mouseX / scale();
         double my = mouseY / scale();
         if (neon != null) {

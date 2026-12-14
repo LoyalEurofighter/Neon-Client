@@ -28,6 +28,12 @@ public class ClientSettingsModule extends Module {
         return 0.30f + (guiScale.getFloat() - 1.0f) * (0.70f / 9.0f);
     }
 
+    /** Ctrl + mouse wheel in the ClickGUI: changes GuiSize by whole steps (1-10). */
+    public void changeSize(int delta) {
+        double v = Math.max(1.0, Math.min(10.0, Math.round(guiScale.get()) + delta));
+        guiScale.set(v);
+    }
+
     public float getBackgroundDim() {
         return backgroundDim.getFloat();
     }
