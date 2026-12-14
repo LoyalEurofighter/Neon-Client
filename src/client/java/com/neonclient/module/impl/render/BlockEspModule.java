@@ -7,7 +7,7 @@ import com.neonclient.event.events.Render2DEvent;
 import com.neonclient.event.events.WorldChangeEvent;
 import com.neonclient.module.Category;
 import com.neonclient.module.Module;
-import com.neonclient.setting.BlockListSetting;
+import com.neonclient.setting.BlockColorSetting;
 import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.ColorSetting;
 import com.neonclient.setting.NumberSetting;
@@ -26,10 +26,11 @@ import java.util.Set;
 
 /** Highlights chosen blocks; blocks that touch each other are merged into one box. */
 public class BlockEspModule extends Module {
-    private final BlockListSetting blocks = addSetting(new BlockListSetting(
-            "Blocks", "Blocks to highlight (ids, e.g. minecraft:diamond_ore)",
-            "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore", "minecraft:ancient_debris"));
-    private final ColorSetting color = addSetting(new ColorSetting("Color", "Box color", 0xFF55FFFF));
+    private final BlockColorSetting selection = addSetting(new BlockColorSetting(
+            "Selection", "Blocks that are highlighted, each with its own color", defaultSelection()));
+    private final BooleanSetting pickBlocks = addSetting(
+            new BooleanSetting("PickBlocks", "Click to choose which blocks are highlighted and their colors (every block)", false)
+    );
     private final NumberSetting range = addSetting(
             new NumberSetting("Range", "Search radius in blocks", 24.0, 8.0, 40.0, 4.0)
     );
@@ -45,13 +46,34 @@ public class BlockEspModule extends Module {
             new NumberSetting("RescanSeconds", "Seconds between automatic rescans", 1.0, 0.25, 60.0, 0.25)
     );
 
-    private final Set<BlockPos> known = new HashSet<>();
+    private final java.util.Map<BlockPos, String> known = new java.util.HashMap<>();
     private boolean forceScan = true;
-    private final List<Box> groups = new ArrayList<>();
+    private record Group(Box box, int color) { }
+
+    private static java.util.Map<String, Integer> defaultSelection() {
+        java.util.Map<String, Integer> m = new java.util.LinkedHashMap<>();
+        m.put("minecraft:diamond_ore", 0xFF55FFFF);
+        m.put("minecraft:deepslate_diamond_ore", 0xFF55FFFF);
+        m.put("minecraft:ancient_debris", 0xFFB45309);
+        return m;
+    }
+
+    private final List<Group> groups = new ArrayList<>();
     private int ticks;
 
     public BlockEspModule() {
-        super("BlockESP", "Highlights chosen blocks; touching blocks merge into one shape", Category.RENDER);
+        super("BlockESP", "Highlights chosen blocks; touching blocks merge into one shape (pick any block with PickBlocks)", Category.RENDER);
+        selection.visibleWhen(() -> false);
+        pickBlocks.onChanged(val -> {
+            if (Boolean.TRUE.equals(val)) {
+                MinecraftClient mc = getMc();
+                if (mc != null) {
+                    mc.setScreen(new com.neonclient.ui.StoragePickerScreen(mc.currentScreen, selection,
+                            com.neonclient.ui.StoragePickerScreen.Source.ALL_BLOCKS, "Blocks"));
+                }
+                pickBlocks.set(false);
+            }
+        });
     }
 
     @Override
@@ -90,7 +112,14 @@ public class BlockEspModule extends Module {
         int r = range.getInt();
         BlockPos origin = mc.player.getBlockPos();
         int limit = maxBlocks.getInt();
-        Set<BlockPos> hits = new HashSet<>();
+        Set<net.minecraft.block.Block> wanted = new HashSet<>();
+        for (String id : selection.get().keySet()) {
+            net.minecraft.util.Identifier ident = net.minecraft.util.Identifier.tryParse(id);
+            if (ident != null && Registries.BLOCK.containsId(ident)) {
+                wanted.add(Registries.BLOCK.get(ident));
+            }
+        }
+        java.util.Map<BlockPos, String> hits = new java.util.HashMap<>();
         BlockPos.Mutable m = new BlockPos.Mutable();
         int minY = Math.max(mc.world.getBottomY(), origin.getY() - r);
         int maxY = Math.min(mc.world.getBottomY() + mc.world.getHeight() - 1, origin.getY() + r);
@@ -106,8 +135,8 @@ public class BlockEspModule extends Module {
                     if (state.isAir()) {
                         continue;
                     }
-                    if (blocks.contains(Registries.BLOCK.getId(state.getBlock()).toString())) {
-                        hits.add(m.toImmutable());
+                    if (wanted.contains(state.getBlock())) {
+                        hits.put(m.toImmutable(), Registries.BLOCK.getId(state.getBlock()).toString());
                         if (hits.size() >= limit) {
                             break outer;
                         }
@@ -117,21 +146,22 @@ public class BlockEspModule extends Module {
         }
         // Found blocks are remembered forever (also outside the search range / unloaded chunks); a rescan only
         // forgets one when it can see its chunk and the block is gone.
-        known.removeIf(p -> mc.world.isChunkLoaded(p.getX() >> 4, p.getZ() >> 4)
-                && !blocks.contains(Registries.BLOCK.getId(mc.world.getBlockState(p).getBlock()).toString()));
-        known.addAll(hits);
+        known.keySet().removeIf(p -> mc.world.isChunkLoaded(p.getX() >> 4, p.getZ() >> 4)
+                && !wanted.contains(mc.world.getBlockState(p).getBlock()));
+        known.putAll(hits);
         if (known.size() > 20000) {
-            known.removeIf(p -> p.getSquaredDistance(origin) > 96.0 * 96.0);
+            known.keySet().removeIf(p -> p.getSquaredDistance(origin) > 96.0 * 96.0);
         }
         // merge touching blocks (shared face) into groups; each group is drawn as one box
-        List<Box> merged = new ArrayList<>();
+        List<Group> merged = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
-        for (BlockPos start : known) {
+        for (BlockPos start : new ArrayList<>(known.keySet())) {
             if (!seen.add(start)) {
                 continue;
             }
             ArrayDeque<BlockPos> queue = new ArrayDeque<>();
             queue.add(start);
+            String startId = known.get(start);
             int minX = start.getX(), minYY = start.getY(), minZ = start.getZ();
             int maxX = minX, maxYY = minYY, maxZ = minZ;
             while (!queue.isEmpty()) {
@@ -144,12 +174,12 @@ public class BlockEspModule extends Module {
                 maxZ = Math.max(maxZ, p.getZ());
                 for (net.minecraft.util.math.Direction d : net.minecraft.util.math.Direction.values()) {
                     BlockPos n = p.offset(d);
-                    if (known.contains(n) && seen.add(n)) {
+                    if (startId.equals(known.get(n)) && seen.add(n)) {
                         queue.add(n);
                     }
                 }
             }
-            merged.add(new Box(minX, minYY, minZ, maxX + 1, maxYY + 1, maxZ + 1));
+            merged.add(new Group(new Box(minX, minYY, minZ, maxX + 1, maxYY + 1, maxZ + 1), selection.colorOf(startId, 0xFF55FFFF)));
         }
         groups.clear();
         groups.addAll(merged);
@@ -161,8 +191,9 @@ public class BlockEspModule extends Module {
         if (mc == null || mc.player == null) {
             return;
         }
-        int c = color.get();
-        for (Box b : groups) {
+        for (Group g : groups) {
+            Box b = g.box();
+            int c = g.color();
             WorldDraw.box(b, c);
             if (tracers.get()) {
                 WorldDraw.tracer(mc, false, b.getCenter().x, b.getCenter().y, b.getCenter().z, WorldDraw.alpha(c, 180));

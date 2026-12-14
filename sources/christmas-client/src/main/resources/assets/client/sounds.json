@@ -1,0 +1,25 @@
+{
+  "boolean_value": {
+    "sounds": [
+      "client:boolean_value"
+    ]
+  },
+  "disable_module": {
+    "sounds": [
+      "client:disable_module"
+    ]
+  },
+  "enable_module": {
+    "sounds": [
+      "client:enable_module"
+    ]
+  },
+  "gui_bg": {
+    "sounds": [
+      {
+        "name": "client:gui/gui_bg",
+        "stream": true
+      }
+    ]
+  }
+}

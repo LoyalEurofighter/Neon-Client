@@ -240,13 +240,13 @@ public class ClickGuiScreen extends Screen {
 
     private float scale() {
         // While a slider is being dragged the size stays fixed (otherwise the slider would run away
-        // from the cursor when GuiScale itself is the slider); the new size applies on release.
+        // from the cursor when GuiSize itself is the slider); the new size applies on release.
         if (frozenScale > 0.0f && draggingSlider != null) {
             return frozenScale;
         }
         NeonClient neon = NeonClient.getInstance();
         ClientSettingsModule settings = neon == null ? null : neon.getModuleManager().get(ClientSettingsModule.class);
-        return settings == null ? 1.0f : Math.max(0.5f, settings.getScale());
+        return settings == null ? 1.0f : Math.max(0.25f, settings.getScale());
     }
 
     private int vw() {
@@ -1418,7 +1418,9 @@ public class ClickGuiScreen extends Screen {
         }
         if (button != 0) return;
         if (setting instanceof StringSetting stringSetting) {
-            editingString = stringSetting;
+            if (this.client != null) {
+                this.client.setScreen(new com.neonclient.ui.TextInputScreen(this, stringSetting, this::saveSoon));
+            }
             return;
         }
         if (setting instanceof BooleanSetting boolSetting) {
@@ -1500,10 +1502,25 @@ public class ClickGuiScreen extends Screen {
         return super.mouseReleased(click);
     }
 
+    private boolean ctrlHeld() {
+        if (this.client == null) return false;
+        long h = this.client.getWindow().getHandle();
+        return GLFW.glfwGetKey(h, GLFW.GLFW_KEY_LEFT_CONTROL) == GLFW.GLFW_PRESS
+                || GLFW.glfwGetKey(h, GLFW.GLFW_KEY_RIGHT_CONTROL) == GLFW.GLFW_PRESS;
+    }
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (activeModal != ModalType.NONE) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
         NeonClient neon = NeonClient.getInstance();
+        if (neon != null && ctrlHeld() && verticalAmount != 0.0) {
+            ClientSettingsModule cs = neon.getModuleManager().get(ClientSettingsModule.class);
+            if (cs != null) {
+                cs.changeSize(verticalAmount > 0 ? 1 : -1);
+                saveSoon();
+                return true;
+            }
+        }
         double mx = mouseX / scale();
         double my = mouseY / scale();
         if (neon != null) {
@@ -1527,6 +1544,19 @@ public class ClickGuiScreen extends Screen {
             if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
                 editingString = null;
                 saveSoon();
+            } else if ((input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0 && key == GLFW.GLFW_KEY_V) {
+                // paste (newlines removed, cut to the maximum length)
+                String clip = this.client == null ? null : this.client.keyboard.getClipboard();
+                if (clip != null) {
+                    String cleaned = clip.replaceAll("[\\r\\n\\t]+", " ");
+                    String joined = editingString.get() + cleaned;
+                    editingString.set(joined.length() > editingString.getMaxLength()
+                            ? joined.substring(0, editingString.getMaxLength()) : joined);
+                }
+            } else if (((input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0
+                    && (key == GLFW.GLFW_KEY_A || key == GLFW.GLFW_KEY_BACKSPACE))
+                    || key == GLFW.GLFW_KEY_DELETE) {
+                editingString.set(""); // clear the whole field
             } else if (key == GLFW.GLFW_KEY_BACKSPACE) {
                 String cur = editingString.get();
                 if (!cur.isEmpty()) {
