@@ -22,8 +22,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -51,6 +54,7 @@ public class ConfigManager {
     private final ModuleManager moduleManager;
     private final FriendManager friendManager;
     private final MacroManager macroManager;
+    private final Set<String> favoriteModules = new LinkedHashSet<>();
 
     private String activeProfile = DEFAULT_PROFILE;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -143,6 +147,54 @@ public class ConfigManager {
         return false;
     }
 
+    /**
+     * Reads and consumes a one-shot {@code launcher-profile.json} override dropped by the Neon Client Launcher.
+     * Resolves profile names case-insensitively against seeded/custom profiles on disk and loads it if valid.
+     *
+     * @return the resolved profile name that was loaded, or {@code null} if no override existed.
+     */
+    public synchronized String consumeLauncherProfileOverride() {
+        Path overrideFile = configDir.resolve("launcher-profile.json");
+        if (!Files.exists(overrideFile)) {
+            return null;
+        }
+        String requested = null;
+        try {
+            String raw = Files.readString(overrideFile, StandardCharsets.UTF_8);
+            JsonElement parsed = JsonParser.parseString(raw);
+            if (parsed != null && parsed.isJsonObject()) {
+                JsonObject obj = parsed.getAsJsonObject();
+                if (obj.has("activeProfile") && obj.get("activeProfile").isJsonPrimitive()) {
+                    requested = obj.get("activeProfile").getAsString();
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Failed to read launcher profile override '{}'", overrideFile, e);
+        } finally {
+            try {
+                Files.deleteIfExists(overrideFile);
+            } catch (IOException ignored) {
+            }
+        }
+
+        if (requested == null || requested.isBlank()) {
+            return null;
+        }
+        String sanitized = sanitizeProfileName(requested);
+        String resolved = sanitized;
+        for (String existing : listProfiles()) {
+            if (existing.equalsIgnoreCase(requested.trim()) || existing.equalsIgnoreCase(sanitized)) {
+                resolved = existing;
+                break;
+            }
+        }
+        if (loadProfile(resolved)) {
+            LOGGER.info("Loaded Neon Client launcher profile override '{}'", resolved);
+            return resolved;
+        }
+        return null;
+    }
+
     private boolean tryLoadFile(Path file) {
         if (!Files.exists(file)) {
             return false;
@@ -232,6 +284,12 @@ public class ConfigManager {
         root.add("friends", friendsArray);
         root.add("macros", macroManager.toJson());
 
+        JsonArray favArray = new JsonArray();
+        for (String fav : favoriteModules) {
+            favArray.add(fav);
+        }
+        root.add("favorites", favArray);
+
         com.neonclient.module.impl.world.SeedMinerModule seedMiner =
                 moduleManager.get(com.neonclient.module.impl.world.SeedMinerModule.class);
         if (seedMiner != null && seedMiner.getWorldSeed() != null) {
@@ -275,6 +333,18 @@ public class ConfigManager {
 
         if (root.has("macros") && root.get("macros").isJsonArray()) {
             macroManager.fromJson(root.getAsJsonArray("macros"));
+        }
+
+        if (root.has("favorites") && root.get("favorites").isJsonArray()) {
+            favoriteModules.clear();
+            for (JsonElement elem : root.getAsJsonArray("favorites")) {
+                if (elem.isJsonPrimitive() && elem.getAsJsonPrimitive().isString()) {
+                    String s = elem.getAsString().trim();
+                    if (!s.isEmpty()) {
+                        favoriteModules.add(s.toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
         }
 
         com.neonclient.module.impl.world.SeedMinerModule seedMiner =
@@ -325,6 +395,91 @@ public class ConfigManager {
         }
         String cleaned = raw.trim().replaceAll("[^a-zA-Z0-9._-]", "_");
         return cleaned.isEmpty() ? DEFAULT_PROFILE : cleaned;
+    }
+
+    public synchronized boolean isFavorite(String moduleName) {
+        return moduleName != null && favoriteModules.contains(moduleName.trim().toLowerCase(Locale.ROOT));
+    }
+
+    public synchronized boolean toggleFavorite(String moduleName) {
+        if (moduleName == null || moduleName.isBlank()) {
+            return false;
+        }
+        String key = moduleName.trim().toLowerCase(Locale.ROOT);
+        if (favoriteModules.contains(key)) {
+            favoriteModules.remove(key);
+            return false;
+        }
+        favoriteModules.add(key);
+        return true;
+    }
+
+    public synchronized Set<String> getFavorites() {
+        return Collections.unmodifiableSet(new LinkedHashSet<>(favoriteModules));
+    }
+
+    /**
+     * Seeds bundled starter profiles ({@code Legit}, {@code SMP}, {@code Mace-PvP},
+     * {@code Anticheat-Lab}) if they do not already exist on disk.
+     */
+    public synchronized void seedStarterProfiles() {
+        seedStarterIfMissing("Legit", List.of(
+                "HUD", "Fullbright", "Zoom", "ShulkerPeek", "ArmorHUD",
+                "PotionHUD", "ItemCounterHUD", "CombatStatsHUD", "ChatUtils", "CustomCrosshair"
+        ));
+        seedStarterIfMissing("SMP", List.of(
+                "HUD", "Fullbright", "Zoom", "ShulkerPeek", "ArmorHUD", "PotionHUD",
+                "ItemCounterHUD", "ChatUtils", "StorageESP", "WeatherNotifier",
+                "CoordSnapper", "Trajectories", "KeyPearl", "KeyFirework", "KeyWindCharge"
+        ));
+        seedStarterIfMissing("Mace-PvP", List.of(
+                "HUD", "TargetHUD", "ArmorHUD", "PotionHUD", "ItemCounterHUD",
+                "CombatStatsHUD", "CustomCrosshair", "ViewModel", "MaceSwap",
+                "AutoTotem", "KeyWindCharge", "KeyPearl"
+        ));
+        seedStarterIfMissing("Anticheat-Lab", List.of(
+                "HUD", "TargetHUD", "CombatStatsHUD", "PacketLogger",
+                "KillAura", "Velocity", "Speed", "NoFall"
+        ));
+    }
+
+    private void seedStarterIfMissing(String profileName, List<String> enabledModules) {
+        Path target = getProfilePath(profileName);
+        if (Files.exists(target)) {
+            return;
+        }
+        Set<String> enabledSet = new LinkedHashSet<>();
+        for (String name : enabledModules) {
+            enabledSet.add(name.toLowerCase(Locale.ROOT));
+        }
+
+        JsonObject root = new JsonObject();
+        root.addProperty("schemaVersion", SCHEMA_VERSION);
+        root.add("friends", new JsonArray());
+        root.add("macros", new JsonArray());
+        root.add("favorites", new JsonArray());
+
+        JsonObject modulesObj = new JsonObject();
+        for (Module module : moduleManager.getAll()) {
+            JsonObject modObj = new JsonObject();
+            modObj.addProperty("enabled", enabledSet.contains(module.getName().toLowerCase(Locale.ROOT)));
+            modObj.addProperty("drawn", module.isDrawn());
+            modObj.add("keybind", module.getKeybindSetting().toJson());
+            JsonObject settingsObj = new JsonObject();
+            for (Setting<?> setting : module.getSettings()) {
+                settingsObj.add(setting.getName(), setting.toJson());
+            }
+            modObj.add("settings", settingsObj);
+            modulesObj.add(module.getName(), modObj);
+        }
+        root.add("modules", modulesObj);
+
+        try {
+            Files.createDirectories(profilesDir);
+            Files.writeString(target, GSON.toJson(root), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            LOGGER.warn("Failed to seed starter profile '{}'", profileName, e);
+        }
     }
 
     public Path getConfigDir() {

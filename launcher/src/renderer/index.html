@@ -186,9 +186,12 @@
             <div class="home-col-header" style="margin-top:18px">
               <span class="home-section-heading">Servers · Quick Join</span>
             </div>
-            <form class="inline-btn-group" id="server-add-form" style="margin-bottom:10px;gap:8px">
+            <form class="inline-btn-group" id="server-add-form" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
               <input class="text-input" id="server-name" placeholder="Name (optional)" maxlength="40" />
               <input class="text-input" id="server-address" placeholder="play.example.net[:port]" required />
+              <select class="text-input" id="server-profile-select" title="Neon Client Profile" style="max-width:170px">
+                <option value="">Default Profile</option>
+              </select>
               <button class="glass-pill-btn glass-pill-sm" type="submit">+ Add</button>
             </form>
             <div class="instance-cards-grid" id="home-servers-grid"></div>
@@ -312,19 +315,30 @@
               </div>
 
               <div class="glass-panel pack-panel">
-                <div class="panel-header">
+                <div class="panel-header" style="flex-wrap:wrap;gap:8px">
                   <span class="panel-title" id="inspector-pack-title">NEON PERFORMANCE PACK</span>
-                  <div class="inline-btn-group">
+                  <div class="inline-btn-group" style="flex-wrap:wrap">
                     <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-sync-pack-now">Sync Pack</button>
+                    <button class="glass-pill-btn glass-pill-sm" id="btn-check-mod-updates">Check Updates</button>
+                    <button class="glass-pill-btn glass-pill-sm" id="btn-pack-add-file">+ Add File</button>
+                    <button class="glass-pill-btn glass-pill-sm" id="btn-export-mrpack">Export .mrpack</button>
                     <button class="glass-pill-btn glass-pill-sm" id="btn-inspector-browse">+ Browse</button>
                   </div>
                 </div>
 
-                <div class="content-filter-bar">
+                <div class="content-filter-bar" style="flex-wrap:wrap">
                   <button class="pill-filter-btn active" data-folder="perf">Performance Base</button>
                   <button class="pill-filter-btn" data-folder="mods" id="pill-folder-mods">Mods (0)</button>
                   <button class="pill-filter-btn" data-folder="shaderpacks" id="pill-folder-shaders">Shaders (0)</button>
                   <button class="pill-filter-btn" data-folder="resourcepacks" id="pill-folder-rp">Resource Packs (0)</button>
+                  <button class="pill-filter-btn" data-folder="datapacks" id="pill-folder-datapacks">Datapacks (0)</button>
+                </div>
+
+                <div id="mod-updates-banner" class="crash-box" hidden style="margin-bottom:10px"></div>
+
+                <div class="inline-btn-group" id="pack-bulk-actions" hidden style="margin-bottom:8px;justify-content:flex-end">
+                  <button class="glass-pill-btn glass-pill-sm" id="btn-pack-enable-all">Enable All</button>
+                  <button class="glass-pill-btn glass-pill-sm" id="btn-pack-disable-all">Disable All</button>
                 </div>
 
                 <div class="pack-mods-list" id="pack-inspector-list"></div>
@@ -357,8 +371,10 @@
               <h2 class="section-title">Java Performance Runtimes</h2>
               <p class="section-desc">Download high-performance Java engines like Oracle GraalVM 21/25 &amp; Azul Zulu directly inside the app and apply tuned GC flags.</p>
             </div>
-            <div class="inline-btn-group">
+            <div class="inline-btn-group" style="flex-wrap:wrap">
               <span class="glass-chip" id="java-active-chip">Active: Auto-Detect</span>
+              <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-auto-tune-jvm">Auto-Tune RAM &amp; JVM</button>
+              <button class="glass-pill-btn glass-pill-sm" id="btn-detect-system-java">Rescan System Javas</button>
               <button class="glass-pill-btn glass-pill-sm" id="btn-java-reset-auto">Use System Auto</button>
             </div>
           </div>
@@ -372,6 +388,11 @@
                 <span class="panel-meta" id="jvm-current-preview">G1GC Active</span>
               </div>
               <div class="jvm-presets-row" id="jvm-presets-row"></div>
+              <div class="panel-header" style="margin-top:12px">
+                <span class="panel-title">DETECTED SYSTEM JAVAS</span>
+                <span class="panel-meta" id="system-javas-count">0 found</span>
+              </div>
+              <div class="jvm-presets-row" id="system-javas-list"></div>
             </div>
           </div>
         </section>
@@ -558,7 +579,10 @@
               <div class="setting-row-block">
                 <div class="slider-header">
                   <label class="field-label" for="setting-ram-slider">ALLOCATED MEMORY (RAM)</label>
-                  <span class="slider-value" id="setting-ram-value">4 GB</span>
+                  <div class="inline-btn-group">
+                    <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-settings-auto-tune" type="button">Auto-Tune RAM &amp; Flags</button>
+                    <span class="slider-value" id="setting-ram-value">4 GB</span>
+                  </div>
                 </div>
                 <input type="range" id="setting-ram-slider" class="glass-slider" min="2" max="16" step="1" value="4" />
               </div>
@@ -584,6 +608,17 @@
                   </div>
                   <label class="neon-switch">
                     <input type="checkbox" id="toggle-auto-update-mod" />
+                    <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
+                  </label>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Auto-update modpack mods on every launch</div>
+                    <div class="toggle-sub">Check &amp; update Modrinth mods inside the active modpack (with snapshot backup) before launching</div>
+                  </div>
+                  <label class="neon-switch">
+                    <input type="checkbox" id="toggle-auto-update-pack-mods" />
                     <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
                   </label>
                 </div>
@@ -616,6 +651,28 @@
                   </div>
                   <label class="neon-switch">
                     <input type="checkbox" id="toggle-auto-java" />
+                    <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
+                  </label>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Fast-Launch Localhost Servers</div>
+                    <div class="toggle-sub">Skip remote mod/Fabric checks when quick-joining localhost or 127.0.0.1</div>
+                  </div>
+                  <label class="neon-switch">
+                    <input type="checkbox" id="toggle-fast-localhost" />
+                    <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
+                  </label>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Offline Launch Mode</div>
+                    <div class="toggle-sub">Launch using cached Fabric loader &amp; installed mods without network calls</div>
+                  </div>
+                  <label class="neon-switch">
+                    <input type="checkbox" id="toggle-offline-mode" />
                     <span class="neon-switch-track"><span class="neon-switch-knob"></span></span>
                   </label>
                 </div>
@@ -705,10 +762,13 @@
             <!-- 4. Mod Conflict & Duplicate Library Checker -->
             <div class="glass-panel tool-card">
               <div class="panel-header">
-                <span class="panel-title">MOD CONFLICT CHECKER</span>
-                <button class="glass-pill-btn glass-pill-sm" id="btn-check-conflicts">Scan Mods</button>
+                <span class="panel-title">MOD CONFLICT &amp; DEPENDENCY CHECKER</span>
+                <div class="inline-btn-group">
+                  <button class="glass-pill-btn glass-pill-sm" id="btn-disable-duplicates">Disable Duplicates</button>
+                  <button class="glass-pill-btn glass-pill-sm" id="btn-check-conflicts">Scan Mods</button>
+                </div>
               </div>
-              <p class="section-desc">Inspects <code>fabric.mod.json</code> &amp; JAR filenames to flag duplicate libraries or declared conflicts.</p>
+              <p class="section-desc">Inspects <code>fabric.mod.json</code>, nested JARs &amp; dependencies to flag missing libs, duplicates, or conflicts.</p>
               <div class="tool-list" id="conflicts-list"></div>
             </div>
 
@@ -737,6 +797,7 @@
                 <label class="mini-toggle-pill"><input type="checkbox" id="chk-sync-options" checked /><span>options.txt</span></label>
                 <label class="mini-toggle-pill"><input type="checkbox" id="chk-sync-servers" checked /><span>servers.dat</span></label>
                 <label class="mini-toggle-pill"><input type="checkbox" id="chk-sync-hotbar" checked /><span>hotbar.nbt</span></label>
+                <label class="mini-toggle-pill"><input type="checkbox" id="chk-sync-neon" checked /><span>config/neon-client</span></label>
               </div>
               <div class="inline-btn-group" style="margin-top:10px">
                 <button class="glass-pill-btn glass-pill-sm" id="btn-sync-capture">Capture from Active</button>
@@ -756,24 +817,59 @@
               </div>
               <div class="section-desc" id="dedupe-result-text">Ready to scan shared JARs.</div>
             </div>
+
+            <!-- 8. Neon Exports & Log Viewer -->
+            <div class="glass-panel tool-card">
+              <div class="panel-header">
+                <span class="panel-title">NEON EXPORTS &amp; LOG VIEWER</span>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-exports-refresh">Refresh</button>
+              </div>
+              <p class="section-desc">Inspect saved world waypoints, stashes, packet logs, and coordinate logs from active instance.</p>
+              <div class="tool-list" id="exports-list"></div>
+              <div id="export-viewer-wrap" class="crash-box" hidden style="margin-top:10px">
+                <strong id="export-viewer-name"></strong>
+                <pre id="export-viewer-pre" style="max-height:180px;overflow:auto;margin-top:6px"></pre>
+              </div>
+            </div>
+
+            <!-- 9. World Backups & Instance Save Migrator -->
+            <div class="glass-panel tool-card">
+              <div class="panel-header">
+                <span class="panel-title">WORLD BACKUPS &amp; SAVE MIGRATOR</span>
+                <button class="glass-pill-btn glass-pill-sm" id="btn-worlds-refresh">Refresh</button>
+              </div>
+              <p class="section-desc">Back up singleplayer worlds as ZIP archives or migrate saves between modpack instances.</p>
+              <div class="tool-list" id="worlds-list"></div>
+              <div class="inline-btn-group" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+                <select class="text-input" id="world-migrate-target" style="flex:1;min-width:140px"></select>
+                <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="btn-world-migrate">Migrate Selected</button>
+              </div>
+              <div class="tool-list" id="world-backups-list" style="margin-top:8px"></div>
+            </div>
           </div>
         </section>
 
         <section class="view" id="view-screenshots" role="tabpanel">
-          <div class="section-header-row">
+          <div class="section-header-row" style="flex-wrap:wrap;gap:10px">
             <div>
               <h2 class="section-title">Screenshots</h2>
               <p class="section-desc" id="shots-count">Every screenshot from all your modpacks, newest first.</p>
             </div>
-            <div class="section-actions">
+            <div class="section-actions inline-btn-group" style="flex-wrap:wrap;gap:8px">
+              <input class="text-input" id="shots-search" placeholder="Search name, pack, or tag..." style="min-width:200px" />
+              <select class="text-input" id="shots-tag-filter" style="min-width:130px">
+                <option value="">All Tags</option>
+              </select>
               <button class="glass-pill-btn glass-pill-sm" id="btn-shots-refresh">Refresh</button>
             </div>
           </div>
           <div class="shots-grid" id="shots-grid"></div>
           <div class="shots-lightbox" id="shots-lightbox" hidden>
             <img id="shots-lightbox-img" alt="Screenshot" />
-            <div class="shots-lightbox-bar">
+            <div class="shots-lightbox-bar" style="flex-wrap:wrap;gap:8px">
               <span id="shots-lightbox-name"></span>
+              <input class="text-input" id="shots-tags-input" placeholder="tags (comma separated)" style="min-width:180px" />
+              <button class="glass-pill-btn glass-pill-sm glass-pill-emerald" id="shots-save-tags">Save Tags</button>
               <button class="glass-pill-btn glass-pill-sm" id="shots-copy">Copy</button>
               <button class="glass-pill-btn glass-pill-sm" id="shots-reveal">Show in folder</button>
               <button class="glass-pill-btn glass-pill-sm" id="shots-delete">Delete</button>

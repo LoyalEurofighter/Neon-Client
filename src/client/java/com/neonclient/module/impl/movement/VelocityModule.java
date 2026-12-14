@@ -41,12 +41,20 @@ public class VelocityModule extends Module {
 
         if (hScale > 0.0 || vScale > 0.0) {
             Vec3d incoming = packet.getVelocity();
+            double nx = scaleComponent(incoming.x, horizontal.get());
+            double ny = scaleComponent(incoming.y, vertical.get());
+            double nz = scaleComponent(incoming.z, horizontal.get());
             mc.execute(() -> {
                 if (mc.player != null) {
-                    mc.player.setVelocity(incoming.x * hScale, incoming.y * vScale, incoming.z * hScale);
+                    mc.player.setVelocity(nx, ny, nz);
                 }
             });
         }
+    }
+
+    public static double scaleComponent(double component, double percent) {
+        double clamped = Math.max(0.0, Math.min(100.0, percent));
+        return component * (clamped / 100.0);
     }
 
     @Override

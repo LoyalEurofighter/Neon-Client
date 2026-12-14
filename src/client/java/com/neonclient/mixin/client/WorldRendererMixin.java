@@ -4,6 +4,7 @@ import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.neonclient.NeonClient;
 import com.neonclient.event.events.Render3DEvent;
 import com.neonclient.util.ProjectionUtils;
+import com.neonclient.util.RenderEnvironmentState;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.RenderTickCounter;
@@ -19,7 +20,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Captures the active camera position and model-view/projection matrices once per frame
- * for 3D-to-2D world nametag projection.
+ * for 3D-to-2D world nametag projection, scopes render-only time/weather overrides,
+ * and dispatches {@link Render3DEvent}.
  */
 @Mixin(WorldRenderer.class)
 public abstract class WorldRendererMixin {
@@ -37,10 +39,28 @@ public abstract class WorldRendererMixin {
             boolean renderSky,
             CallbackInfo ci
     ) {
+        RenderEnvironmentState.enterRenderScope();
         if (camera != null && positionMatrix != null && projectionMatrix != null) {
             Vec3d camPos = camera.getCameraPos();
             ProjectionUtils.update(camPos.x, camPos.y, camPos.z, positionMatrix, projectionMatrix);
         }
+    }
+
+    @Inject(method = "render", at = @At("RETURN"))
+    private void neon$exitRenderScope(
+            ObjectAllocator allocator,
+            RenderTickCounter tickCounter,
+            boolean renderBlockOutline,
+            Camera camera,
+            Matrix4f positionMatrix,
+            Matrix4f projectionMatrix,
+            Matrix4f frustumMatrix,
+            GpuBufferSlice fog,
+            Vector4f fogColor,
+            boolean renderSky,
+            CallbackInfo ci
+    ) {
+        RenderEnvironmentState.exitRenderScope();
     }
 
     /**

@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { downloadFile, fetchBuffer } = require('./utils');
-const { listZipEntries, readZipEntry, extractZipPrefix } = require('./zipUtils');
+const { listZipEntries, readZipEntry, extractZipPrefix, createZipBuffer } = require('./zipUtils');
 const { resolveModrinthFile, resolveCurseForgeFile } = require('./contentStore');
 const { MC_VERSION } = require('./modUpdater');
 
@@ -78,6 +78,10 @@ class PackManager {
     return pack.gameDir;
   }
 
+  getPack(packId) {
+    return this.state.packs.find((p) => p.id === packId) || null;
+  }
+
   getActivePack(defaultMcDir) {
     const found =
       this.state.packs.find((p) => p.id === this.state.activePackId) ||
@@ -101,6 +105,7 @@ class PackManager {
             mods: contents.mods.length,
             shaders: contents.shaderpacks.length,
             resourcepacks: contents.resourcepacks.length,
+            datapacks: contents.datapacks.length,
           },
         };
       }),
@@ -181,6 +186,7 @@ class PackManager {
       source: 'custom',
       includeNeonClient: Boolean(includeNeonClient),
       usePerformanceBase: Boolean(usePerformanceBase),
+      autoUpdateMods: true,
       javaRuntimeId: String(javaRuntimeId || ''),
       bannerColor: String(bannerColor || ''),
       gameDir,
@@ -202,6 +208,7 @@ class PackManager {
     if (!pack) throw new Error('Modpack not found.');
     if (typeof patch.includeNeonClient === 'boolean') pack.includeNeonClient = patch.includeNeonClient;
     if (typeof patch.usePerformanceBase === 'boolean') pack.usePerformanceBase = patch.usePerformanceBase;
+    if (typeof patch.autoUpdateMods === 'boolean') pack.autoUpdateMods = patch.autoUpdateMods;
     if (typeof patch.javaRuntimeId === 'string') pack.javaRuntimeId = patch.javaRuntimeId;
     if (typeof patch.bannerColor === 'string') pack.bannerColor = patch.bannerColor;
     if (typeof patch.name === 'string' && patch.name.trim() && pack.id !== BUILTIN_PACK_ID) {
@@ -228,7 +235,7 @@ class PackManager {
   }
 
   togglePackFile(gameDir, subDir, filename) {
-    const allowed = new Set(['mods', 'shaderpacks', 'resourcepacks']);
+    const allowed = new Set(['mods', 'shaderpacks', 'resourcepacks', 'datapacks']);
     if (!allowed.has(subDir)) throw new Error('Invalid folder.');
     const baseDir = path.resolve(gameDir, subDir);
     const src = path.resolve(baseDir, path.basename(filename));
@@ -241,13 +248,53 @@ class PackManager {
   }
 
   removePackFile(gameDir, subDir, filename) {
-    const allowed = new Set(['mods', 'shaderpacks', 'resourcepacks']);
+    const allowed = new Set(['mods', 'shaderpacks', 'resourcepacks', 'datapacks']);
     if (!allowed.has(subDir)) throw new Error('Invalid folder.');
     const baseDir = path.resolve(gameDir, subDir);
     const target = path.resolve(baseDir, path.basename(filename));
     if (fs.existsSync(target)) {
       fs.unlinkSync(target);
     }
+    return this.scanPackContents(gameDir);
+  }
+
+  setAllPackFilesEnabled(gameDir, subDir, enabled) {
+    const allowed = new Set(['mods', 'shaderpacks', 'resourcepacks', 'datapacks']);
+    if (!allowed.has(subDir)) throw new Error('Invalid folder.');
+    const baseDir = path.resolve(gameDir, subDir);
+    if (!fs.existsSync(baseDir)) return this.scanPackContents(gameDir);
+    const entries = fs.readdirSync(baseDir);
+    for (const file of entries) {
+      const full = path.join(baseDir, file);
+      try {
+        if (!fs.statSync(full).isFile()) continue;
+      } catch {
+        continue;
+      }
+      const isDisabled = file.toLowerCase().endsWith('.disabled');
+      if (enabled && isDisabled) {
+        const dst = full.slice(0, -'.disabled'.length);
+        if (!fs.existsSync(dst)) fs.renameSync(full, dst);
+      } else if (!enabled && !isDisabled) {
+        const dst = `${full}.disabled`;
+        if (!fs.existsSync(dst)) fs.renameSync(full, dst);
+      }
+    }
+    return this.scanPackContents(gameDir);
+  }
+
+  importLocalPackFile(gameDir, subDir, srcFilePath) {
+    const allowed = new Set(['mods', 'shaderpacks', 'resourcepacks', 'datapacks']);
+    if (!allowed.has(subDir)) throw new Error('Invalid folder.');
+    const resolvedSrc = path.resolve(String(srcFilePath || ''));
+    if (!resolvedSrc || !fs.existsSync(resolvedSrc) || !fs.statSync(resolvedSrc).isFile()) {
+      throw new Error('Selected file does not exist.');
+    }
+    const destDir = path.resolve(gameDir, subDir);
+    fs.mkdirSync(destDir, { recursive: true });
+    const filename = path.basename(resolvedSrc);
+    const destPath = path.join(destDir, filename);
+    fs.copyFileSync(resolvedSrc, destPath);
     return this.scanPackContents(gameDir);
   }
 
@@ -438,6 +485,146 @@ class PackManager {
     this.save();
     if (log) log(`Imported CurseForge modpack "${packName}" (${done} mods downloaded)!`, 'success');
     return { pack, state: this.listWithCounts(defaultMcDir) };
+  }
+
+  /**
+   * Exports a Neon Client modpack/instance as a portable Modrinth .mrpack archive.
+   */
+  async exportModrinthModpack(
+    packId,
+    outPath,
+    {
+      defaultMcDir,
+      includeDisabled = false,
+      includeConfigs = true,
+      lookupModrinth = false,
+      fetchFn = globalThis.fetch,
+    } = {}
+  ) {
+    const resolvedPack = typeof packId === 'object' ? packId : this.getPack(packId);
+    if (!resolvedPack) throw new Error('Modpack not found.');
+    const gameDir = resolvedPack.id === BUILTIN_PACK_ID && !resolvedPack.gameDir
+      ? defaultMcDir
+      : resolvedPack.gameDir;
+    if (!gameDir || !fs.existsSync(gameDir)) {
+      throw new Error('Modpack game directory does not exist.');
+    }
+
+    const collectFiles = (dirPath, baseRel, out = []) => {
+      if (!fs.existsSync(dirPath)) return out;
+      for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+        if (entry.name.startsWith('.')) continue;
+        const full = path.join(dirPath, entry.name);
+        const rel = `${baseRel}/${entry.name}`;
+        if (entry.isDirectory()) {
+          collectFiles(full, rel, out);
+        } else if (entry.isFile()) {
+          if (entry.name.endsWith('.tmp') || entry.name.endsWith('.dedup.tmp')) continue;
+          if (!includeDisabled && entry.name.toLowerCase().endsWith('.disabled')) continue;
+          out.push({ full, rel });
+        }
+      }
+      return out;
+    };
+
+    const folders = includeConfigs
+      ? ['mods', 'config', 'resourcepacks', 'shaderpacks', 'datapacks']
+      : ['mods', 'resourcepacks', 'shaderpacks', 'datapacks'];
+    const allFiles = [];
+    for (const folder of folders) {
+      collectFiles(path.join(gameDir, folder), folder, allFiles);
+    }
+
+    const modFiles = allFiles.filter((f) => f.rel.startsWith('mods/') && /\.jar$/i.test(f.rel));
+    const modByHash = new Map();
+    const hashes = [];
+    for (const mf of modFiles) {
+      try {
+        const buf = fs.readFileSync(mf.full);
+        const sha1 = crypto.createHash('sha1').update(buf).digest('hex');
+        const sha512 = crypto.createHash('sha512').update(buf).digest('hex');
+        modByHash.set(sha1, { ...mf, buf, sha1, sha512 });
+        hashes.push(sha1);
+      } catch { /* skip */ }
+    }
+
+    const indexFiles = [];
+    const indexedRelSet = new Set();
+    if (lookupModrinth && hashes.length > 0 && typeof fetchFn === 'function') {
+      try {
+        for (let i = 0; i < hashes.length; i += 100) {
+          const res = await fetchFn('https://api.modrinth.com/v2/version_files', {
+            method: 'POST',
+            headers: {
+              'User-Agent': 'Neon-Client-Launcher/1.1.0',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ hashes: hashes.slice(i, i + 100), algorithm: 'sha1' }),
+          });
+          if (!res || !res.ok) continue;
+          const map = await res.json();
+          for (const [sha1, ver] of Object.entries(map || {})) {
+            const local = modByHash.get(sha1);
+            const fileObj = ver?.files?.find((f) => f.primary) || ver?.files?.[0];
+            if (!local || !fileObj?.url) continue;
+            indexedRelSet.add(local.rel);
+            indexFiles.push({
+              path: local.rel,
+              hashes: {
+                sha1: fileObj.hashes?.sha1 || local.sha1,
+                sha512: fileObj.hashes?.sha512 || local.sha512,
+              },
+              env: { client: 'required', server: 'optional' },
+              downloads: [fileObj.url],
+              fileSize: fileObj.size || local.buf.length,
+            });
+          }
+        }
+      } catch {
+        // Fallback to bundling mods directly inside overrides/
+      }
+    }
+
+    const manifest = {
+      formatVersion: 1,
+      game: 'minecraft',
+      versionId: `${slugify(resolvedPack.name)}-${new Date().toISOString().slice(0, 10)}`,
+      name: resolvedPack.name,
+      summary: resolvedPack.description || 'Exported from Neon Client Launcher',
+      dependencies: {
+        minecraft: resolvedPack.mcVersion || MC_VERSION,
+        'fabric-loader': '0.16.10',
+      },
+      files: indexFiles,
+    };
+
+    const zipEntries = [
+      {
+        name: 'modrinth.index.json',
+        data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'),
+      },
+    ];
+
+    for (const file of allFiles) {
+      if (indexedRelSet.has(file.rel)) continue;
+      zipEntries.push({
+        name: `overrides/${file.rel}`,
+        data: fs.readFileSync(file.full),
+      });
+    }
+
+    const zipBuf = createZipBuffer(zipEntries);
+    const resolvedOut = path.resolve(outPath);
+    fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
+    fs.writeFileSync(resolvedOut, zipBuf);
+
+    return {
+      outPath: resolvedOut,
+      packName: resolvedPack.name,
+      indexedMods: indexFiles.length,
+      overrideFiles: zipEntries.length - 1,
+      size: zipBuf.length,
+    };
   }
 }
 

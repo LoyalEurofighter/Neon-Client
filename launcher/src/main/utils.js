@@ -354,7 +354,7 @@ function probeJavaMajorVersion(javaPath) {
   });
 }
 
-async function detectJava21() {
+async function detectAllSystemJavas() {
   const isWin = process.platform === 'win32';
   const exe = isWin ? 'java.exe' : 'java';
   const candidates = [];
@@ -399,19 +399,30 @@ async function detectJava21() {
   }
 
   const unique = [...new Set(candidates)];
-  let bestPath = null;
-  let bestVersion = 0;
+  const found = [];
+  const seenResolved = new Set();
 
   for (const candidate of unique) {
     if (candidate !== exe && !fs.existsSync(candidate)) continue;
+    let resolved = candidate;
+    try {
+      resolved = candidate === exe ? candidate : fs.realpathSync(candidate);
+    } catch { /* keep candidate */ }
+    if (seenResolved.has(resolved)) continue;
     const major = await probeJavaMajorVersion(candidate);
-    if (major >= 21 && major > bestVersion) {
-      bestVersion = major;
-      bestPath = candidate;
+    if (major > 0) {
+      seenResolved.add(resolved);
+      found.push({ path: candidate, major });
     }
   }
 
-  return bestPath ? { path: bestPath, major: bestVersion } : null;
+  found.sort((a, b) => b.major - a.major);
+  return found;
+}
+
+async function detectJava21() {
+  const all = await detectAllSystemJavas();
+  return all.find((j) => j.major >= 21) || null;
 }
 
 module.exports = {
@@ -426,6 +437,7 @@ module.exports = {
   downloadFile,
   getDefaultMinecraftDir,
   detectMinecraftInstalls,
+  detectAllSystemJavas,
   detectJava21,
   probeJavaMajorVersion,
 };

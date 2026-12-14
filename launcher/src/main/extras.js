@@ -19,11 +19,32 @@ function normalizeServer(input = {}) {
   if (!HOST_RE.test(host)) throw new Error('Invalid server hostname.');
   if (port < 1 || port > 65535) throw new Error('Port must be 1-65535.');
   const name = String(input.name || '').trim().slice(0, 40) || host;
+  const neonProfile = String(input.neonProfile || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]/g, '')
+    .slice(0, 32);
   return {
     id: input.id || crypto.randomBytes(5).toString('hex'),
     name,
     address: port === 25565 ? host : `${host}:${port}`,
+    neonProfile,
   };
+}
+
+function isLocalhostAddress(address) {
+  const raw = String(address || '').trim().toLowerCase();
+  if (!raw) return false;
+  let host = raw;
+  if (raw.startsWith('[')) {
+    const endIdx = raw.indexOf(']');
+    host = endIdx > 0 ? raw.slice(1, endIdx) : raw;
+  } else {
+    const colonCount = (raw.match(/:/g) || []).length;
+    if (colonCount === 1) {
+      host = raw.split(':')[0];
+    }
+  }
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0';
 }
 
 function addServer(list, input) {
@@ -42,6 +63,61 @@ function removeServer(list, id) {
 function buildQuickPlayArgs(address) {
   if (!address) return [];
   return ['--quickPlayMultiplayer', address];
+}
+
+function normalizeTagList(tags) {
+  const rawList = Array.isArray(tags)
+    ? tags
+    : String(tags || '').split(/[,;\n]+/);
+  const seen = new Set();
+  const out = [];
+  for (const item of rawList) {
+    const clean = String(item || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_ -]/g, '')
+      .slice(0, 24);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+function setScreenshotTags(tagMap = {}, filePath, tags) {
+  const next = { ...(tagMap && typeof tagMap === 'object' ? tagMap : {}) };
+  const key = path.basename(String(filePath || '').trim());
+  if (!key) return next;
+  const clean = normalizeTagList(tags);
+  if (clean.length === 0) {
+    delete next[key];
+    delete next[String(filePath)];
+  } else {
+    next[key] = clean;
+  }
+  return next;
+}
+
+function getShotTags(shot, tagMap = {}) {
+  if (!shot || !tagMap || typeof tagMap !== 'object') return [];
+  return normalizeTagList(tagMap[path.basename(shot.path || '')] || tagMap[shot.path] || []);
+}
+
+function filterScreenshots(shots = [], tagMap = {}, { query = '', tag = '' } = {}) {
+  const q = String(query || '').trim().toLowerCase();
+  const wantTag = String(tag || '').trim().toLowerCase();
+  return (Array.isArray(shots) ? shots : [])
+    .map((shot) => ({
+      ...shot,
+      tags: getShotTags(shot, tagMap),
+    }))
+    .filter((shot) => {
+      if (wantTag && !shot.tags.includes(wantTag)) return false;
+      if (!q) return true;
+      const haystack = `${shot.name || ''} ${shot.packName || ''} ${shot.tags.join(' ')}`.toLowerCase();
+      return haystack.includes(q);
+    });
 }
 
 /** Lists screenshots across a set of {packId, packName, gameDir}, newest first. */
@@ -77,9 +153,13 @@ function isAllowedScreenshotPath(file, sources) {
 
 module.exports = {
   normalizeServer,
+  isLocalhostAddress,
   addServer,
   removeServer,
   buildQuickPlayArgs,
+  normalizeTagList,
+  setScreenshotTags,
+  filterScreenshots,
   listScreenshots,
   isAllowedScreenshotPath,
 };

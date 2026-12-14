@@ -78,4 +78,33 @@ class ConfigManagerTest {
             config.shutdown();
         }
     }
+
+    @Test
+    void seedsStarterProfilesAndPersistsFavorites(@TempDir Path tempDir) {
+        EventBus bus = new EventBus();
+        ModuleManager modules = new ModuleManager(bus);
+        modules.register(new TestModule());
+        FriendManager friends = new FriendManager();
+        ConfigManager config = new ConfigManager(tempDir, modules, friends);
+        try {
+            config.seedStarterProfiles();
+            List<String> profiles = config.listProfiles();
+            assertTrue(profiles.contains("Legit"));
+            assertTrue(profiles.contains("SMP"));
+            assertTrue(profiles.contains("Mace-PvP"));
+            assertTrue(profiles.contains("Anticheat-Lab"));
+
+            assertTrue(config.toggleFavorite("TestMod"));
+            assertTrue(config.isFavorite("testmod"));
+            assertTrue(config.saveProfile("fav-test"));
+
+            assertFalse(config.toggleFavorite("TestMod"));
+            assertFalse(config.isFavorite("TestMod"));
+
+            assertTrue(config.loadProfile("fav-test"));
+            assertTrue(config.isFavorite("TestMod"));
+        } finally {
+            config.shutdown();
+        }
+    }
 }

@@ -15,9 +15,11 @@ import com.neonclient.setting.BooleanSetting;
 import com.neonclient.setting.KeybindSetting;
 import com.neonclient.setting.NumberSetting;
 import com.neonclient.util.ChatUtils;
+import com.neonclient.util.NonNbtCache;
 import com.neonclient.util.ProjectionUtils;
 import com.neonclient.util.RenderUtils;
 import com.neonclient.util.WorldDraw;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.block.entity.MobSpawnerBlockEntity;
@@ -28,8 +30,10 @@ import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.ChunkDataS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntitySpawnS2CPacket;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
 import org.lwjgl.glfw.GLFW;
@@ -65,6 +69,9 @@ public class StorageEspModule extends Module {
     );
     private final BooleanSetting chunkFallback = addSetting(
             new BooleanSetting("ChunkFallback", "Fallback to loaded chunk block entities for already-loaded chunks", true)
+    );
+    private final BooleanSetting blockStateFallback = addSetting(
+            new BooleanSetting("BlockStateFallback", "Scan chunk BlockStates when server strips BlockEntity NBT", true)
     );
     private final KeybindSetting refreshKey = addSetting(
             new KeybindSetting("RefreshKey", "Keybind to manually clear and rescan StorageESP")
@@ -182,6 +189,23 @@ public class StorageEspModule extends Module {
 
     @EventHandler
     private void onPacketReceive(PacketEvent.Receive event) {
+        if (event.getPacket() instanceof EntitySpawnS2CPacket spawnPkt) {
+            String mobName = spawnPkt.getEntityType().getName().getString();
+            if (mobName != null && !mobName.isBlank()) {
+                for (Map.Entry<BlockPos, StorageEntry> e : persistentEntries.entrySet()) {
+                    StorageEntry se = e.getValue();
+                    if (!se.blockId.endsWith("spawner")) continue;
+                    BlockPos p = e.getKey();
+                    if (NonNbtCache.isWithinSpawnerVolume(p.getX(), p.getY(), p.getZ(), spawnPkt.getX(), spawnPkt.getY(), spawnPkt.getZ())) {
+                        NonNbtCache.recordInferredSpawnerMob(p.asLong(), mobName);
+                        if (!se.hasNbt && se.label.equals("Spawner")) {
+                            persistentEntries.put(p, new StorageEntry(se.blockId, mobName + "* Spawner", p, se.distance, se.fromServerPacket, false));
+                        }
+                    }
+                }
+            }
+            return;
+        }
         if (!useServerNbt.get()) {
             return;
         }
@@ -349,12 +373,20 @@ public class StorageEspModule extends Module {
                         String label = nameOf(id);
                         if (be instanceof MobSpawnerBlockEntity spawner) {
                             String mob = ChunkFinderModule.spawnerMobName(spawner, mc.world);
+                            if (mob == null) {
+                                String inferred = NonNbtCache.getInferredSpawnerMob(pos.asLong());
+                                if (inferred != null) mob = inferred + "*";
+                            }
                             if (mob != null) {
                                 label = mob + " Spawner";
                             }
                         }
                         BlockPos immutable = pos.toImmutable();
                         persistentEntries.put(immutable, new StorageEntry(id, label, immutable, 0, false, false));
+                    }
+                    // Non-NBT BlockState fallback: detects selected storage blocks even if server stripped BlockEntities
+                    if (blockStateFallback.get()) {
+                        scanChunkBlockStates(chunk);
                     }
                 }
             }
@@ -415,6 +447,38 @@ public class StorageEspModule extends Module {
         if (type == BlockEntityType.TRIAL_SPAWNER) return "minecraft:trial_spawner";
         if (type == BlockEntityType.HOPPER) return "minecraft:hopper";
         return null;
+    }
+
+    private void scanChunkBlockStates(WorldChunk chunk) {
+        ChunkSection[] sections = chunk.getSectionArray();
+        int bottomY = chunk.getBottomY();
+        int baseX = chunk.getPos().getStartX();
+        int baseZ = chunk.getPos().getStartZ();
+        for (int sIdx = 0; sIdx < sections.length; sIdx++) {
+            ChunkSection sec = sections[sIdx];
+            if (sec == null || sec.isEmpty()) continue;
+            if (!sec.hasAny(st -> selection.contains(Registries.BLOCK.getId(st.getBlock()).toString()))) {
+                continue;
+            }
+            int baseY = bottomY + (sIdx << 4);
+            for (int lx = 0; lx < 16; lx++) {
+                for (int ly = 0; ly < 16; ly++) {
+                    for (int lz = 0; lz < 16; lz++) {
+                        BlockState st = sec.getBlockState(lx, ly, lz);
+                        String id = Registries.BLOCK.getId(st.getBlock()).toString();
+                        if (!selection.contains(id)) continue;
+                        BlockPos pos = new BlockPos(baseX + lx, baseY + ly, baseZ + lz);
+                        if (persistentEntries.containsKey(pos)) continue;
+                        String label = nameOf(id);
+                        if (id.equals("minecraft:spawner")) {
+                            String inferred = NonNbtCache.getInferredSpawnerMob(pos.asLong());
+                            if (inferred != null) label = inferred + "* Spawner";
+                        }
+                        persistentEntries.put(pos, new StorageEntry(id, label, pos, 0, false, false));
+                    }
+                }
+            }
+        }
     }
 
     @Override

@@ -1,6 +1,8 @@
 package com.neonclient.command;
 
 import com.neonclient.config.ConfigManager;
+import com.neonclient.event.EventHandler;
+import com.neonclient.event.events.ChatSuggestEvent;
 import com.neonclient.friend.FriendManager;
 import com.neonclient.macro.MacroManager;
 import com.neonclient.module.Module;
@@ -75,13 +77,23 @@ public class CommandManager {
                 }
             }
             case "gui", "clickgui" -> {
-                MinecraftClient mc = MinecraftClient.getInstance();
-                if (mc != null) {
-                    mc.execute(() -> mc.setScreen(new com.neonclient.ui.clickgui.ClickGuiScreen(null)));
+                if (args.length > 0 && args[0].equalsIgnoreCase("reset")) {
+                    com.neonclient.ui.clickgui.ClickGuiScreen.resetPanelLayout();
+                    ChatUtils.info("Reset ClickGUI panel layout to defaults.");
+                } else {
+                    MinecraftClient mc = MinecraftClient.getInstance();
+                    if (mc != null) {
+                        mc.execute(() -> mc.setScreen(new com.neonclient.ui.clickgui.ClickGuiScreen(null)));
+                    }
                 }
             }
+            case "calc" -> handleCalc(args);
+            case "ping" -> handlePing();
+            case "tps" -> handleTps();
             case "storage" -> handleStorage(args);
             case "seed" -> handleSeed(args);
+            case "waypoint", "wp" -> handleWaypoint(args);
+            case "stash" -> handleStash(args);
             case "say" -> {
                 if (args.length == 0) {
                     ChatUtils.warn("Usage: .say <message>");
@@ -96,6 +108,149 @@ public class CommandManager {
             default -> ChatUtils.error("Unknown command '." + cmd + "'. Run .help for commands.");
         }
         return true;
+    }
+
+    private void handleCalc(String[] args) {
+        if (args.length == 0) {
+            ChatUtils.warn("Usage: .calc <expr> | .calc nether <x> <z> | .calc overworld <x> <z>");
+            return;
+        }
+        if ((args[0].equalsIgnoreCase("nether") || args[0].equalsIgnoreCase("n")) && args.length >= 3) {
+            try {
+                double x = Double.parseDouble(args[1]);
+                double z = Double.parseDouble(args[2]);
+                ChatUtils.info(String.format(Locale.ROOT, "Overworld (%.1f, %.1f) -> Nether (%.1f, %.1f)", x, z, x / 8.0, z / 8.0));
+            } catch (NumberFormatException e) {
+                ChatUtils.error("Invalid coordinates for .calc nether.");
+            }
+            return;
+        }
+        if ((args[0].equalsIgnoreCase("overworld") || args[0].equalsIgnoreCase("ow")) && args.length >= 3) {
+            try {
+                double x = Double.parseDouble(args[1]);
+                double z = Double.parseDouble(args[2]);
+                ChatUtils.info(String.format(Locale.ROOT, "Nether (%.1f, %.1f) -> Overworld (%.1f, %.1f)", x, z, x * 8.0, z * 8.0));
+            } catch (NumberFormatException e) {
+                ChatUtils.error("Invalid coordinates for .calc overworld.");
+            }
+            return;
+        }
+        String expr = String.join(" ", args);
+        try {
+            double result = evaluateCalcExpression(expr);
+            if (Math.abs(result - Math.rint(result)) < 1e-9) {
+                ChatUtils.info(expr + " = " + (long) Math.rint(result));
+            } else {
+                ChatUtils.info(String.format(Locale.ROOT, "%s = %.4f", expr, result));
+            }
+        } catch (IllegalArgumentException e) {
+            ChatUtils.error("Calc error: " + e.getMessage());
+        }
+    }
+
+    /** Safe pure-Java arithmetic parser supporting +, -, *, /, ^, parentheses, and unary minus. */
+    public static double evaluateCalcExpression(String expression) {
+        if (expression == null || expression.isBlank()) {
+            throw new IllegalArgumentException("Empty expression");
+        }
+        return new CalcParser(expression).parse();
+    }
+
+    private static final class CalcParser {
+        private final String s;
+        private int pos = 0;
+
+        CalcParser(String s) { this.s = s; }
+
+        double parse() {
+            double v = parseExpr();
+            skipSpaces();
+            if (pos < s.length()) {
+                throw new IllegalArgumentException("Unexpected character '" + s.charAt(pos) + "'");
+            }
+            return v;
+        }
+
+        private void skipSpaces() {
+            while (pos < s.length() && Character.isWhitespace(s.charAt(pos))) pos++;
+        }
+
+        private double parseExpr() {
+            double v = parseTerm();
+            while (true) {
+                skipSpaces();
+                if (pos < s.length() && s.charAt(pos) == '+') { pos++; v += parseTerm(); }
+                else if (pos < s.length() && s.charAt(pos) == '-') { pos++; v -= parseTerm(); }
+                else break;
+            }
+            return v;
+        }
+
+        private double parseTerm() {
+            double v = parsePower();
+            while (true) {
+                skipSpaces();
+                if (pos < s.length() && s.charAt(pos) == '*') { pos++; v *= parsePower(); }
+                else if (pos < s.length() && s.charAt(pos) == '/') {
+                    pos++;
+                    double d = parsePower();
+                    if (d == 0.0) throw new IllegalArgumentException("Division by zero");
+                    v /= d;
+                } else break;
+            }
+            return v;
+        }
+
+        private double parsePower() {
+            double v = parseFactor();
+            skipSpaces();
+            if (pos < s.length() && s.charAt(pos) == '^') {
+                pos++;
+                v = Math.pow(v, parsePower());
+            }
+            return v;
+        }
+
+        private double parseFactor() {
+            skipSpaces();
+            if (pos < s.length() && s.charAt(pos) == '+') { pos++; return parseFactor(); }
+            if (pos < s.length() && s.charAt(pos) == '-') { pos++; return -parseFactor(); }
+            if (pos < s.length() && s.charAt(pos) == '(') {
+                pos++;
+                double v = parseExpr();
+                skipSpaces();
+                if (pos >= s.length() || s.charAt(pos) != ')') {
+                    throw new IllegalArgumentException("Missing closing parenthesis");
+                }
+                pos++;
+                return v;
+            }
+            int start = pos;
+            while (pos < s.length() && (Character.isDigit(s.charAt(pos)) || s.charAt(pos) == '.')) pos++;
+            if (start == pos) throw new IllegalArgumentException("Expected number at position " + pos);
+            return Double.parseDouble(s.substring(start, pos));
+        }
+    }
+
+    private void handlePing() {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.player == null || mc.getNetworkHandler() == null) {
+            ChatUtils.warn("Not connected to a world.");
+            return;
+        }
+        var entry = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+        int ping = entry != null ? entry.getLatency() : 0;
+        String brand = mc.getNetworkHandler().getBrand();
+        ChatUtils.info("Ping: " + ping + " ms" + (brand != null && !brand.isBlank() ? " | Server: " + brand : ""));
+    }
+
+    private void handleTps() {
+        com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+        float tps = (neon != null && neon.getTpsTracker() != null) ? neon.getTpsTracker().getTps() : 20.0f;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        String brand = (mc != null && mc.getNetworkHandler() != null && mc.getNetworkHandler().getBrand() != null)
+                ? mc.getNetworkHandler().getBrand() : "Local";
+        ChatUtils.info(String.format(Locale.ROOT, "Server TPS: %.2f | Brand: %s", tps, brand));
     }
 
     private void handleSeed(String[] args) {
@@ -401,5 +556,213 @@ public class CommandManager {
             case "ENTER" -> GLFW.GLFW_KEY_ENTER;
             default -> GLFW.GLFW_KEY_UNKNOWN;
         };
+    }
+
+    private static final List<String> COMMAND_NAMES = List.of(
+            "help", "toggle", "bind", "set", "config", "profile",
+            "friend", "macro", "hud", "gui", "storage", "seed", "waypoint", "stash", "say", "panic"
+    );
+
+    private void handleWaypoint(String[] args) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+        com.neonclient.config.WorldScope scope = com.neonclient.config.WorldScope.current(mc);
+        if (mc == null || mc.player == null || mc.world == null || neon == null || scope == null) {
+            ChatUtils.error("Must be in a world to manage waypoints.");
+            return;
+        }
+        com.neonclient.waypoint.WaypointManager mgr = neon.getWaypointManager();
+        mgr.loadForWorld(scope.worldKey());
+        if (args.length == 0 || "list".equalsIgnoreCase(args[0])) {
+            List<com.neonclient.waypoint.Waypoint> all = mgr.getAll();
+            if (all.isEmpty()) {
+                ChatUtils.info("No waypoints saved for this world. Usage: .waypoint add <name> [x y z]");
+                return;
+            }
+            for (com.neonclient.waypoint.Waypoint wp : all) {
+                ChatUtils.info(wp.name() + " (" + wp.x() + ", " + wp.y() + ", " + wp.z() + ") [" + wp.dimension() + "]");
+            }
+            return;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "add" -> {
+                if (args.length < 2) {
+                    ChatUtils.warn("Usage: .waypoint add <name> [x y z]");
+                    return;
+                }
+                String name = args[1];
+                int x = mc.player.getBlockX();
+                int y = mc.player.getBlockY();
+                int z = mc.player.getBlockZ();
+                if (args.length >= 5) {
+                    try {
+                        x = Integer.parseInt(args[2]);
+                        y = Integer.parseInt(args[3]);
+                        z = Integer.parseInt(args[4]);
+                    } catch (NumberFormatException e) {
+                        ChatUtils.error("Invalid coordinates.");
+                        return;
+                    }
+                }
+                String dim = mc.world.getRegistryKey().getValue().toString();
+                mgr.addOrReplace(scope.worldKey(), new com.neonclient.waypoint.Waypoint(
+                        name, x, y, z, dim, com.neonclient.waypoint.WaypointManager.DEFAULT_COLOR, false));
+                ChatUtils.success("Saved waypoint '" + name + "' at " + x + ", " + y + ", " + z);
+            }
+            case "remove", "del" -> {
+                if (args.length < 2) {
+                    ChatUtils.warn("Usage: .waypoint remove <name>");
+                    return;
+                }
+                if (mgr.remove(scope.worldKey(), args[1])) {
+                    ChatUtils.success("Removed waypoint '" + args[1] + "'.");
+                } else {
+                    ChatUtils.error("Waypoint not found: " + args[1]);
+                }
+            }
+            case "clear" -> {
+                mgr.clear(scope.worldKey());
+                ChatUtils.warn("Cleared all waypoints for this world.");
+            }
+            default -> ChatUtils.warn("Usage: .waypoint <add|remove|list|clear>");
+        }
+    }
+
+    private void handleStash(String[] args) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+        com.neonclient.config.WorldScope scope = com.neonclient.config.WorldScope.current(mc);
+        if (mc == null || neon == null || scope == null) {
+            ChatUtils.error("Must be in a world to inspect stash logs.");
+            return;
+        }
+        com.neonclient.waypoint.StashLogManager stash = neon.getStashLogManager();
+        stash.loadForWorld(scope.worldKey());
+        if (args.length == 0 || "list".equalsIgnoreCase(args[0])) {
+            List<com.neonclient.waypoint.StashLogManager.StashEntry> all = stash.getAll();
+            if (all.isEmpty()) {
+                ChatUtils.info("No stashes logged for this world yet.");
+                return;
+            }
+            for (int i = 0; i < all.size(); i++) {
+                var e = all.get(i);
+                ChatUtils.info("#" + (i + 1) + " XYZ(" + e.blockX() + ", " + e.blockY() + ", " + e.blockZ()
+                        + ") chunks=" + e.chunksClustered() + " storage=" + e.storageCount() + " [" + e.summary() + "]");
+            }
+            return;
+        }
+        if ("waypoint".equalsIgnoreCase(args[0]) && args.length >= 2) {
+            try {
+                int idx = Integer.parseInt(args[1]) - 1;
+                List<com.neonclient.waypoint.StashLogManager.StashEntry> all = stash.getAll();
+                if (idx < 0 || idx >= all.size()) {
+                    ChatUtils.error("Invalid stash index.");
+                    return;
+                }
+                var e = all.get(idx);
+                String name = "Stash-" + (idx + 1);
+                neon.getWaypointManager().addOrReplace(scope.worldKey(),
+                        new com.neonclient.waypoint.Waypoint(name, e.blockX(), e.blockY(), e.blockZ(),
+                                e.dimension(), 0xFFF59E0B, false));
+                ChatUtils.success("Created waypoint '" + name + "' at " + e.blockX() + ", " + e.blockY() + ", " + e.blockZ());
+            } catch (NumberFormatException e) {
+                ChatUtils.error("Usage: .stash waypoint <index>");
+            }
+            return;
+        }
+        if ("clear".equalsIgnoreCase(args[0])) {
+            stash.clear(scope.worldKey());
+            ChatUtils.warn("Cleared stash log for this world.");
+            return;
+        }
+        ChatUtils.warn("Usage: .stash <list|waypoint <index>|clear>");
+    }
+
+    @EventHandler
+    public void onChatSuggest(ChatSuggestEvent event) {
+        String text = event.getInput();
+        int cursor = Math.min(event.getCursor(), text.length());
+        String beforeCursor = text.substring(0, cursor);
+        if (!beforeCursor.startsWith(PREFIX)) {
+            return;
+        }
+        String body = beforeCursor.substring(PREFIX.length());
+        boolean trailingSpace = !body.isEmpty() && Character.isWhitespace(body.charAt(body.length() - 1));
+        String trimmed = body.trim();
+        String[] tokens = trimmed.isEmpty() ? new String[0] : trimmed.split("\\s+");
+
+        // Completing the command name itself
+        if (tokens.length == 0 || (tokens.length == 1 && !trailingSpace)) {
+            String prefix = tokens.length == 0 ? "" : tokens[0].toLowerCase(Locale.ROOT);
+            event.setReplaceStart(PREFIX.length());
+            for (String cmd : COMMAND_NAMES) {
+                if (cmd.startsWith(prefix)) {
+                    event.addSuggestion(cmd);
+                }
+            }
+            return;
+        }
+
+        String cmd = tokens[0].toLowerCase(Locale.ROOT);
+        int argIndex = trailingSpace ? tokens.length : tokens.length - 1;
+        String currentToken = trailingSpace ? "" : tokens[tokens.length - 1];
+        String lowerToken = currentToken.toLowerCase(Locale.ROOT);
+        int replaceStart = trailingSpace ? cursor : cursor - currentToken.length();
+        event.setReplaceStart(replaceStart);
+
+        if (argIndex == 1) {
+            switch (cmd) {
+                case "toggle", "t", "bind", "set" -> suggestModules(event, lowerToken);
+                case "config", "profile" -> suggestLiterals(event, lowerToken, List.of("save", "load", "list", "delete"));
+                case "friend" -> suggestLiterals(event, lowerToken, List.of("add", "remove", "list"));
+                case "macro" -> suggestLiterals(event, lowerToken, List.of("add", "remove", "list", "clear"));
+                case "seed" -> suggestLiterals(event, lowerToken, List.of("rescan", "clear"));
+                case "storage" -> suggestLiterals(event, lowerToken, List.of("add", "remove", "list"));
+                default -> {}
+            }
+        } else if (argIndex == 2) {
+            if ("set".equals(cmd)) {
+                Module mod = moduleManager.getByName(tokens[1]);
+                if (mod != null) {
+                    for (Setting<?> s : mod.getSettings()) {
+                        if (s.getName().toLowerCase(Locale.ROOT).startsWith(lowerToken)) {
+                            event.addSuggestion(s.getName());
+                        }
+                    }
+                }
+            } else if ("config".equals(cmd) || "profile".equals(cmd)) {
+                String sub = tokens[1].toLowerCase(Locale.ROOT);
+                if ("load".equals(sub) || "delete".equals(sub) || "save".equals(sub)) {
+                    for (String profile : configManager.listProfiles()) {
+                        if (profile.toLowerCase(Locale.ROOT).startsWith(lowerToken)) {
+                            event.addSuggestion(profile);
+                        }
+                    }
+                }
+            } else if ("friend".equals(cmd) && "remove".equalsIgnoreCase(tokens[1])) {
+                for (String friend : friendManager.getFriends()) {
+                    if (friend.toLowerCase(Locale.ROOT).startsWith(lowerToken)) {
+                        event.addSuggestion(friend);
+                    }
+                }
+            }
+        }
+    }
+
+    private void suggestModules(ChatSuggestEvent event, String lowerPrefix) {
+        for (Module mod : moduleManager.getAll()) {
+            if (mod.getName().toLowerCase(Locale.ROOT).startsWith(lowerPrefix)) {
+                event.addSuggestion(mod.getName());
+            }
+        }
+    }
+
+    private static void suggestLiterals(ChatSuggestEvent event, String lowerPrefix, List<String> candidates) {
+        for (String c : candidates) {
+            if (c.startsWith(lowerPrefix)) {
+                event.addSuggestion(c);
+            }
+        }
     }
 }

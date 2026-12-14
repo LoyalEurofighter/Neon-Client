@@ -39,14 +39,24 @@ public class AutoEatModule extends Module {
 
         int hunger = mc.player.getHungerManager().getFoodLevel();
         float health = mc.player.getHealth();
-        boolean needsFood = hunger <= minHunger.getInt() || (health <= minHealth.getFloat() && hunger < 20);
+        boolean lowHealth = health <= minHealth.getFloat();
 
-        if (!needsFood) {
+        int foodSlot = -1;
+        if (lowHealth) {
+            // Prefer Golden Apple / Enchanted Golden Apple when low on health (can be eaten even at 20 hunger)
+            foodSlot = InventoryUtils.findHotbarSlot(stack -> !stack.isEmpty()
+                    && (stack.isOf(net.minecraft.item.Items.GOLDEN_APPLE)
+                    || stack.isOf(net.minecraft.item.Items.ENCHANTED_GOLDEN_APPLE)));
+        }
+        boolean hasAlwaysEdible = foodSlot != -1;
+        if (!shouldEat(hunger, minHunger.getInt(), health, minHealth.getFloat(), hasAlwaysEdible)) {
             stopEating(mc);
             return;
         }
 
-        int foodSlot = InventoryUtils.findHotbarSlot(stack -> !stack.isEmpty() && stack.contains(DataComponentTypes.FOOD));
+        if (foodSlot == -1) {
+            foodSlot = InventoryUtils.findHotbarSlot(stack -> !stack.isEmpty() && stack.contains(DataComponentTypes.FOOD));
+        }
         if (foodSlot == -1) {
             stopEating(mc);
             return;
@@ -58,6 +68,16 @@ public class AutoEatModule extends Module {
         }
         mc.player.getInventory().setSelectedSlot(foodSlot);
         mc.options.useKey.setPressed(true);
+    }
+
+    public static boolean shouldEat(int hunger, int minHunger, float health, float minHealth, boolean hasAlwaysEdible) {
+        if (hunger <= minHunger) {
+            return true;
+        }
+        if (health <= minHealth) {
+            return hasAlwaysEdible || hunger < 20;
+        }
+        return false;
     }
 
     private void stopEating(MinecraftClient mc) {

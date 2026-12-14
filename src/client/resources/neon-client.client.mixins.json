@@ -32,7 +32,22 @@
     "ChatHudNameProtectMixin",
     "BossBarNameProtectMixin",
     "InGameHudNameProtectMixin",
-    "ScreenMixin"
+    "ScreenMixin",
+    "HeldItemRendererMixin",
+    "HandledScreenMixin",
+    "ChatHudMixin",
+    "ChatInputSuggestorMixin",
+    "ClientWorldPropertiesMixin",
+    "WorldRenderWeatherMixin",
+    "WeatherRenderingMixin",
+    "ToastManagerMixin",
+    "AdvancementToastAccessor",
+    "ItemEntityRendererMixin",
+    "FogRendererMixin",
+    "ChatScreenMixin",
+    "ParticleManagerMixin",
+    "EntityRenderManagerMixin",
+    "ChestBlockEntityRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

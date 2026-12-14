@@ -101,9 +101,9 @@ const { AuthManager, buildMicrosoftAuthUrl, cleanBearerToken, maskToken } = requ
 const { validateSkinPng } = require('../src/main/skinManager');
 const { COMPANION_MODS, getPerformancePackDefaults } = require('../src/main/modUpdater');
 
-test('Neon Performance Pack includes all verified MC 1.21.11 optimization mods', () => {
+test('Neon Performance Pack includes all verified MC 1.21.11 optimization & security mods', () => {
   const defaults = getPerformancePackDefaults();
-  assert.equal(Object.keys(COMPANION_MODS).length, 16);
+  assert.equal(Object.keys(COMPANION_MODS).length, 17);
   assert.equal(defaults.fabricApi, true);
   assert.equal(defaults.sodium, true);
   assert.equal(defaults.lithium, true);
@@ -113,6 +113,8 @@ test('Neon Performance Pack includes all verified MC 1.21.11 optimization mods',
   assert.equal(defaults.moreCulling, true);
   assert.equal(defaults.badOptimizations, true);
   assert.equal(defaults.dynamicFps, true);
+  assert.equal(defaults.exploitPreventer, true);
+  assert.equal(COMPANION_MODS.exploitPreventer.slug, 'exploitpreventer');
 });
 
 test('AuthManager builds valid Microsoft OAuth URL and persists offline/token accounts', async () => {
@@ -493,3 +495,242 @@ test('selfUpdater prefers .flatpak when FLATPAK_ID is set', () => {
   const fp = pickLauncherUpdate(releases, '1.6.0', 'linux', { FLATPAK_ID: 'io.github.loyaleurofighter.NeonClientLauncher' });
   assert.equal(fp.asset.name, 'Neon-Client-Launcher-2.0.0-linux-x86_64.flatpak');
 });
+
+test('Batch 1: zip creation, dependency checker, duplicate disabler, crash fixes & Modrinth updater', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const crypto = require('node:crypto');
+  const { createZipBuffer, zipDirectoryToFile, readZipEntry, listZipEntries } = require('../src/main/zipUtils');
+  const pt = require('../src/main/powerTools');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-b1-'));
+
+  // 1. zipUtils createZipBuffer & zipDirectoryToFile round-trip
+  const nestedJarBuf = createZipBuffer([
+    { name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id: 'nested-lib', version: '1.0.0' })) },
+  ]);
+  const mainJarBuf = createZipBuffer([
+    {
+      name: 'fabric.mod.json',
+      data: Buffer.from(JSON.stringify({
+        id: 'main-mod',
+        version: '2.0.0',
+        provides: ['alias-lib'],
+        depends: { 'nested-lib': '*', 'fabric-resource-loader-v0': '*', 'missing-core': '*' },
+      })),
+    },
+    { name: 'META-INF/jars/nested-lib.jar', data: nestedJarBuf },
+  ]);
+
+  const gameDir = path.join(tmp, 'inst');
+  fs.mkdirSync(path.join(gameDir, 'mods'), { recursive: true });
+  const jarPath = path.join(gameDir, 'mods', 'main-mod-2.0.0.jar');
+  fs.writeFileSync(jarPath, mainJarBuf);
+
+  // Without fabric-api -> both fabric-resource-loader-v0 and missing-core flagged; nested-lib is satisfied
+  const depCheck1 = pt.checkModDependencies(gameDir);
+  assert.ok(depCheck1.missing.some((m) => m.missingId === 'missing-core'));
+  assert.ok(!depCheck1.missing.some((m) => m.missingId === 'nested-lib'));
+
+  // Add fabric-api + older duplicate JAR of main-mod -> disables older duplicate
+  fs.writeFileSync(
+    path.join(gameDir, 'mods', 'fabric-api.jar'),
+    createZipBuffer([{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id: 'fabric-api', version: '0.115.0' })) }])
+  );
+  fs.writeFileSync(
+    path.join(gameDir, 'mods', 'main-mod-1.0.0.jar'),
+    createZipBuffer([{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id: 'main-mod', version: '1.0.0' })) }])
+  );
+  const depCheck2 = pt.checkModDependencies(gameDir);
+  assert.ok(!depCheck2.missing.some((m) => m.missingId === 'fabric-resource-loader-v0'));
+  const disRes = pt.disableDuplicateMods(gameDir);
+  assert.deepEqual(disRes.disabled, ['main-mod-1.0.0.jar']);
+  assert.ok(fs.existsSync(path.join(gameDir, 'mods', 'main-mod-1.0.0.jar.disabled')));
+
+  // 2. Crash log Auto-Diagnosis fixes & categories
+  const apiCrash = pt.analyzeCrashLog('java.lang.NoSuchMethodError: void net.foo.Bar.baz()');
+  assert.equal(apiCrash.category, 'ApiMismatch');
+  assert.ok(apiCrash.fixes.some((f) => f.action === 'update-mods'));
+  const linkCrash = pt.analyzeCrashLog('java.lang.VerifyError: Bad type on operand stack');
+  assert.equal(linkCrash.category, 'LinkageError');
+  const shaderCrash = pt.analyzeCrashLog('Iris Shader Pipeline failure: glCompileShader error');
+  assert.equal(shaderCrash.category, 'ShaderConflict');
+
+  // 3. Modrinth Mod Updater (mocked fetch & download)
+  const oldSha1 = crypto.createHash('sha1').update(mainJarBuf).digest('hex');
+  const updatedJarBuf = createZipBuffer([
+    { name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id: 'main-mod', version: '2.1.0' })) },
+  ]);
+  const newSha1 = crypto.createHash('sha1').update(updatedJarBuf).digest('hex');
+
+  const checkUpd = await pt.checkModrinthModUpdates(gameDir, '1.21.11', {
+    fetchFn: async () => ({
+      ok: true,
+      json: async () => ({
+        [oldSha1]: {
+          id: 'ver2',
+          project_id: 'proj-main',
+          version_number: '2.1.0',
+          files: [{ primary: true, filename: 'main-mod-2.1.0.jar', url: 'https://cdn.test/main-mod-2.1.0.jar', size: updatedJarBuf.length, hashes: { sha1: newSha1 } }],
+        },
+      }),
+    }),
+  });
+  assert.equal(checkUpd.updates.length, 1);
+  assert.equal(checkUpd.updates[0].latestVersionNumber, '2.1.0');
+
+  const snapRoot = path.join(tmp, 'snaps');
+  const applyUpd = await pt.applyModrinthModUpdates(gameDir, checkUpd.updates, {
+    snapshotsRoot: snapRoot,
+    packId: 'p-test',
+    downloadFn: async (_url, dst) => fs.writeFileSync(dst, updatedJarBuf),
+  });
+  assert.equal(applyUpd.updated.length, 1);
+  assert.ok(fs.existsSync(path.join(gameDir, 'mods', 'main-mod-2.1.0.jar')));
+  assert.ok(!fs.existsSync(jarPath));
+
+  // 4. zipDirectoryToFile round-trip
+  const zipTarget = path.join(tmp, 'dir.zip');
+  zipDirectoryToFile(path.join(gameDir, 'mods'), zipTarget, { rootPrefix: 'mods' });
+  assert.ok(listZipEntries(fs.readFileSync(zipTarget)).has('mods/main-mod-2.1.0.jar'));
+});
+
+test('Batch 1: worlds backup/migrator, exports viewer, packs export/bulk/local, Java/RAM & offline', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const pt = require('../src/main/powerTools');
+  const extras = require('../src/main/extras');
+  const { PackManager } = require('../src/main/packManager');
+  const { resolveBestJavaForMcVersion, getRamAwareJvmPreset } = require('../src/main/javaManager');
+  const { ensureFabricProfile } = require('../src/main/minecraft');
+  const { readZipEntry, listZipEntries } = require('../src/main/zipUtils');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-b1b-'));
+  const pm = new PackManager(path.join(tmp, 'userData'));
+  const instA = pm.createPack({ name: 'Alpha', includeNeonClient: false, usePerformanceBase: false }, tmp);
+  const instB = pm.createPack({ name: 'Beta', includeNeonClient: false, usePerformanceBase: false }, tmp);
+
+  // World backup + migrator + Neon exports viewer
+  const worldDir = path.join(instA.gameDir, 'saves', 'SurvivalWorld');
+  fs.mkdirSync(worldDir, { recursive: true });
+  fs.writeFileSync(path.join(worldDir, 'level.dat'), 'dummy-nbt');
+  fs.mkdirSync(path.join(instA.gameDir, 'config', 'neon-client', 'worlds', 'SurvivalWorld'), { recursive: true });
+  fs.writeFileSync(path.join(instA.gameDir, 'config', 'neon-client', 'worlds', 'SurvivalWorld', 'waypoints.json'), '{"count":1}');
+
+  const worlds = pt.listWorlds(instA.gameDir);
+  assert.equal(worlds.length, 1);
+  const bk = pt.backupWorld(instA.gameDir, 'SurvivalWorld');
+  assert.ok(fs.existsSync(bk.archivePath));
+  assert.equal(pt.listWorldBackups(instA.gameDir, 'SurvivalWorld').length, 1);
+
+  const mig = pt.migrateWorldBetweenInstances(instA.gameDir, instB.gameDir, 'SurvivalWorld');
+  assert.equal(mig.migratedNeonData, true);
+  assert.ok(fs.existsSync(path.join(instB.gameDir, 'saves', 'SurvivalWorld', 'level.dat')));
+
+  const expList = pt.listNeonExports(instA.gameDir);
+  assert.equal(expList.length, 1);
+  const readExp = pt.readNeonExport(expList[0].path, instA.gameDir);
+  assert.equal(readExp.parsed.count, 1);
+  assert.throws(() => pt.readNeonExport('/etc/passwd', instA.gameDir), /Access denied/);
+
+  // Pack local import, datapacks, bulk toggle, and .mrpack export
+  const srcDp = path.join(tmp, 'cool_dp.zip');
+  fs.writeFileSync(srcDp, 'zip-data');
+  pm.importLocalPackFile(instA.gameDir, 'datapacks', srcDp);
+  pm.setAllPackFilesEnabled(instA.gameDir, 'datapacks', false);
+  assert.ok(fs.existsSync(path.join(instA.gameDir, 'datapacks', 'cool_dp.zip.disabled')));
+  pm.setAllPackFilesEnabled(instA.gameDir, 'datapacks', true);
+  assert.ok(fs.existsSync(path.join(instA.gameDir, 'datapacks', 'cool_dp.zip')));
+
+  const mrpackOut = path.join(tmp, 'out.mrpack');
+  const expPack = await pm.exportModrinthModpack(instA.id, mrpackOut, { defaultMcDir: tmp, lookupModrinth: false });
+  assert.equal(expPack.overrideFiles >= 1, true);
+  const mrBuf = fs.readFileSync(mrpackOut);
+  assert.ok(listZipEntries(mrBuf).has('modrinth.index.json'));
+  assert.ok(JSON.parse(readZipEntry(mrBuf, 'modrinth.index.json').toString('utf8')).name === 'Alpha');
+
+  // Java resolver + RAM-aware JVM presets
+  const best17 = resolveBestJavaForMcVersion('1.19.4', [], [{ path: '/j21', major: 21 }, { path: '/j17', major: 17 }]);
+  assert.equal(best17.major, 17);
+  const ramPreset = getRamAwareJvmPreset(16, 8, 21);
+  assert.ok(ramPreset.jvmArgs.includes('ZGenerational'));
+  const lowPreset = getRamAwareJvmPreset(8, 3, 21);
+  assert.ok(lowPreset.jvmArgs.includes('UseG1GC'));
+
+  // Neon profile casing & localhost/tags/offline Fabric cache
+  const profList = pt.listNeonProfiles(instA.gameDir);
+  assert.ok(profList.some((p) => p.id === 'SMP'));
+  pt.applyNeonProfileSelection(instA.gameDir, 'SMP');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(instA.gameDir, 'config', 'neon-client', 'launcher-profile.json'), 'utf8')).activeProfile, 'SMP');
+
+  const srv = extras.normalizeServer({ name: 'Local', address: 'localhost:25565', neonProfile: 'Mace-PvP' });
+  assert.equal(srv.neonProfile, 'Mace-PvP');
+  assert.equal(extras.isLocalhostAddress('127.0.0.1:25565'), true);
+  assert.equal(extras.isLocalhostAddress('play.hypixel.net'), false);
+
+  const tags = extras.setScreenshotTags({}, path.join(instA.gameDir, 'screenshots', '2026_12.png'), 'PvP, Base! ');
+  const filtered = extras.filterScreenshots(
+    [{ path: path.join(instA.gameDir, 'screenshots', '2026_12.png'), name: '2026_12.png', packName: 'Alpha' }],
+    tags,
+    { tag: 'pvp' }
+  );
+  assert.equal(filtered.length, 1);
+
+  const offMc = path.join(tmp, 'mc');
+  const cachedDir = path.join(offMc, 'versions', 'fabric-loader-0.16.10-1.21.11');
+  fs.mkdirSync(cachedDir, { recursive: true });
+  fs.writeFileSync(path.join(cachedDir, 'fabric-loader-0.16.10-1.21.11.json'), '{"id":"fabric-loader-0.16.10-1.21.11","libraries":[]}');
+  const offProfile = await ensureFabricProfile(offMc, 4, '-XX:+UseG1GC', '', null, null, { mcVersion: '1.21.11', gameDir: instA.gameDir, offline: true });
+  assert.equal(offProfile.loaderVersion, '0.16.10');
+});
+
+test('Feature #66: autoUpdatePackModsOnLaunch updates Modrinth mods on launch and respects offline/disabled flags', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const crypto = require('node:crypto');
+  const { createZipBuffer } = require('../src/main/zipUtils');
+  const pt = require('../src/main/powerTools');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-f66-'));
+  const gameDir = path.join(tmp, 'pack');
+  fs.mkdirSync(path.join(gameDir, 'mods'), { recursive: true });
+
+  const oldBuf = createZipBuffer([{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id: 'lithium', version: '0.14.0' })) }]);
+  const newBuf = createZipBuffer([{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id: 'lithium', version: '0.14.3' })) }]);
+  const oldSha1 = crypto.createHash('sha1').update(oldBuf).digest('hex');
+  const newSha1 = crypto.createHash('sha1').update(newBuf).digest('hex');
+  fs.writeFileSync(path.join(gameDir, 'mods', 'lithium-0.14.0.jar'), oldBuf);
+
+  // Skips when offline or disabled
+  const skippedOff = await pt.autoUpdatePackModsOnLaunch(gameDir, '1.21.11', { offline: true });
+  assert.equal(skippedOff.skipped, true);
+  const skippedDis = await pt.autoUpdatePackModsOnLaunch(gameDir, '1.21.11', { enabled: false });
+  assert.equal(skippedDis.skipped, true);
+
+  // Updates automatically when enabled and online
+  const res = await pt.autoUpdatePackModsOnLaunch(gameDir, '1.21.11', {
+    enabled: true,
+    packEnabled: true,
+    offline: false,
+    snapshotsRoot: path.join(tmp, 'snaps'),
+    packId: 'p66',
+    fetchFn: async () => ({
+      ok: true,
+      json: async () => ({
+        [oldSha1]: {
+          id: 'v2',
+          project_id: 'lithium-proj',
+          version_number: '0.14.3',
+          files: [{ primary: true, filename: 'lithium-0.14.3.jar', url: 'https://cdn.test/lithium-0.14.3.jar', size: newBuf.length, hashes: { sha1: newSha1 } }],
+        },
+      }),
+    }),
+    downloadFn: async (_url, dst) => fs.writeFileSync(dst, newBuf),
+  });
+  assert.equal(res.skipped, false);
+  assert.equal(res.updated.length, 1);
+  assert.ok(fs.existsSync(path.join(gameDir, 'mods', 'lithium-0.14.3.jar')));
+  assert.ok(!fs.existsSync(path.join(gameDir, 'mods', 'lithium-0.14.0.jar')));
+});
+
+

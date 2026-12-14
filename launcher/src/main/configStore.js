@@ -24,11 +24,16 @@ function getDefaultConfig() {
     uiScale: 100,
     handheldMode: false,
     autoJava: true,
+    autoUpdatePackMods: true,
+    fastLaunchLocalhost: true,
+    offlineMode: false,
+    screenshotTags: {},
     syncSettings: {
       enabled: false,
       optionsTxt: true,
       serversDat: true,
       hotbarNbt: true,
+      neonClientConfig: true,
     },
     performancePackEnabled: true,
     companions: getPerformancePackDefaults(),
@@ -50,6 +55,10 @@ class ConfigStore {
         this.data = {
           ...getDefaultConfig(),
           ...parsed,
+          screenshotTags: {
+            ...getDefaultConfig().screenshotTags,
+            ...(parsed.screenshotTags || {}),
+          },
           companions: {
             ...getDefaultConfig().companions,
             ...(parsed.companions || {}),
@@ -74,6 +83,9 @@ class ConfigStore {
     this.data = {
       ...this.data,
       ...patch,
+      screenshotTags: patch.screenshotTags !== undefined
+        ? patch.screenshotTags
+        : { ...(this.data.screenshotTags || {}) },
       companions: {
         ...this.data.companions,
         ...(patch.companions || {}),

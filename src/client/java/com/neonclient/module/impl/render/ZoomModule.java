@@ -32,6 +32,21 @@ public class ZoomModule extends Module {
         setDrawn(false);
     }
 
+    public float getBaseTargetFov() {
+        return targetFov.getFloat();
+    }
+
+    @Override
+    protected void onDisable() {
+        com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+        if (neon != null) {
+            SmoothZoomScrollModule scrollMod = neon.getModuleManager().get(SmoothZoomScrollModule.class);
+            if (scrollMod != null) {
+                scrollMod.onZoomReleased();
+            }
+        }
+    }
+
     /**
      * Called from {@link com.neonclient.mixin.client.GameRendererMixin} to compute the smoothed FOV.
      */
@@ -48,7 +63,15 @@ public class ZoomModule extends Module {
                 : 0.016f;
         lastFrameNanos = now;
 
-        float desired = isEnabled() ? Math.min(vanillaFov, targetFov.getFloat()) : vanillaFov;
+        float baseTarget = targetFov.getFloat();
+        com.neonclient.NeonClient neon = com.neonclient.NeonClient.getInstance();
+        if (neon != null) {
+            SmoothZoomScrollModule scrollMod = neon.getModuleManager().get(SmoothZoomScrollModule.class);
+            if (scrollMod != null && scrollMod.isEnabled()) {
+                baseTarget = scrollMod.applyToZoomFov(baseTarget);
+            }
+        }
+        float desired = isEnabled() ? Math.min(vanillaFov, baseTarget) : vanillaFov;
         if (currentFov < 0.0f) {
             currentFov = vanillaFov;
         }

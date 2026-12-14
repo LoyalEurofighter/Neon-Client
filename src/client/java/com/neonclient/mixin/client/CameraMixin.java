@@ -2,6 +2,7 @@ package com.neonclient.mixin.client;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.neonclient.NeonClient;
+import com.neonclient.module.impl.render.FreeLookModule;
 import com.neonclient.module.impl.render.FreecamModule;
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
@@ -13,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Conflict-free camera hook for {@link FreecamModule}.
+ * Conflict-free camera hook for {@link FreecamModule} and {@link FreeLookModule}.
  */
 @Mixin(Camera.class)
 public abstract class CameraMixin {
@@ -35,6 +36,11 @@ public abstract class CameraMixin {
                         freecam.getInterpolatedZ(tickProgress)
                 );
                 this.setRotation(freecam.getCamYaw(), freecam.getCamPitch());
+                return;
+            }
+            FreeLookModule freeLook = FreeLookModule.active;
+            if (freeLook != null && freeLook.isEnabled()) {
+                this.setRotation(freeLook.getCamYaw(), freeLook.getCamPitch());
             }
         }
     }

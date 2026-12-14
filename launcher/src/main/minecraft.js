@@ -47,33 +47,90 @@ async function ensureFabricProfile(mcDir, ramGb, jvmArgs, iconDataUri, onProgres
   const targetMcVersion = options.mcVersion || MC_VERSION;
   const targetGameDir = options.gameDir || mcDir;
   const profileDisplayName = options.profileName || `Neon Client ${targetMcVersion}`;
-  const fabricMetaUrl = `https://meta.fabricmc.net/v2/versions/loader/${targetMcVersion}`;
+  const offline = Boolean(options.offline);
 
-  if (log) log(`Checking Fabric Loader for Minecraft ${targetMcVersion}...`);
-  if (onProgress) onProgress({ stage: 'fabric', label: `Fetching Fabric Loader (${targetMcVersion})...`, percent: 15 });
+  const findCachedProfile = () => {
+    const versionsDir = path.join(mcDir, 'versions');
+    if (!fs.existsSync(versionsDir)) return null;
+    const prefix = 'fabric-loader-';
+    const suffix = `-${targetMcVersion}`;
+    const candidates = fs
+      .readdirSync(versionsDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name.startsWith(prefix) && d.name.endsWith(suffix))
+      .map((d) => d.name)
+      .sort()
+      .reverse();
+    for (const profileId of candidates) {
+      const jsonPath = path.join(versionsDir, profileId, `${profileId}.json`);
+      if (fs.existsSync(jsonPath)) {
+        const loaderVersion = profileId.slice(prefix.length, profileId.length - suffix.length);
+        return {
+          profileId,
+          loaderVersion,
+          profileJsonPath: jsonPath,
+          fabricProfile: JSON.parse(fs.readFileSync(jsonPath, 'utf8')),
+        };
+      }
+    }
+    return null;
+  };
 
-  const loaders = await fetchJson(fabricMetaUrl);
-  if (!Array.isArray(loaders) || loaders.length === 0) {
-    throw new Error(`No Fabric Loader found for Minecraft ${targetMcVersion}`);
-  }
-
-  const chosen = loaders.find((l) => l.loader && l.loader.stable) || loaders[0];
-  const loaderVersion = chosen.loader.version;
-  const profileId = `fabric-loader-${loaderVersion}-${targetMcVersion}`;
-
-  const versionDir = path.join(mcDir, 'versions', profileId);
-  const profileJsonPath = path.join(versionDir, `${profileId}.json`);
+  let loaderVersion;
+  let profileId;
   let fabricProfile;
 
-  if (fs.existsSync(profileJsonPath)) {
-    fabricProfile = JSON.parse(fs.readFileSync(profileJsonPath, 'utf8'));
-    if (log) log(`Fabric profile already installed: ${profileId}`);
+  if (offline) {
+    const cached = findCachedProfile();
+    if (!cached) {
+      throw new Error(`Offline mode requires Fabric to be launched online at least once for MC ${targetMcVersion}.`);
+    }
+    loaderVersion = cached.loaderVersion;
+    profileId = cached.profileId;
+    fabricProfile = cached.fabricProfile;
+    if (log) log(`Using cached Fabric profile (Offline/Fast): ${profileId}`);
+    if (onProgress) onProgress({ stage: 'fabric', label: `Cached Fabric (${targetMcVersion})`, percent: 18 });
   } else {
-    const profileUrl = `https://meta.fabricmc.net/v2/versions/loader/${targetMcVersion}/${loaderVersion}/profile/json`;
-    if (log) log(`Installing Fabric profile ${profileId}...`);
-    fabricProfile = await fetchJson(profileUrl);
-    await fs.promises.mkdir(versionDir, { recursive: true });
-    await fs.promises.writeFile(profileJsonPath, JSON.stringify(fabricProfile, null, 2), 'utf8');
+    const fabricMetaUrl = `https://meta.fabricmc.net/v2/versions/loader/${targetMcVersion}`;
+    if (log) log(`Checking Fabric Loader for Minecraft ${targetMcVersion}...`);
+    if (onProgress) onProgress({ stage: 'fabric', label: `Fetching Fabric Loader (${targetMcVersion})...`, percent: 15 });
+
+    let loaders;
+    try {
+      loaders = await fetchJson(fabricMetaUrl);
+    } catch (err) {
+      const cached = findCachedProfile();
+      if (cached) {
+        loaderVersion = cached.loaderVersion;
+        profileId = cached.profileId;
+        fabricProfile = cached.fabricProfile;
+        if (log) log(`Network unreachable; falling back to cached Fabric profile ${profileId}`, 'warn');
+      } else {
+        throw err;
+      }
+    }
+
+    if (!fabricProfile) {
+      if (!Array.isArray(loaders) || loaders.length === 0) {
+        throw new Error(`No Fabric Loader found for Minecraft ${targetMcVersion}`);
+      }
+      const chosen = loaders.find((l) => l.loader && l.loader.stable) || loaders[0];
+      loaderVersion = chosen.loader.version;
+      profileId = `fabric-loader-${loaderVersion}-${targetMcVersion}`;
+
+      const versionDir = path.join(mcDir, 'versions', profileId);
+      const profileJsonPath = path.join(versionDir, `${profileId}.json`);
+
+      if (fs.existsSync(profileJsonPath)) {
+        fabricProfile = JSON.parse(fs.readFileSync(profileJsonPath, 'utf8'));
+        if (log) log(`Fabric profile already installed: ${profileId}`);
+      } else {
+        const profileUrl = `https://meta.fabricmc.net/v2/versions/loader/${targetMcVersion}/${loaderVersion}/profile/json`;
+        if (log) log(`Installing Fabric profile ${profileId}...`);
+        fabricProfile = await fetchJson(profileUrl);
+        await fs.promises.mkdir(versionDir, { recursive: true });
+        await fs.promises.writeFile(profileJsonPath, JSON.stringify(fabricProfile, null, 2), 'utf8');
+      }
+    }
   }
 
   // Upsert profile into launcher_profiles.json for the Official Minecraft Launcher
