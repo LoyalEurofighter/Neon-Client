@@ -8,6 +8,7 @@ public enum Category {
     WORLD("World"),
     MISC("Misc"),
     WIND("Wind SMP"),
+    PORTED("Ported"),
     CLIENT("Client");
 
     private final String displayName;

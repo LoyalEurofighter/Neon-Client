@@ -245,7 +245,7 @@ public class HiddenLightFinderModule extends Module {
      * GEODE_GLOW: the rim of a geode's inside shows as air with no light, next to air at light 4 (large buds), where
      * nothing around is brighter than 4. Enough of those cells in one chunk make a hit.
      */
-    static List<Box> scanGlow(MinecraftClient mc, WorldChunk chunk, int cx, int cz, int yLo, int yHi, int minCells) {
+    public static List<Box> scanGlow(MinecraftClient mc, WorldChunk chunk, int cx, int cz, int yLo, int yHi, int minCells) {
         List<Box> cells = new ArrayList<>();
         ChunkSection[] sections = chunk.getSectionArray();
         BlockPos.Mutable p = new BlockPos.Mutable();
