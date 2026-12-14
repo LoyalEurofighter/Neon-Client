@@ -7,12 +7,12 @@ import com.neonclient.setting.NumberSetting;
 /**
  * Client section: settings for the Neon-Client UI itself.
  *
- * <p>{@code GuiScale} resizes the whole ClickGUI (panels, text, toggles) live: drag the slider
+ * <p>{@code GuiSize} (1-10) resizes the whole ClickGUI (panels, text, toggles) live: drag the slider
  * and the menu grows or shrinks. The module's on/off switch does nothing, the settings are always read.
  */
 public class ClientSettingsModule extends Module {
     private final NumberSetting guiScale = addSetting(
-            new NumberSetting("GuiScale", "Size of the ClickGUI (1.0 = normal, drag to resize live)", 1.0, 0.6, 2.0, 0.05)
+            new NumberSetting("GuiSize", "Size of the ClickGUI from 1 (smallest) to 10 (normal), drag to resize live", 10.0, 1.0, 10.0, 1.0)
     );
     private final NumberSetting backgroundDim = addSetting(
             new NumberSetting("BackgroundDim", "How dark the screen behind the ClickGUI is", 0.4, 0.0, 0.9, 0.05)
@@ -24,7 +24,8 @@ public class ClientSettingsModule extends Module {
     }
 
     public float getScale() {
-        return guiScale.getFloat();
+        // 1 -> 0.30x (smallest), 10 -> 1.00x (normal)
+        return 0.30f + (guiScale.getFloat() - 1.0f) * (0.70f / 9.0f);
     }
 
     public float getBackgroundDim() {

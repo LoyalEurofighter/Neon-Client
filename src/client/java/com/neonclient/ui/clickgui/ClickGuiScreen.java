@@ -240,13 +240,13 @@ public class ClickGuiScreen extends Screen {
 
     private float scale() {
         // While a slider is being dragged the size stays fixed (otherwise the slider would run away
-        // from the cursor when GuiScale itself is the slider); the new size applies on release.
+        // from the cursor when GuiSize itself is the slider); the new size applies on release.
         if (frozenScale > 0.0f && draggingSlider != null) {
             return frozenScale;
         }
         NeonClient neon = NeonClient.getInstance();
         ClientSettingsModule settings = neon == null ? null : neon.getModuleManager().get(ClientSettingsModule.class);
-        return settings == null ? 1.0f : Math.max(0.5f, settings.getScale());
+        return settings == null ? 1.0f : Math.max(0.25f, settings.getScale());
     }
 
     private int vw() {
