@@ -153,7 +153,7 @@ public class AutoSellModule extends Module {
                     go(State.IDLE, jitter(2));
                 } else {
                     mc.player.networkHandler.sendChatCommand("sell");
-                    go(State.WAIT_MENU, jitter((int) menuWait.get()));
+                    go(State.WAIT_MENU, jitter(menuWait.get().intValue()));
                 }
             }
             case WAIT_MENU -> {

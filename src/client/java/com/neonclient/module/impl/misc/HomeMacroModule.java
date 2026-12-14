@@ -26,7 +26,7 @@ public class HomeMacroModule extends Module {
             setEnabled(false);
             return;
         }
-        mc.player.networkHandler.sendChatCommand("delhome " + (int) slot.get());
+        mc.player.networkHandler.sendChatCommand("delhome " + slot.get().intValue());
         wait = 20;
     }
 
@@ -40,9 +40,9 @@ public class HomeMacroModule extends Module {
         MinecraftClient mc = getMc();
         if (wait < 0 || mc == null || mc.player == null) return;
         if (--wait > 0) return;
-        mc.player.networkHandler.sendChatCommand("sethome " + (int) slot.get());
+        mc.player.networkHandler.sendChatCommand("sethome " + slot.get().intValue());
         if (feedback.get()) {
-            mc.player.sendMessage(Text.literal("§7[§bNeon§7] §fHome " + (int) slot.get() + " deleted and set."), false);
+            mc.player.sendMessage(Text.literal("§7[§bNeon§7] §fHome " + slot.get().intValue() + " deleted and set."), false);
         }
         wait = -1;
         setEnabled(false);
