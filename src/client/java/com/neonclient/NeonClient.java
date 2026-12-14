@@ -140,6 +140,7 @@ import com.neonclient.module.impl.world.AutoDebrisMinerModule;
 import com.neonclient.module.impl.world.AutoFarmModule;
 import com.neonclient.module.impl.world.AutoMineModule;
 import com.neonclient.module.impl.world.ChunkFinderModule;
+import com.neonclient.module.impl.world.WindChunkFinderV2Module;
 import com.neonclient.module.impl.world.HiddenLightFinderModule;
 import com.neonclient.module.impl.world.NukerModule;
 import com.neonclient.module.impl.world.ScaffoldModule;
@@ -377,6 +378,7 @@ public class NeonClient implements ClientModInitializer {
         moduleManager.register(new ScaffoldModule());
         moduleManager.register(new AutoMineModule());
         moduleManager.register(new ChunkFinderModule());
+        moduleManager.register(new WindChunkFinderV2Module());
         moduleManager.register(new HiddenLightFinderModule());
         moduleManager.register(new SeedMinerModule());
         moduleManager.register(new AutoDebrisMinerModule());
